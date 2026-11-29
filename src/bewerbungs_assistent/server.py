@@ -24,6 +24,13 @@ from .heartbeat import write_heartbeat, start_periodic_heartbeat, start_ollama_w
 from .logging_config import setup_logging
 setup_logging(console=True)
 logger = logging.getLogger("bewerbungs_assistent")
+try:  # #1450: ein Nebenbestand aus einem fehlerhaften Startweg bis v1.8.13 wird genannt, nie angefasst
+    from .datenordner_standard import nebenbestand_hinweis as _nebenbestand_hinweis
+    _neben = _nebenbestand_hinweis()
+    if _neben:
+        logger.warning("%s", _neben)
+except Exception:  # noqa: BLE001 - ein Hinweis darf den Start nie verhindern
+    pass
 
 def _start_ohne_datenbank_melden(exc: BaseException) -> None:
     """Der Start scheitert beim Öffnen der Datenbank: Spur im Log und eine Zeile für Menschen (#1149).
