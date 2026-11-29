@@ -30,8 +30,11 @@ def _lauf(tmp_path: Path, plattform: str, code: str) -> str:
     env = {k: v for k, v in os.environ.items() if k != "BA_DATA_DIR"}
     env.update(HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home / "AppData" / "Local"),
                PYTHONPATH=str(SRC), PYTHONIOENCODING="utf-8")
-    kopf = (f"import sys, os, json; sys.platform = {plattform!r}\n"
-            "from pathlib import Path\n")
+    # Erst laden, dann die Plattform umstellen: Module wie shutil waehlen beim Import ihre Plattform-Teile
+    # (unter Linux mit win32 fehlte sonst _winapi, CI 29.11.2026). Gelesen wird sys.platform erst beim Aufruf.
+    kopf = ("import sys, os, json, shutil, subprocess, logging, logging.handlers, queue, re, sqlite3, threading, tempfile\n"
+            "from pathlib import Path\n"
+            f"sys.platform = {plattform!r}\n")
     fuss = "\nprint('ERG=' + json.dumps(str(ERG)))\n"
     aus = subprocess.run([sys.executable, "-c", kopf + code + fuss], cwd=str(tmp_path), env=env,
                          capture_output=True, timeout=120)
