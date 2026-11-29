@@ -102,13 +102,12 @@ def setup_logging(level=None, console=True, console_level=None):
     )
 
     # Datenverzeichnis ermitteln
-    data_dir = os.environ.get("BA_DATA_DIR")
-    if not data_dir:
-        local_app = os.environ.get("LOCALAPPDATA", "")
-        if local_app:
-            data_dir = os.path.join(local_app, "BewerbungsAssistent")
-        else:
-            data_dir = os.path.join(os.path.expanduser("~"), ".bewerbungs_assistent")
+    # #1450: derselbe Standard wie die Datenbank. Bis v1.8.13 stand hier ein eigener Rueckfall
+    # (%LOCALAPPDATA%\BewerbungsAssistent ohne data, sonst ~/.bewerbungs_assistent mit Unterstrich), und weil
+    # er nach BA_DATA_DIR geschrieben wird, folgte ihm die Datenbank: ein Start von Hand unter Linux/macOS
+    # arbeitete auf einem Nebenbestand.
+    from .datenordner_standard import standard_datenordner
+    data_dir = os.environ.get("BA_DATA_DIR") or str(standard_datenordner())
     os.environ["BA_DATA_DIR"] = data_dir
 
     # Log-Verzeichnis erstellen

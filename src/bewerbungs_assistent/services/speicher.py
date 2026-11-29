@@ -57,6 +57,7 @@ MAX_ZEILEN_VORSCHAU = 60
 #: Verknüpfung), `eingabe` (der Mensch wählt den Ort selbst). Der Guard prüft, dass keine Datei fehlt.
 STELLEN_IM_CODE = {
     "database.py": ("ort", "legt den Datenordner fest (Ort „daten“)"),
+    "datenordner_standard.py": ("ort", "der Standard des Datenordners (Ort „daten“); alte Fehlweg-Ordner liest es nur (#1450)"),
     "logging_config.py": ("ort", "Protokolle liegen im Datenordner (Ort „daten“)"),
     "services/auto_update/layout.py": ("ort", "der Programmordner (Ort „programm“)"),
     "services/components.py": ("ort", "Komponenten und Playwright-Browser (Orte „komponenten“, „playwright“)"),

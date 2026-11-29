@@ -14,11 +14,10 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 SRC_DIR = os.path.join(SCRIPT_DIR, "src")
 sys.path.insert(0, SRC_DIR)
 
-# Datenverzeichnis setzen
-os.environ.setdefault(
-    "BA_DATA_DIR",
-    os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "BewerbungsAssistent", "data")
-)
+# Datenverzeichnis setzen - derselbe Standard wie Datenbank, Installer und Claude Desktop (#1450). Bis v1.8.13 stand hier der
+# Windows-Pfad auch unter Linux/macOS: `Dashboard starten.command` oeffnete ~/BewerbungsAssistent/data, einen Nebenbestand.
+from bewerbungs_assistent.datenordner_standard import standard_datenordner, nebenbestand_hinweis
+os.environ.setdefault("BA_DATA_DIR", str(standard_datenordner()))
 
 # Zentrales Logging aktivieren (schreibt in %BA_DATA_DIR%/logs/pbp.log)
 from bewerbungs_assistent.logging_config import setup_logging, get_log_path
@@ -162,6 +161,12 @@ try:
     print()
     print(f"  Dashboard: http://localhost:{port}")
     print(f"  Daten:     {data_dir}")
+    _neben = nebenbestand_hinweis(data_dir)
+    if _neben:
+        logger.warning("%s", _neben)
+        print()
+        print(f"  {_neben}")
+        print()
     print(f"  Log:       {log_path}")
     quit_hint = "Strg+C" if sys.platform != "darwin" else "Ctrl+C oder Cmd+Q"
     print(f"  Beenden:   Dieses Fenster schliessen oder {quit_hint}")

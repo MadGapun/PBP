@@ -116,11 +116,10 @@ def get_data_dir() -> Path:
                 "Korrigiere auf '%s/data'.", data_dir, data_dir
             )
             data_dir = data_dir / "data"
-    elif sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-        data_dir = base / "BewerbungsAssistent" / "data"
     else:
-        data_dir = Path.home() / ".bewerbungs-assistent"
+        # #1450: der Standard steht an einer Stelle (Dashboard-Starter und Logging lesen ihn dort).
+        from .datenordner_standard import standard_datenordner
+        data_dir = standard_datenordner()
     data_dir.mkdir(parents=True, exist_ok=True)
     (data_dir / "dokumente").mkdir(exist_ok=True)
     (data_dir / "export").mkdir(exist_ok=True)
