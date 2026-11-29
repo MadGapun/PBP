@@ -42,6 +42,82 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## [1.8.14] - 2026-11-29 — Linux/macOS: ein Datenordner für alle Startwege
+
+<!-- anwender -->
+Unter Linux und macOS öffnet „Dashboard starten.command“ jetzt dieselben Daten wie Claude Desktop und der Installer.
+Bisher landete das Dashboard so in einem eigenen, leeren Bestand, und das Profil wirkte verschwunden.
+Gibt es einen solchen zweiten Bestand noch, nennt PBP ihn beim Start; die FAQ im Wiki erklärt, wie du Einträge von dort zurückholst.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts. Das Update (Auto-Update oder Drüberinstallieren) bringt alles mit; deine Daten bleiben erhalten.
+- Unter Linux oder macOS: Hast du PBP über `Dashboard starten.command` oder von Hand im Terminal gestartet, liegt womöglich ein zweiter Bestand in `~/BewerbungsAssistent/data` oder `~/.bewerbungs_assistent`. PBP zeigt das beim Start an und ändert dort nichts. Die [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ) beschreibt, wie du Einträge von dort übernimmst.
+- Windows ist nicht betroffen.
+
+### Fixed
+
+- **Ein Datenordner für alle Startwege (#1450, externe Meldung):** Unter Linux und macOS öffnete `Dashboard starten.command` den Ordner `~/BewerbungsAssistent/data`, weil `start_dashboard.py` den Windows-Pfad als Vorgabe nahm. Der Rückfall im Logging schrieb `~/.bewerbungs_assistent` nach `BA_DATA_DIR`, und die Datenbank folgte ihm, sobald PBP ohne diesen Wert gestartet wurde, etwa von Hand im Terminal. Jetzt nehmen alle Wege `~/.bewerbungs-assistent`, unter Windows wie bisher `%LOCALAPPDATA%\BewerbungsAssistent\data`.
+
+### Technik
+
+- `bewerbungs_assistent/datenordner_standard.py` (nur Standardbibliothek): `standard_datenordner()`, `datenordner()`, `nebenbestaende()`, `nebenbestand_hinweis()`. `start_dashboard.py`, `logging_config.setup_logging()` und `database.get_data_dir()` lesen den Standard dort. Ein gesetztes `BA_DATA_DIR` gewinnt weiter.
+- Der Hinweis auf einen Nebenbestand erscheint im Fenster von `start_dashboard.py` und im Log des MCP-Servers. Er kommt nur, wenn ein Fehlweg-Ordner eine eigene `pbp.db` hat und nicht der aktive Ordner ist.
+- Test `test_v1814_ein_datenordner_1450.py`: Datenbank, Logging, `start_dashboard.py` und `_setup_claude.py` liefern je Betriebssystem (win32, linux, darwin) denselben Ordner. Jeder Weg läuft in einem eigenen Prozess mit Home-Ordner unter `tmp`. Gegenprobe: Ohne den Fix im Starter werden 3 Tests rot, ohne den Fix im Logging 4.
+
+*Schema v52 (unverändert), 284 MCP-Werkzeuge, 10763 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.8.14.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.8.14.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.8.14 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.8.14` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
+
 ## [1.8.13] - 2026-11-26 — Suche findet Kontakte, Suchbegriffe je Quelle selbst pflegen, Sicherung ohne falsche Fehlermeldung
 
 <!-- anwender -->
