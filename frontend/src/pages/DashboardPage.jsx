@@ -22,7 +22,9 @@ import { readinessWirdVomBlockGetragen, zeigeProfilKpi } from "@/lib/dashboardRe
 import { punkteText, punkteWert, scoreText } from "@/lib/score";
 import { bewerbungenProWoche, KEIN_GEHALT, topStellen, WOCHEN_ANSICHTEN } from "@/lib/kennzahlen";
 import { FILTER_TOP_STELLEN, listenParameter } from "@/pages/JobsPage";
-import { createFileSignature, uploadDocumentFile } from "@/document-upload";
+import { createFileSignature, uploadDocumentFile, uploadEmailFile } from "@/document-upload";
+import { ablageWeg, ergebnisAusDokument, ergebnisAusMail, ergebnisMailDoppelt } from "@/lib/ablage";
+import AblageErgebnisse from "@/components/AblageErgebnisse";
 import { extractDroppedFiles } from "@/file-drop";
 import {
   Badge,
@@ -1169,28 +1171,49 @@ function DashboardDocumentImport({ pushToast, refreshChrome }) {
   const fileRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  // #1459: je Datei, was PBP erkannt hat und was als Naechstes kommt (statt nur "3 Dokumente hochgeladen").
+  const [ablage, setAblage] = useState([]);
 
   async function processFiles(files) {
     if (!files?.length) return;
     setUploading(true);
-    let count = 0;
+    const ergebnisse = [];
     try {
       const signatures = new Set();
       for (const file of files) {
         const sig = createFileSignature(file);
         if (signatures.has(sig)) continue;
         signatures.add(sig);
-        await uploadDocumentFile(file);
-        count++;
-      }
-      if (count > 0) {
-        pushToast(`${count} Dokument${count > 1 ? "e" : ""} hochgeladen`, "success");
-        await refreshChrome({ forceReload: true });
+        // #1459: eine Mail geht ueber den Mail-Weg (Zuordnung, Kontakt, Anhaenge), egal wo sie abgelegt wird.
+        if (ablageWeg(file.name) === "mail") {
+          try {
+            ergebnisse.push(ergebnisAusMail(file.name, await uploadEmailFile(file)));
+          } catch (err) {
+            if (err?.status === 409) ergebnisse.push(ergebnisMailDoppelt(file.name, err));
+            else throw err;
+          }
+        } else {
+          ergebnisse.push(ergebnisAusDokument(file.name, await uploadDocumentFile(file)));
+        }
       }
     } catch (err) {
-      pushToast(`Upload-Fehler: ${err.message}`, "danger");
+      pushToast(`Nicht alles abgelegt: ${err.message}`, "danger");
     } finally {
       setUploading(false);
+      if (ergebnisse.length) {
+        setAblage(ergebnisse);
+        await refreshChrome({ forceReload: true });
+      }
+    }
+  }
+
+  // #1459: PBP raet nicht — bei "nicht sicher" waehlt der Mensch die Art, erst dann kommt der naechste Schritt.
+  async function artGewaehlt(ergebnis, wahl) {
+    try {
+      if (ergebnis.dokumentId) await putJson(`/api/document/${ergebnis.dokumentId}/doc-type`, { doc_type: wahl.typ });
+      setAblage((liste) => liste.map((e) => (e === ergebnis ? { ...e, art: wahl.art, typ: wahl.typ, sicher: true } : e)));
+    } catch (err) {
+      pushToast(`Art nicht gespeichert: ${err.message}`, "danger");
     }
   }
 
@@ -1203,7 +1226,7 @@ function DashboardDocumentImport({ pushToast, refreshChrome }) {
         </div>
         <div className="flex items-center gap-2">
           <EmailUploadButton pushToast={pushToast} />
-          <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.doc,.txt,.csv,.json,.xml,.rtf,.pptx,.xlsx,.odt,.odp,.ods" className="hidden"
+          <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.doc,.txt,.csv,.json,.xml,.rtf,.pptx,.xlsx,.odt,.odp,.ods,.eml,.msg" className="hidden"
             onChange={async (e) => { await processFiles(Array.from(e.target.files || [])); if (fileRef.current) fileRef.current.value = ""; }} />
           <Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()} disabled={uploading}>
             {uploading ? "Importiere..." : "Dateien auswählen"}
@@ -1219,8 +1242,9 @@ function DashboardDocumentImport({ pushToast, refreshChrome }) {
         onDragLeave={(e) => { e.preventDefault(); if (e.currentTarget.contains(e.relatedTarget)) return; setDragActive(false); }}
         onDrop={async (e) => { e.preventDefault(); setDragActive(false); const files = await extractDroppedFiles(e.dataTransfer); await processFiles(files); }}
       >
-        {dragActive ? "Loslassen zum Hochladen" : "Dokumente oder E-Mails per Drag & Drop hier ablegen"}
+        {dragActive ? "Loslassen zum Hochladen" : "Stellenanzeigen, Lebensläufe, Zeugnisse oder E-Mails hier ablegen — PBP sagt dir, was es erkannt hat"}
       </div>
+      <AblageErgebnisse ergebnisse={ablage} onArtGewaehlt={artGewaehlt} onSchliessen={() => setAblage([])} />
     </Card>
   );
 }
