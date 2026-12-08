@@ -163,3 +163,56 @@ def test_t6_pruefer_findet_umschrift_in_einem_hinweis(tmp_path, monkeypatch):
 def test_t6_punkte_hinweis_sagt_nichts_von_kriterien():
     text = _lesen(REPO / "docs" / "wiki-snippets" / "jobs-scoring.md")
     assert "Kriterien" not in text and "Suchbegriffe" in text
+
+
+# ── T2 Druckseite der Zeitleiste ──────────────────────────────────────────
+
+@pytest.fixture
+def dashboard(monkeypatch, tmp_path):
+    os.environ["BA_DATA_DIR"] = str(tmp_path)
+    from fastapi.testclient import TestClient
+    import bewerbungs_assistent.dashboard as dash
+    from bewerbungs_assistent.database import Database
+    db = Database(db_path=tmp_path / "pbp.db")
+    db.initialize()
+    assert str(tmp_path) in str(db.db_path), f"DB nicht isoliert: {db.db_path}"
+    db.save_profile({"name": "Beispiel Person"})
+    monkeypatch.setattr(dash, "_db", db)
+    yield TestClient(dash.app), db
+    db.close()
+    os.environ.pop("BA_DATA_DIR", None)
+
+
+def test_t2_druckseite_ohne_rohwerte(dashboard):
+    tc, db = dashboard
+    db.save_jobs([{"hash": "t2x1417", "title": "Produktionsplaner", "company": "Beispielwerk AG",
+                   "url": "https://example.com/t2", "source": "stellenanzeigen_de", "score": 1,
+                   "salary_min": 56000.0, "salary_max": 64000.0, "description": "Planung."}])
+    voll = db.connect().execute("SELECT hash FROM jobs WHERE hash LIKE '%t2x1417'").fetchone()["hash"]
+    aid = db.add_application({"title": "Produktionsplaner", "company": "Beispielwerk AG",
+                              "status": "in_vorbereitung", "bewerbungsart": "mit_dokumenten",
+                              "job_hash": voll.split(":", 1)[-1], "applied_at": "2026-11-03"})
+    db.add_application_event(aid, "email_eingang", "Eingangsbestätigung erhalten")
+    doc = db.add_document({"filename": "lebenslauf.pdf", "filepath": "x", "doc_type": "lebenslauf",
+                           "extracted_text": ""})
+    db.link_document_to_application(doc, aid)
+    seite = tc.get(f"/api/application/{aid}/timeline/print").text
+    sichtbar = re.sub(r"<style>.*?</style>", "", seite, flags=re.S)
+    sichtbar = re.sub(r"<[^>]+>", " ", sichtbar)
+    for roh in ("in_vorbereitung", "email_eingang", "mit_dokumenten", "56000.0", "verknuepft",
+                "Eintraege", "lebenslauf<", "2026-11-03"):
+        assert roh not in sichtbar, roh
+    assert "56.000 – 64.000 €" in sichtbar
+    assert "mit Unterlagen" in sichtbar and "In Vorbereitung" in sichtbar
+    assert "E-Mail erhalten" in sichtbar and "Dokument verknüpft" in sichtbar
+    assert "03.11.2026" in sichtbar
+    assert "#a0äc0" not in seite, "Farbwert war durch eine Umlaut-Ersetzung kaputt"
+
+
+def test_t2_gehalt_und_tage():
+    from bewerbungs_assistent.services.anzeigenamen import gehalt_text, tage_text, zahl_de
+    assert gehalt_text(56000.0, 64000.0) == "56.000 – 64.000 €"
+    assert gehalt_text(56000, None) == "56.000 €"
+    assert gehalt_text(None) == ""
+    assert zahl_de(1234.5, 1) == "1.234,5"
+    assert tage_text(1) == "1 Tag" and tage_text(2) == "2 Tage"

@@ -112,6 +112,28 @@ def bewerbungsart_text(wert) -> str:
     return BEWERBUNGSART_TEXT.get(_schluessel(roh), roh.replace("_", " "))
 
 
+def zahl_de(wert, stellen: int = 0) -> str:
+    """1234.5 -> "1.234,5" (deutsches Format, #1417 T2); ohne Zahl ""."""
+    try:
+        n = float(wert)
+    except (TypeError, ValueError):
+        return ""
+    text = f"{n:,.{stellen}f}"
+    return text.replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+
+
+def gehalt_text(minimum, maximum=None) -> str:
+    """56000.0, 64000.0 -> "56.000 – 64.000 €" (#1417 T2: stand als "56000.0 – 64000.0" im Protokoll)."""
+    teile = [zahl_de(w) for w in (minimum, maximum) if w not in (None, "", 0, 0.0)]
+    teile = [t for t in teile if t]
+    return f"{' – '.join(teile)} €" if teile else ""
+
+
+def tage_text(n) -> str:
+    """1 -> "1 Tag", 3 -> "3 Tage"."""
+    return f"{n} Tag" if n == 1 else f"{n} Tage"
+
+
 def datum_text(wert) -> str:
     """ISO-Datum als TT.MM.JJJJ; alles andere unveraendert."""
     roh = str(wert or "")[:10]

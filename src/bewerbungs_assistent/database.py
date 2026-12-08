@@ -5776,7 +5776,7 @@ class Database:
         conn.execute("""
             INSERT INTO application_events (application_id, status, event_date, notes)
             VALUES (?, 'dokument', ?, ?)
-        """, (str(application_id), _now(), f"Dokument verknuepft: {filename}"))
+        """, (str(application_id), _now(), f"Dokument verknüpft: {filename}"))
         conn.commit()
         return True
 
