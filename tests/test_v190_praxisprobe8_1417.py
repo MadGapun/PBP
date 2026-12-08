@@ -132,3 +132,34 @@ def test_t5_kuerzel_paar_ist_ein_begriff():
     assert ist_stellentitel_wort("produktionsplaner", "Produktionsplaner (m/w/d)")
     assert not ist_stellentitel_wort("sap", "SAP-Berater")
     assert not ist_stellentitel_wort("serienplanung", "Produktionsplaner")
+
+
+# ── T6 Elwosa-Linien und Wiki-Hinweise der Seitenleiste ───────────────────
+
+def test_t6_wiki_hinweise_ohne_umschrift_und_rohwerte():
+    sys.path.insert(0, str(REPO / "scripts"))
+    import ui_texte_pruefen as pruefer
+    texte = list(pruefer.snippet_texte())
+    assert len(texte) >= 15, "der Pruefer sieht die Wiki-Hinweise"
+    from bewerbungs_assistent.services.elwosa import validate_tonfall
+    for pfad, _zeile, text in texte:
+        assert not list(pruefer.umlaut_funde(text)), (pfad.name, list(pruefer.umlaut_funde(text)))
+        assert not re.search(r"\b[a-z]+_[a-z_]+\b", text), (pfad.name, text)
+        assert "Settings" not in text, pfad.name
+        validate_tonfall(text)
+
+
+def test_t6_pruefer_findet_umschrift_in_einem_hinweis(tmp_path, monkeypatch):
+    """Gegenprobe: ein Hinweis mit Umschrift faellt dem Pruefer auf."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    import ui_texte_pruefen as pruefer
+    (tmp_path / "x.md").write_text("---\nid: x\npage_route: global\nwiki_page: FAQ\n---\n"
+                                   "Claude hat Werkzeuge fuer PBP. [link:wiki:FAQ|mehr]\n", encoding="utf-8")
+    monkeypatch.setattr(pruefer, "WIKI_SNIPPETS", tmp_path)
+    (_p, _z, text), = list(pruefer.snippet_texte())
+    assert "[link:" not in text and list(pruefer.umlaut_funde(text)) == ["fuer"]
+
+
+def test_t6_punkte_hinweis_sagt_nichts_von_kriterien():
+    text = _lesen(REPO / "docs" / "wiki-snippets" / "jobs-scoring.md")
+    assert "Kriterien" not in text and "Suchbegriffe" in text
