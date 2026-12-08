@@ -70,3 +70,10 @@ def test_kein_dezimalpunkt_aus_tofixed():
             if ".toFixed(" in zeile and '.replace(".", ",")' not in zeile:
                 funde.append(f"{p.relative_to(FRONTEND).as_posix()}:{nr}")
     assert not funde, funde
+
+
+def test_verlauf_der_bewerbung_zeigt_status_als_wort():
+    """Die Abzeichen im Verlauf einer Bewerbung zeigten `email_eingang`, `in_vorbereitung`."""
+    app = _lesen(FRONTEND / "pages" / "ApplicationsPage.jsx")
+    assert '{event.status || event.event_type || "notiz"}' not in app
+    assert '{statusLabel(event.status || event.event_type || "notiz")}' in app

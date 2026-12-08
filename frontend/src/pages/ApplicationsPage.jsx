@@ -2312,7 +2312,7 @@ export default function ApplicationsPage() {
               <Card key={`${event.id}-${event.event_date}`} className="glass-card-soft rounded-xl shadow-none">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <Badge tone={statusTone(event.status || event.event_type)}>{event.status || event.event_type || "notiz"}</Badge>
+                    <Badge tone={statusTone(event.status || event.event_type)}>{statusLabel(event.status || event.event_type || "notiz")}</Badge>
                     {/* v1.7.0-beta.60 (#631): Inline-Edit fuer Event-Datum */}
                     {editingDateEventId === event.id ? (
                       <div className="flex items-center gap-1">
