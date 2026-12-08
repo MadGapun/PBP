@@ -1548,9 +1548,9 @@ def register(mcp, db, logger):
             max_alter_tage: Nur Stellen die nicht älter als X Tage sind (0 = kein Limit)
             nur_nicht_beworben: Nur Stellen anzeigen auf die noch nicht beworben wurde
             nur_empfohlen: True blendet Stellen mit k.o.-Muster ganz aus
-            nur_beurteilt: True zeigt nur Stellen mit gespeichertem Urteil
+            nur_beurteilt: True zeigt nur Stellen mit gespeicherter Bewertung
                 (ohne gilt NICHT_BEURTEILBAR, nicht "passt nicht").
-            ohne_schwelle: veraltet, ohne Wirkung.
+            ohne_schwelle: veraltet, wirkungslos.
             schwelle_anwenden: True blendet Stellen unter der Schwelle aus,
                 nur auf Wunsch des Menschen; sonst stehen sie am Ende.
             mit_details: True liefert alle Felder je Stelle.
