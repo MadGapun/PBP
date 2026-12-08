@@ -5,7 +5,7 @@ einer Bewerbung aus Profil A liess sich aus Profil B heraus diese Bewerbung
 lesen, aendern und loeschen (`get_application` prueft das Profil nur, wenn es
 mitgegeben wird). Hier steht die Regel EINMAL:
 
-- `bewerbung_des_aktiven_profils(db, id)` / `aufgabe_des_aktiven_profils(db, id)`
+- die Funktionen `bewerbung_des_aktiven_profils` und `aufgabe_des_aktiven_profils` (unten)
   sind die Leser fuer Werkzeuge und Routen.
 - `fremd(db, art, kennung)` sagt, ob eine Kennung einem ANDEREN Profil gehoert.
   Die Werkzeug-Huelle (`tools/__init__.py`) und die Middleware des Dashboards
