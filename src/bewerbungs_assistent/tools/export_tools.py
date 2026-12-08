@@ -467,7 +467,7 @@ def register(mcp, db, logger):
 
         Args:
             format: 'pdf' (Standard) oder 'docx'.
-            bereiche: Optional — kommaseparierte Auswahl: persoenlich,positionen,skills,ausbildung,dokumente (leer = alle).
+            bereiche: Auswahl, kommagetrennt: persoenlich,positionen,skills,ausbildung,dokumente (leer = alle).
         """
         profile = db.get_profile()
         if not profile:
@@ -513,9 +513,9 @@ def register(mcp, db, logger):
         zeitraum_bis: str = "",
         art: str = ""
     ) -> dict:
-        """Exportiert den Bewerbungsbericht: Auswertung (PDF), Nachweis fürs Amt oder Excel-Tabelle.
+        """Bewerbungsbericht: Auswertung (PDF), Nachweis fürs Amt oder Excel.
 
-        Ohne art: die Auswertung (wie der Knopf auf der Statistik-Seite), mit format='excel' die Tabelle.
+        Ohne art: die Auswertung, mit format='excel' die Tabelle.
 
         Args:
             format: 'pdf' (Standard) oder 'excel'

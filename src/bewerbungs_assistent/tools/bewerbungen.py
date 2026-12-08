@@ -663,7 +663,7 @@ def register(mcp, db, logger):
                 getrennt erfassbar.
             force: True überstimmt die Duplikat-Erkennung bewusst (#709) —
                 nutzen wenn es wirklich eine eigene, neue Bewerbung ist.
-            datum_bestaetigt: True, nachdem der Mensch ein Datum in der Zukunft oder älter als zwei Jahre bestätigt hat.
+            datum_bestaetigt: True, wenn der Mensch ein ungewöhnliches Datum bestätigt hat.
         """
         # #170: Wenn der User sich noch nicht beworben hat → in_vorbereitung
         # #506: Aber NUR, wenn der Aufrufer keinen expliziten Status gesetzt hat.
