@@ -42,6 +42,7 @@ from ..services.umlaute import (  # noqa: E402
     KANDIDAT_RE as _UMLAUT_KANDIDAT_RE,
     umlaute_reparieren as _umlaute_im_text_reparieren,
 )
+from ..services import profilgrenze as _pg  # #1338
 
 
 def _ungemappte_kandidaten(text, zaehler):
@@ -1362,7 +1363,7 @@ def register(mcp, db, logger):
                     _bezug = _nr.bewerbungsbezug(db, daten.get("sektion", ""), text)
                     if _bew_id or (_bezug and _bezug["sicherheit"] == _nr.EINDEUTIG):
                         _app_id = _bew_id or _bezug["kandidaten"][0]["bewerbung_id"]
-                        _app = db.get_application(_app_id)
+                        _app = _pg.bewerbung_des_aktiven_profils(db, _app_id)
                         if not _app:
                             return {"fehler": f"Bewerbung '{_app_id}' nicht gefunden."}
                         db.add_application_note(

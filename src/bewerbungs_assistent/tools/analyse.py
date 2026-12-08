@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ..services import werkzeug_katalog as _werkzeug_katalog
 from ..services.dashboard_link import dashboard_link as _dashboard_link
+from ..services import profilgrenze as _pg  # #1338
 
 
 def _werkzeugzahlen(mcp) -> tuple:
@@ -47,7 +48,7 @@ def register(mcp, db, logger):
             return None
         ziel_job = job_hash
         if bewerbung_id and not job_hash:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if app and app.get("job_hash"):
                 ziel_job = app["job_hash"]
         nid = db.add_research_note(
@@ -742,7 +743,7 @@ def register(mcp, db, logger):
             # und wurde bisher nie zusammengefuehrt.
             app = {}
             try:
-                app = db.get_application(f.get("application_id")) or {}
+                app = _pg.bewerbung_des_aktiven_profils(db, f.get("application_id")) or {}
             except Exception:
                 app = {}
 
@@ -1124,7 +1125,7 @@ def register(mcp, db, logger):
         }
 
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if app:
                 context_data["stelle"] = app.get("title", "")
                 context_data["firma"] = app.get("company", "")
@@ -1161,7 +1162,7 @@ def register(mcp, db, logger):
             dokument_id: ID des Dokuments (von dokumente_zur_analyse)
             bewerbung_id: ID der Bewerbung (von bewerbungen_anzeigen)
         """
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
 
@@ -2755,7 +2756,7 @@ def register(mcp, db, logger):
         ziel_bewerbung = None
         ziel_job = None
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if not app:
                 return {"fehler": f"Bewerbung {bewerbung_id} nicht gefunden."}
             ziel_bewerbung = bewerbung_id

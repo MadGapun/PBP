@@ -24,6 +24,7 @@ from ..services.dashboard_link import dashboard_link as _dashboard_link
 # ans Nadeloehr).
 # #1103: die Liste steht in services/bewerbung_status.py.
 from ..services import bewerbung_status as _bewerbung_status
+from ..services import profilgrenze as _pg  # #1338
 VALID_STATUSES = set(_bewerbung_status.ALLE)
 
 # Die zwei Werte, mit denen eine Bewerbung ENTSTEHT (#170). Alles andere
@@ -1193,7 +1194,7 @@ def register(mcp, db, logger):
             bestaetigung: Muss True sein um die Löschung zu bestätigen
         """
         from ..services import abhaengige_zeilen
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
         if not bestaetigung:
@@ -1289,7 +1290,7 @@ def register(mcp, db, logger):
                 nachtragen, in den Worten der Firma — nie erfinden. Speist
                 ablehnungs_muster und die Absage-Auswertung.
         """
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
 
@@ -1497,7 +1498,7 @@ def register(mcp, db, logger):
                             "bleibt), kontakt = Gespräch oder Antwort des Arbeitgebers, "
                             "nachfrage = du hast selbst nachgefragt."),
             }
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
 
@@ -1556,7 +1557,7 @@ def register(mcp, db, logger):
             return {"fehler": str(e),
                     "hinweis": "Du hast eine ID des falschen Typs übergeben. "
                                "Bewerbungs-IDs haben das Präfix 'APP-'."}
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
 
@@ -1957,7 +1958,7 @@ def register(mcp, db, logger):
                 nie überschreiben; 'trotzdem_neu' = zweiten Termin anlegen
                 (echte Doppeltermine am selben Tag gibt es).
         """
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden. Prüfe die ID mit bewerbungen_anzeigen()."}
         if not datum:
@@ -2316,7 +2317,7 @@ def register(mcp, db, logger):
                 "hinweis": "Setze bestaetigung=True um den Termin unwiderruflich zu loeschen.",
             }
             try:
-                app = db.get_application(termin.get("application_id") or "")
+                app = _pg.bewerbung_des_aktiven_profils(db, termin.get("application_id") or "")
                 if app:
                     vorschau["bewerbung"] = f"{app.get('title', '')} bei {app.get('company', '')}"
                 zaehler = _az.mit_bezuegen_loeschen(
@@ -2343,7 +2344,7 @@ def register(mcp, db, logger):
         """
         profile_id = db.get_active_profile_id()
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if not app:
                 return {"fehler": "Bewerbung nicht gefunden."}
             meetings = db.get_meetings_for_application(bewerbung_id, profile_id=profile_id)
@@ -2398,7 +2399,7 @@ def register(mcp, db, logger):
             # gefunden" pruefen wir ob es ein Mail-DOKUMENT mit der ID gibt
             # und verknuepfen transparent ueber linked_application_id.
             if bewerbung_id:
-                app = db.get_application(bewerbung_id)
+                app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
                 if not app:
                     return {"fehler": "Bewerbung nicht gefunden."}
                 try:
@@ -2436,7 +2437,7 @@ def register(mcp, db, logger):
             }
 
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if not app:
                 return {"fehler": "Bewerbung nicht gefunden."}
             changed = db.update_email(
@@ -2496,7 +2497,7 @@ def register(mcp, db, logger):
         """
         profile_id = db.get_active_profile_id()
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if not app:
                 return {"fehler": "Bewerbung nicht gefunden."}
             emails = db.get_emails_for_application(bewerbung_id, profile_id=profile_id)
@@ -2657,7 +2658,7 @@ def register(mcp, db, logger):
         from datetime import datetime as _dt
         _app_id = strip_prefix(bewerbung_id) if bewerbung_id else None
         # #1148: eine erfundene Bewerbungs-ID legte eine verwaiste Zeile an.
-        if _app_id and not db.get_application(_app_id):
+        if _app_id and not _pg.bewerbung_des_aktiven_profils(db, _app_id):
             return {"fehler": ("Bewerbung nicht gefunden — die Kosten wurden nicht "
                                "gespeichert. Prüfe die ID mit bewerbungen_anzeigen().")}
         # #1148: dieselbe Zahlung, eben erst erfasst, ist eine Wiederholung.
@@ -2835,7 +2836,7 @@ def register(mcp, db, logger):
             grund: Dismiss-Reason für die Stelle (default 'war_nur_anfrage')
             bestaetigung: Muss True sein, damit wirklich umgewandelt wird
         """
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
         if app.get("status") not in ("zurueckgezogen", "abgelehnt", "in_vorbereitung"):
@@ -2940,7 +2941,7 @@ def register(mcp, db, logger):
         # Funktion wie bewerbung_loeschen)
         befund = db.delete_application(bewerbung_id)
         # Verifikation: ist sie wirklich weg?
-        check = db.get_application(bewerbung_id)
+        check = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         antwort = {
             "status": "konvertiert" if check is None else "fehlgeschlagen",
             "bewerbung_id": bewerbung_id[:8],
@@ -2989,7 +2990,7 @@ def register(mcp, db, logger):
             start_date: Start-Datum (YYYY-MM-DD). Leer = heute.
             description: Optionale Beschreibung der Rolle.
         """
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
         if not app.get("title") or not app.get("company"):
@@ -3073,7 +3074,7 @@ def register(mcp, db, logger):
         """
         from ..services.typed_ids import strip_prefix
         bid = strip_prefix(bewerbung_id)
-        app = db.get_application(bid)
+        app = _pg.bewerbung_des_aktiven_profils(db, bid)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden",
                     "bewerbung_id": bewerbung_id}

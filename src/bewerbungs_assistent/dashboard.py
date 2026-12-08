@@ -135,6 +135,10 @@ class ApiRequestLoggingMiddleware:
 
 app.add_middleware(ApiRequestLoggingMiddleware)
 
+# #1338: eine Kennung (Bewerbung, Aufgabe) aus einem anderen Profil gilt als unbekannt.
+from .services.profilgrenze import ProfilgrenzeMiddleware  # noqa: E402
+app.add_middleware(ProfilgrenzeMiddleware, db_getter=lambda: _db)
+
 # #1093: ist die Datenbank NEUER als dieses Programm (ein Update hat sie umgestellt, dieser Prozess laeuft noch in
 # der alten Fassung), schreibt dieser Prozess nichts mehr. Vor dem lokalen Zugriff eingehaengt = danach geprueft.
 from .services.schema_schutz import SchemaSchutzMiddleware  # noqa: E402
@@ -145,6 +149,7 @@ app.add_middleware(SchemaSchutzMiddleware, db_getter=lambda: _db)
 # text/plain) das Profil ueberschreiben, Ordner einlesen, die Datenbank
 # leeren und den Deinstaller starten. Zuletzt hinzugefuegt = zuerst geprueft.
 from .services.lokaler_zugriff import LokalerZugriffMiddleware  # noqa: E402
+from .services import profilgrenze as _pg  # noqa: E402  #1338
 app.add_middleware(LokalerZugriffMiddleware)
 
 
@@ -5781,7 +5786,7 @@ async def api_update_task(task_id: str, request: Request):
     ok = _db.update_task(task_id, daten)
     if not ok:
         return JSONResponse({"error": "Nicht gefunden"}, status_code=404)
-    return {"status": "ok", "task": _db.get_task(task_id)}
+    return {"status": "ok", "task": _pg.aufgabe_des_aktiven_profils(_db, task_id)}
 
 
 @app.post("/api/tasks/{task_id}/hinfaellig")
@@ -6275,7 +6280,7 @@ async def api_upload_document(
         from .services.email_service import status_angebot
         aktuell = None
         if linked_app:
-            app_row = _db.get_application(linked_app)
+            app_row = _pg.bewerbung_des_aktiven_profils(_db, linked_app)
             aktuell = (app_row or {}).get("status")
         erkannt = {
             "status": email_context.get("detected_status"),
@@ -7601,7 +7606,7 @@ async def api_follow_up_reschedule(follow_up_id: str, payload: dict = Body(...))
 @app.post("/api/applications/{app_id}/adopt-position")
 async def api_adopt_position(app_id: str, payload: dict = Body(default={})):
     """Uebernimm Stelle/Firma als neue Profil-Position. #455 / v1.5.7"""
-    app_row = _db.get_application(app_id)
+    app_row = _pg.bewerbung_des_aktiven_profils(_db, app_id)
     if not app_row:
         return JSONResponse({"error": "application_not_found"}, status_code=404)
     if not app_row.get("title") or not app_row.get("company"):

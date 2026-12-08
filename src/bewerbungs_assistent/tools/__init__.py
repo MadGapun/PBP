@@ -236,6 +236,48 @@ def _mit_ki_sperre(fn, name: str, db):
     return gesperrt
 
 
+def _mit_profilgrenze(fn, name: str, db):
+    """Kennungen eines anderen Profils gelten als unbekannt (#1338).
+
+    Jedes Werkzeug mit `bewerbung_id`, `application_id` oder `todo_id` laeuft
+    hier vorbei: gehoert die Kennung einem anderen als dem aktiven Profil,
+    antwortet es wie bei einer unbekannten Kennung, ohne das Werkzeug zu rufen.
+    Die Regel steht in `services/profilgrenze.py`.
+    """
+    import functools
+    import inspect
+    from ..services import profilgrenze
+
+    signatur = inspect.signature(fn)
+    if not set(signatur.parameters) & set(profilgrenze.PARAMETER):
+        return fn
+
+    def _fremd(args, kwargs):
+        try:
+            argumente = signatur.bind_partial(*args, **kwargs).arguments
+        except TypeError:
+            argumente = dict(kwargs)
+        return profilgrenze.fremder_parameter(db, argumente)
+
+    if inspect.iscoroutinefunction(fn):
+        @functools.wraps(fn)
+        async def begrenzt_async(*args, **kwargs):
+            art = _fremd(args, kwargs)
+            if art:
+                return {"fehler": profilgrenze.ANTWORT[art]}
+            return await fn(*args, **kwargs)
+        return begrenzt_async
+
+    @functools.wraps(fn)
+    def begrenzt(*args, **kwargs):
+        art = _fremd(args, kwargs)
+        if art:
+            return {"fehler": profilgrenze.ANTWORT[art]}
+        return fn(*args, **kwargs)
+
+    return begrenzt
+
+
 # Wie tief steckt dieser Thread gerade in Werkzeugaufrufen? Nur der aeusserste
 # Aufruf raeumt auf: ein Werkzeug darf ein anderes als Funktion aufrufen, und
 # dessen Ende ist nicht das Ende der Arbeit.
@@ -345,6 +387,9 @@ class _AnnotierendesMCP:
             from ..services import ki_zuordnung as _ki
             if self._db is not None and (name in _ki.ZUORDNUNG or name == "workflow_starten"):
                 fn = _mit_ki_sperre(fn, name, self._db)
+            # #1338: Kennungen eines anderen Profils gelten als unbekannt.
+            if self._db is not None:
+                fn = _mit_profilgrenze(fn, name, self._db)
             # #1144: das Rollback-Netz gehoert in den Worker-Thread des Werkzeugs.
             if self._db is not None:
                 fn = _mit_aufraeumen(fn, name, self._db)
