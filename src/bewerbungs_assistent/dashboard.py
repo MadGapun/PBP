@@ -676,6 +676,10 @@ async def api_add_position(request: Request):
         return JSONResponse({"error": "Firma ist ein Pflichtfeld"}, status_code=400)
     if not data.get("title", "").strip():
         return JSONResponse({"error": "Titel ist ein Pflichtfeld"}, status_code=400)
+    from .services import datum_pruefung as _dp
+    falsch = _dp.station_fehler(_db, data)  # #1339: Ende vor Beginn
+    if falsch:
+        return JSONResponse({"error": falsch}, status_code=400)
     pid = _db.add_position(data)
     return {"status": "ok", "id": pid}
 
@@ -737,6 +741,10 @@ async def api_add_skill(request: Request):
 async def api_update_position(position_id: str, request: Request):
     data = await request.json()
     profile_id = _get_active_profile_id()
+    from .services import datum_pruefung as _dp
+    falsch = _dp.station_fehler(_db, data, position_id)  # #1339: Ende vor Beginn
+    if falsch:
+        return JSONResponse({"error": falsch}, status_code=400)
     if not profile_id or not _db.update_position(position_id, data, profile_id=profile_id):
         return JSONResponse({"error": "Position nicht gefunden"}, status_code=404)
     return {"status": "ok"}
@@ -2478,7 +2486,10 @@ def _render_termine_ics(app_data: dict, meetings: list) -> str:
     ]
     for i, m in enumerate(meetings):
         start = _ics_dt(m.get("meeting_date"))
-        end = _ics_dt(m.get("meeting_end")) or start
+        # #1339: ohne Ende Beginn + Dauer (Vorgabe eine Stunde), nie DTEND = DTSTART
+        from .services.termin_zeit import ende_fuer_kalender as _ende_fk
+        end = _ics_dt(m.get("meeting_end")) or _ics_dt(
+            _ende_fk(m.get("meeting_date"), None, m.get("duration_minutes"))) or start
         if not start:
             continue
         uid = f"{app_data.get('id', 'app')[:8]}-meeting-{i}@pbp"
@@ -3126,6 +3137,8 @@ async def api_add_application(request: Request):
     force = bool(data.pop("force", False))
     erg = _lz.anlegen(_db, data, force=force)
     if not erg["ok"]:
+        if erg["grund"] == "datum":  # #1339: Rueckfrage, `datum_bestaetigt: true` speichert
+            return JSONResponse({"error": erg["fehler"], "datum_rueckfrage": erg["rueckfrage_datum"]}, status_code=409)
         if erg["grund"] == "duplikat":
             return JSONResponse({
                 "error": erg["fehler"] + " Trotzdem anlegen, wenn es eine eigene, neue Bewerbung ist.",
@@ -3378,6 +3391,12 @@ async def api_update_application(app_id: str, request: Request):
     ).fetchone()
     if not app_row:
         return JSONResponse({"error": "Bewerbung nicht gefunden"}, status_code=404)
+    if data.get("applied_at") and not data.get("datum_bestaetigt"):
+        # #1339: dieselbe Datumspruefung wie im Chat
+        from .services import datum_pruefung as _bd
+        frage = _bd.rueckfrage(data.get("applied_at"))
+        if frage:
+            return JSONResponse({"error": frage, "datum_rueckfrage": frage}, status_code=409)
 
     changes = []
     for field in allowed:

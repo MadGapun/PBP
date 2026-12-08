@@ -76,6 +76,11 @@ export function angelegtMeldung(antwort) {
  * Bewerbung. Liefert den Satz fuer den Hinweis — oder null, wenn der
  * Fehler keine Dublette ist.
  */
+/** #1339: die Rückfrage zu einem unplausiblen Bewerbungsdatum (Zukunft, älter als zwei Jahre) — oder null. */
+export function datumRueckfrage(fehler) {
+  return fehler?.status === 409 && fehler?.payload?.datum_rueckfrage ? fehler.payload.datum_rueckfrage : null;
+}
+
 export function dublettenHinweis(fehler) {
   const d = fehler?.status === 409 ? fehler?.payload?.duplikat : null;
   if (!d) return null;

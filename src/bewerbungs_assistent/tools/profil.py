@@ -1563,6 +1563,10 @@ def register(mcp, db, logger):
                     return _nichts_zu_schreiben(
                         db, "position", element_id,
                         ignoriert or list(daten.keys()))
+                from ..services import datum_pruefung as _dp
+                _falsch = _dp.station_fehler(db, felder, element_id)  # #1339
+                if _falsch:
+                    return {"fehler": _falsch}
                 _ah = _stationsart(felder)
                 ok = db.update_position(element_id, felder)
                 return _schreibbefund(db, "position", element_id, ok,
@@ -1577,6 +1581,10 @@ def register(mcp, db, logger):
                 _schon = _doppelt(db, "position", felder)  # #1148
                 if _schon:
                     return _schon
+                from ..services import datum_pruefung as _dp
+                _falsch = _dp.station_fehler(db, felder)  # #1339
+                if _falsch:
+                    return {"fehler": _falsch}
                 _ah = _stationsart(felder)
                 pid = db.add_position(felder)
                 return _hinweis_dazu(_feld_rueckmeldung("position", {
@@ -1986,6 +1994,10 @@ def register(mcp, db, logger):
                                            "start_date": start_date})
         if _schon:
             return _schon
+        from ..services import datum_pruefung as _dp
+        _falsch = _dp.ende_vor_beginn(start_date, end_date)  # #1339
+        if _falsch:
+            return {"fehler": _falsch}
         from ..services import stationsart as _sa
         employment_type, _ah = _sa.pruefen(employment_type)
         pid = db.add_position({

@@ -19,6 +19,34 @@ from __future__ import annotations
 
 INTERVIEW_STUFEN = ("interview", "zweitgespraech", "interview_abgeschlossen",
                     "angebot", "angenommen")
+#: Status VOR einem Gespraech. Folgt einer davon auf eine Interview-Stufe, war
+#: die Interview-Stufe ein Fehlgriff (#1339): niemand geht vom Gespraech zurueck
+#: zu "beworben". Abgeschlossene Status (abgelehnt, abgelaufen ...) zaehlen
+#: nicht: eine Absage nach dem Gespraech laesst das Gespraech stehen.
+VOR_INTERVIEW = ("in_vorbereitung", "offen", "beworben", "eingangsbestaetigung", "in_pruefung")
+
+
+def interview_erreicht(conn, app_id: str) -> bool:
+    """Hat die Bewerbung laut Verlauf ein Gespraech erreicht? EINE Regel fuer Chat und Dashboard (#1339).
+
+    Eine Interview-Stufe zaehlt, solange ihr kein Status vor dem Gespraech folgt."""
+    erreicht = False
+    for (status,) in conn.execute(
+            "SELECT status FROM application_events WHERE application_id=? "
+            "ORDER BY event_date, id", (app_id,)):
+        if status in INTERVIEW_STUFEN:
+            erreicht = True
+        elif status in VOR_INTERVIEW:
+            erreicht = False
+    return erreicht
+
+
+def interview_markierung_neu_rechnen(conn, app_id: str) -> bool:
+    """Setzt `has_reached_interview` aus dem Verlauf (ohne Commit). Rueckgabe: der neue Wert."""
+    erreicht = interview_erreicht(conn, app_id)
+    conn.execute("UPDATE applications SET has_reached_interview=? WHERE id=?",
+                 (1 if erreicht else 0, app_id))
+    return erreicht
 
 
 def wechseln(db, app_id: str, neu: str, notizen: str = "",
@@ -61,12 +89,7 @@ def zuruecknehmen(db, app_id: str, rueckweg: dict,
         if isinstance(doc, dict) and doc.get("id"):
             conn.execute("UPDATE documents SET lifecycle=? WHERE id=? AND lifecycle='veraltet'",
                          (doc.get("vorher") or "aktiv", doc["id"]))
-    platz = ",".join("?" * len(INTERVIEW_STUFEN))
-    hatte = conn.execute(
-        f"SELECT 1 FROM application_events WHERE application_id=? AND status IN ({platz}) LIMIT 1",
-        (app_id, *INTERVIEW_STUFEN)).fetchone()
-    conn.execute("UPDATE applications SET has_reached_interview=? WHERE id=?",
-                 (1 if hatte else 0, app_id))
+    interview_markierung_neu_rechnen(conn, app_id)  # #1339: dieselbe Regel wie im Chat
     conn.commit()
     if rueckweg.get("stelle_aussortiert"):
         # #1250: das Zuruecknehmen eines Statuswechsels stellt den vorigen Zustand her; es ist kein

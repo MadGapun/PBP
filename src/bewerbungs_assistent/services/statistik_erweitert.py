@@ -571,13 +571,14 @@ def nachfass_wirksamkeit(db: Any) -> dict:
             n = 0
         topf = mit if n else ohne
         topf["anzahl"] += 1
-        # Reaktion = irgendein Ereignis nach 'beworben', das nicht nur
-        # eine Notiz ist.
+        # Reaktion = eine Antwort der Firma nach 'beworben' (#1339: die
+        # Definition steht EINMAL in `ANTWORT_DER_FIRMA`). Der eigene Rueckzug
+        # und eine abgelaufene Stelle sind keine Reaktion des Arbeitgebers.
         evs = events.get(a["id"], [])
         beworben = next((e for e in evs if e["status"] == "beworben"), None)
         if beworben and any(
                 e["datum"] > beworben["datum"]
-                and e["status"] not in ("beworben", "notiz") for e in evs):
+                and e["status"] in ANTWORT_DER_FIRMA for e in evs):
             topf["reaktion"] += 1
 
     for topf in (mit, ohne):

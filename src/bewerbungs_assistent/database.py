@@ -7328,6 +7328,17 @@ class Database:
                 conn.commit()
             except Exception:
                 pass
+        else:
+            # #1339: zurueck VOR das Gespraech (im Chat wie im Dashboard) heisst, die
+            # Interview-Stufe war ein Fehlgriff; die Markierung folgt dem Verlauf.
+            from .services import status_rueckweg as _rw
+            if new_status in _rw.VOR_INTERVIEW:
+                try:
+                    conn = self.connect()
+                    _rw.interview_markierung_neu_rechnen(conn, app_id)
+                    conn.commit()
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Interview-Markierung nicht neu gerechnet: %s", exc)
         # #1123: hat der Arbeitgeber geantwortet (Eingangsbestaetigung,
         # Interview, Angebot ...), erledigt sich die Routine-Nachfrage —
         # nicht erst beim Lesen als "ueberholt" markiert. Terminale Status
@@ -13293,7 +13304,18 @@ class Database:
             params.append(profile_id)
         query += " ORDER BY meeting_date ASC"
         rows = conn.execute(query, params).fetchall()
-        return [dict(r) for r in rows]
+        # #1339: ein vergangener Termin ohne eingetragenen Ausgang wird als solcher genannt, nicht als "geplant"
+        from .services import termin_zeit as _tz
+        jetzt = _tz.jetzt_lokal()
+        termine = []
+        for r in rows:
+            m = dict(r)
+            if _tz.ausgang_offen(m, jetzt):
+                m["ausgang_offen"] = True
+                m["ausgang_hinweis"] = ("Der Termin ist vorbei, sein Ausgang ist noch nicht eingetragen "
+                                        "(durchgeführt, abgesagt oder verschoben).")
+            termine.append(m)
+        return termine
 
     def update_meeting(self, meeting_id: str, data: dict, profile_id: str = None) -> bool:
         """Update meeting fields."""

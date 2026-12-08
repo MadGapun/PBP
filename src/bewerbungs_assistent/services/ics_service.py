@@ -73,7 +73,7 @@ def _fmt_dt(iso_str) -> str | None:
     return dt.strftime("%Y%m%dT%H%M%S")
 
 
-def _zeitzeilen(start, ende) -> list | None:
+def _zeitzeilen(start, ende, dauer_min=None) -> list | None:
     """DTSTART/DTEND; ein reines Datum ist ein ganztaegiger Termin."""
     from datetime import date, timedelta
     text = str(start or "").strip()
@@ -87,12 +87,16 @@ def _zeitzeilen(start, ende) -> list | None:
     dt_start = _fmt_dt(start)
     if not dt_start:
         return None
+    # #1339: ohne Ende Beginn + Dauer (Vorgabe eine Stunde), nie DTEND = DTSTART
+    if not _fmt_dt(ende) or (_fmt_dt(ende) or "") <= dt_start:
+        from .termin_zeit import ende_fuer_kalender
+        ende = ende_fuer_kalender(start, None, dauer_min) or ende
     return [f"DTSTART:{dt_start}", f"DTEND:{_fmt_dt(ende) or dt_start}"]
 
 
 def _vevent(m: dict, now_stamp: str) -> list | None:
     """Die Zeilen eines Termins — fuer Gesamt- UND Einzelexport (#1102)."""
-    zeiten = _zeitzeilen(m.get("meeting_date"), m.get("meeting_end"))
+    zeiten = _zeitzeilen(m.get("meeting_date"), m.get("meeting_end"), m.get("duration_minutes"))
     if not zeiten:
         return None
     title = m.get("title", "Termin") or "Termin"

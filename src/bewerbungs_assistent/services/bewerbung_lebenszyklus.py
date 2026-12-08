@@ -261,7 +261,11 @@ def anlegen(db, daten: dict, force: bool = False) -> dict:
     url, job_hash, status, applied_at, notes, bewerbungsart,
     lebenslauf_variante, ansprechpartner, kontakt_email, portal_name,
     stellenbeschreibung, endkunde). Liefert `ok=True` mit `id`, oder
-    `ok=False` mit `grund` ('pflichtfeld', 'status', 'duplikat')."""
+    `ok=False` mit `grund` ('pflichtfeld', 'status', 'datum', 'duplikat').
+
+    #1339: ein Bewerbungsdatum in der Zukunft oder mehr als zwei Jahre zurueck
+    fuehrt zu einer Rueckfrage (`grund='datum'`, `rueckfrage_datum`), bis
+    `daten['datum_bestaetigt']` gesetzt ist."""
     title = str(daten.get("title") or "").strip()
     company = str(daten.get("company") or "").strip()
     if not title or not company:
@@ -272,6 +276,11 @@ def anlegen(db, daten: dict, force: bool = False) -> dict:
     absage = status_pruefen(status)
     if absage:
         return {**absage, "ok": False, "grund": "status"}
+    if status != "in_vorbereitung" and not daten.get("datum_bestaetigt"):
+        from . import datum_pruefung
+        frage = datum_pruefung.rueckfrage(daten.get("applied_at"))
+        if frage:
+            return {"ok": False, "grund": "datum", "fehler": frage, "rueckfrage_datum": frage}
     url = str(daten.get("url") or "")
     ansprech = str(daten.get("ansprechpartner") or "")
     email = str(daten.get("kontakt_email") or "")
