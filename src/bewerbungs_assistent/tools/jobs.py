@@ -1548,17 +1548,12 @@ def register(mcp, db, logger):
             max_alter_tage: Nur Stellen die nicht älter als X Tage sind (0 = kein Limit)
             nur_nicht_beworben: Nur Stellen anzeigen auf die noch nicht beworben wurde
             nur_empfohlen: True blendet Stellen mit k.o.-Muster ganz aus
-            nur_beurteilt: True zeigt nur Stellen, die gegen dein Profil
-                gelesen wurden (#1007). Ohne gespeicherte Detailanalyse
-                gilt eine Stelle als NICHT_BEURTEILBAR — das ist etwas
-                anderes als "passt nicht", und wer die beurteilten
-                sehen will, soll sie nicht suchen müssen.
-            ohne_schwelle: veraltet, ohne Wirkung (alle Stellen sind Vorgabe).
-            schwelle_anwenden: True blendet Stellen unter der Score-Schwelle
-                aus — nur, wenn der Mensch das verlangt. Ohne stehen sie
-                am Ende und tragen `unter_schwelle: true`.
-            mit_details: True liefert je Stelle alle Felder (Herkunft,
-                Quellen, Hinweistexte); ohne eine kurze Zeile.
+            nur_beurteilt: True zeigt nur Stellen mit gespeichertem Urteil
+                (ohne gilt NICHT_BEURTEILBAR, nicht "passt nicht").
+            ohne_schwelle: veraltet, ohne Wirkung.
+            schwelle_anwenden: True blendet Stellen unter der Schwelle aus,
+                nur auf Wunsch des Menschen; sonst stehen sie am Ende.
+            mit_details: True liefert alle Felder je Stelle.
             gefunden_seit: Datum YYYY-MM-DD — nur Stellen, die PBP an
                 diesem Tag oder später gefunden hat (#1112, z. B. für
                 einen Abgleich nur der neuen Stellen). Leer = alle.

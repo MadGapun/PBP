@@ -87,17 +87,18 @@ FILTER_VORGABE: dict = {
     # (Nutzerantwort 15.09.2026). Die Lehre aus #1008 gilt trotzdem und
     # sogar staerker: der Filter steht sichtbar da und nennt seine Zahl
     # (`rahmen_verborgen`).
-    # 1.9.0 (#1360): Vorgabe AUS. Grundsatz des Inhabers: kein Filter, den der
-    # Mensch nicht selbst gesetzt hat - ein Rahmenurteil im Code ist keiner.
-    "rahmen_ausblenden": False,
+    # 1.9.0 (#1360): bleibt AN, weil der Stellen-Tab nur das ABSCHALTEN sendet
+    # (JobsPage: ein fehlender Parameter heisst "wie vorgegeben"); der Tab
+    # oeffnet seit #1158 mit beiden Schaltern AUS, er setzt also keinen Filter.
+    "rahmen_ausblenden": True,
     # v1.7.127 (#1082): die Score-Schwelle aus den Einstellungen. Bis
     # hierher versprach die Einstellung "blendet in der Liste aus", und
     # der Stellen-Tab wandte sie nie an — nur die MCP-Liste. Vorgabe AN,
     # weil der Mensch sie eingestellt hat; sichtbar mit Zahl
     # (`schwelle_verborgen`) und mit einem Klick aus (#1008).
-    # 1.9.0 (#1116, #1360): Vorgabe AUS. Unter der Schwelle ist ein Rangmerkmal,
-    # kein Urteil - `sortieren` stellt diese Stellen ans Ende, der Schalter bleibt.
-    "schwelle_ausblenden": False,
+    # 1.9.0 (#1116, #1360): bleibt AN aus demselben Grund; der Tab oeffnet mit
+    # dem Schalter AUS, und `sortieren` stellt diese Stellen ans Ende.
+    "schwelle_ausblenden": True,
     # #1308: Sprachen der Anzeige (leer = alle). #1307: die Bedingungen einer
     # gespeicherten Ansicht (der Endpunkt loest Name/Kennung auf).
     "sprache": (),

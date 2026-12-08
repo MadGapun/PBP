@@ -9,7 +9,7 @@ aussortierten. Eine Schwelle im Code ist kein vom Menschen gesetzter Filter.
 - `schwelle_anwenden=True` blendet sie aus (nur auf ausdruecklichen Wunsch).
 - Ein ausdrueckliches "ignorieren" an einem Regler gilt weiter (vom Menschen
   gesetzt) und wird getrennt gezaehlt.
-- Der Stellen-Tab: Vorgabe `schwelle_ausblenden` und `rahmen_ausblenden` AUS,
+- Der Stellen-Tab oeffnet mit beiden Schaltern AUS (er sendet das Abschalten),
   `sortieren()` stellt die Stellen unter der Schwelle in jeder Sortierung ans
   Ende, die Antwort nennt die Zahl fuer den Trenner.
 Alle Firmen und Orte sind erfunden.
@@ -105,7 +105,8 @@ def test_gleiche_zahl_wie_der_stellen_tab(db):
     db.set_scoring_config("schwellenwert", "auto_ignore", 5)
     jobs = db.get_active_jobs(exclude_blacklisted=True)
     db._mit_scoring_reglern(jobs, sortieren=False)
-    tab = stellen_liste.aufbereiten(jobs, {})   # die Vorgabe des Dienstes
+    # so fragt der Stellen-Tab beim Oeffnen (beide Schalter AUS, JobsPage)
+    tab = stellen_liste.aufbereiten(jobs, {"rahmen_ausblenden": "false", "schwelle_ausblenden": "false"})
     mcp = _werkzeug(db, "stellen_anzeigen")()
     assert tab["treffer"] == mcp["anzahl_gesamt"] == 2
     assert tab["unter_schwelle_anzahl"] == 1
@@ -140,8 +141,9 @@ def test_ausdrueckliches_ignorieren_gilt_und_wird_benannt(db):
 
 def test_stellen_tab_vorgabe_aus_und_ans_ende_in_jeder_sortierung():
     from bewerbungs_assistent.services import stellen_liste as sl
-    assert sl.FILTER_VORGABE["schwelle_ausblenden"] is False
-    assert sl.FILTER_VORGABE["rahmen_ausblenden"] is False
+    quelle = (_repo() / "frontend" / "src" / "pages" / "JobsPage.jsx").read_text(encoding="utf-8-sig")
+    oeffnen = quelle[quelle.index("schwelleAusblenden: false") - 400:quelle.index("schwelleAusblenden: false")]
+    assert "rahmenAusblenden: false" in oeffnen
     jobs = [{"hash": "u1", "title": "Alpha", "score": 2, "unter_schwelle": True, "description": "x" * 400},
             {"hash": "o1", "title": "Zulu", "score": 9, "description": "x" * 400},
             {"hash": "u2", "title": "Beta", "score": 1, "unter_schwelle": True, "description": "x" * 400}]
