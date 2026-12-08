@@ -55,8 +55,8 @@ def _text(pfad) -> str:
 # ── fachprofil_exportieren ───────────────────────────────────────────
 
 def test_fachprofil_format_pdf_ist_ein_pdf_docx_ist_ein_docx(db):
-    pdf = _werkzeug(db, "fachprofil_exportieren", stelle="Leitung", firma="Ziel GmbH", format="pdf")
-    docx = _werkzeug(db, "fachprofil_exportieren", stelle="Leitung", firma="Ziel GmbH", format="docx")
+    pdf = _werkzeug(db, "fachprofil_exportieren", stelle="Leitung", firma="Beispiel GmbH", format="pdf")
+    docx = _werkzeug(db, "fachprofil_exportieren", stelle="Leitung", firma="Beispiel GmbH", format="docx")
     assert Path(pdf["datei"]).read_bytes()[:5] == b"%PDF-" and pdf["format"] == "pdf"
     assert Path(docx["datei"]).read_bytes()[:2] == b"PK" and docx["format"] == "docx"
     assert "Prüftext" in _text(pdf["datei"]), "Umlaute im PDF (#1336)"
@@ -80,9 +80,9 @@ def test_fachprofil_stellenbeschreibung_ordnet_die_projekte(db):
 
 
 def test_fachprofil_stelle_und_firma_stehen_im_dokument(db):
-    r = _werkzeug(db, "fachprofil_exportieren", stelle="Teamleitung Lager", firma="Ziel GmbH", format="pdf")
+    r = _werkzeug(db, "fachprofil_exportieren", stelle="Teamleitung Lager", firma="Beispiel GmbH", format="pdf")
     t = _text(r["datei"])
-    assert "Teamleitung Lager" in t and "Ziel GmbH" in t
+    assert "Teamleitung Lager" in t and "Beispiel GmbH" in t
 
 
 # ── profil_report_exportieren ────────────────────────────────────────
