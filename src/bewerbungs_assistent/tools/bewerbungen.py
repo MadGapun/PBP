@@ -24,6 +24,11 @@ from ..services.dashboard_link import dashboard_link as _dashboard_link
 # ans Nadeloehr).
 # #1103: die Liste steht in services/bewerbung_status.py.
 from ..services import bewerbung_status as _bewerbung_status
+from typing import Annotated as _Annotated
+from pydantic import Field as _Field
+
+# #1419 B5: Werkzeug- und Parameterbeschreibung nennen dieselbe Liste (services/bewerbung_status.ALLE).
+_STATUS_TEXT = ", ".join(_bewerbung_status.ALLE)
 VALID_STATUSES = set(_bewerbung_status.ALLE)
 
 # Die zwei Werte, mit denen eine Bewerbung ENTSTEHT (#170). Alles andere
@@ -844,7 +849,7 @@ def register(mcp, db, logger):
     @time_tool(logger, "bewerbung_status_aendern")
     def bewerbung_status_aendern(
         bewerbung_id: str,
-        neuer_status: str,
+        neuer_status: _Annotated[str, _Field(description=_STATUS_TEXT)],
         notizen: str = "",
         ablehnungsgrund: str = "",
         auto_follow_up: bool = True,
@@ -860,10 +865,8 @@ def register(mcp, db, logger):
 
         Args:
             bewerbung_id: ID der Bewerbung
-            neuer_status: in_vorbereitung, offen, beworben, eingangsbestaetigung, interview, zweitgespraech, angebot, angenommen, abgelehnt, zurueckgezogen, abgelaufen, arbeitgeber_ausgefallen
-                (arbeitgeber_ausgefallen seit v1.7.10/#779: Insolvenz, Stellenstreichung,
-                Einstellungsstopp — der Prozess endete ohne Zutun des Bewerbers.
-                KEIN Rückzug, KEINE Absage.)
+            neuer_status: einer aus services/bewerbung_status.ALLE (die Beschreibung im
+                Schema kommt von dort, #1419 B5).
             notizen: Optionale Notizen zum Statuswechsel
             ablehnungsgrund: Grund der Ablehnung (nur bei status=abgelehnt). Wird für Musteranalyse gespeichert.
             auto_follow_up: Default True. Wenn False, wird beim Wechsel auf
