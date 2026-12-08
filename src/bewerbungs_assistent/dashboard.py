@@ -7386,8 +7386,23 @@ def api_jobsuche_browser_quellen():
     from .services.search_service import aktive_quellen
     auswahl = aktive_quellen(_db) or []
     eintraege = browser_handoff.browser_quellen(_db, auswahl=auswahl)
+    # #1367: der Weg ohne Claude — je Quelle die Suche der Boerse mit dem
+    # ersten eigenen Suchbegriff (dieselbe Adresse wie im Auftrag an Claude).
+    from .job_scraper.handoff import build_handoff
+    ersatz = browser_handoff._suchkriterien_begriffe(_db)
+    for e in eintraege:
+        begriff = ((e.get("suchbegriffe") or ersatz or [""])[0])
+        try:
+            paket = build_handoff(e["key"], begriff)
+        except Exception:  # pragma: no cover - ein fehlender Link stoppt die Karte nicht
+            paket = {}
+        e["such_link"] = paket.get("url", "") if paket.get("status") == "handoff" else ""
+    # #1367: ausstehend seit dem letzten Suchlauf, und ob der Mensch den Teil uebersprungen hat
+    from .services.workspace_service import browser_stand
+    stand = browser_stand(_db, _db.get_profile_setting("last_search_at"), auswahl=auswahl)
     # #1436: Einklapp-Zustand der Karte und der Auftrag "Suche pflegen mit Claude".
     return {"quellen": eintraege, "prompt": browser_handoff.prompt(eintraege),
+            "ausstehend": stand["keys"], "uebersprungen": stand["uebersprungen"],
             "offen": browser_handoff.karte_offen(_db),
             "pflege_prompt": browser_handoff.pflege_prompt(browser_handoff.pflegbare_quellen(_db, auswahl=auswahl))}
 

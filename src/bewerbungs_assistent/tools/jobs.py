@@ -559,6 +559,14 @@ def register(mcp, db, logger):
         }
         if bereinigung:
             result["bereinigung"] = bereinigung
+        # #1367/#1368 (E2): auch das Ende eines Suchlaufs nennt den naechsten
+        # Schritt — Browser-Quellen, falls welche ausstehen, sonst das Sichten;
+        # aus derselben Rechnung wie das Dashboard (#1364).
+        if job["status"] == "fertig":
+            from ..services import workspace_service as _ws
+            schritt = _ws.naechster_schritt(db)
+            result["naechster_schritt"] = schritt["text"]
+            result["naechste_stufe"] = schritt["stufe"]
         return result
 
     # Standard rejection reasons for learning (#66).
