@@ -84,7 +84,11 @@ def apply_scoring_adjustments(job: dict, base_score: int, db,
     cfg = {}
     for c in config:
         key = (c["dimension"], c["sub_key"])
-        cfg[key] = {"value": c["value"] or 0, "ignore": bool(c.get("ignore_flag"))}
+        # 1.9.0 (#1360): ob der Mensch die Zeile gesetzt hat. Ein "ignorieren"
+        # aus der Voreinstellung (Praktikum, Werkstudent) ist kein Filter des
+        # Menschen - `stellen_anzeigen` blendet nur aus, was er gesetzt hat.
+        cfg[key] = {"value": c["value"] or 0, "ignore": bool(c.get("ignore_flag")),
+                    "mensch": bool(c.get("set_by_user"))}
 
     adjustments = []
     total_adj = 0
@@ -98,7 +102,8 @@ def apply_scoring_adjustments(job: dict, base_score: int, db,
         if entry["ignore"]:
             ignored = True
             adjustments.append({"dimension": "Stellentyp", "detail": emp_type,
-                                "punkte": 0, "aktion": "IGNORIERT"})
+                                "punkte": 0, "aktion": "IGNORIERT",
+                                "von_mensch": entry["mensch"]})
         elif entry["value"] != 0:
             total_adj += entry["value"]
             adjustments.append({"dimension": "Stellentyp", "detail": emp_type,
@@ -112,7 +117,8 @@ def apply_scoring_adjustments(job: dict, base_score: int, db,
         if entry["ignore"]:
             ignored = True
             adjustments.append({"dimension": "Remote", "detail": remote,
-                                "punkte": 0, "aktion": "IGNORIERT"})
+                                "punkte": 0, "aktion": "IGNORIERT",
+                                "von_mensch": entry["mensch"]})
         elif entry["value"] != 0:
             total_adj += entry["value"]
             adjustments.append({"dimension": "Remote", "detail": remote,
@@ -138,6 +144,17 @@ def apply_scoring_adjustments(job: dict, base_score: int, db,
     except Exception:  # pragma: no cover
         pass
     distance_km = _entfernung.preis_km(job, _kriterien)
+    # 1.9.0 (#1421 Punkt 1): vollstaendig remote heisst, die Entfernung
+    # faellt weg - dieselbe Regel wie der Rahmendaumen (`rahmen.py`). Bis
+    # hierher kostete eine Remote-Stelle in 49 km dieselbe Stufe wie eine
+    # vor Ort, und ein wirksames "ignorieren" haette sie verworfen. Hybrid
+    # loest die Grenze NICHT (ein Buerotag ist ein Buerotag).
+    if remote == "remote" and distance_km is not None and distance_km > 0:
+        adjustments.append({"dimension": "Entfernung",
+                            "detail": (f"{distance_km:.0f}km — vollständig remote, "
+                                       "die Entfernung fällt weg"),
+                            "punkte": 0})
+        distance_km = None
     if distance_km is not None and distance_km > 0:
         if emp_type == "freelance":
             dim = "entfernung_freelance"
@@ -172,7 +189,17 @@ def apply_scoring_adjustments(job: dict, base_score: int, db,
             brackets = brackets + [(distance_km, brackets[-1][1])]
         for bracket_km, entry in brackets:
             if distance_km <= bracket_km:
-                if entry["value"] != 0:
+                # 1.9.0 (#1421): "ignorieren" an einer Entfernungsstufe
+                # wurde gespeichert und nie gelesen - nur die Punkte
+                # wirkten. Dieselbe Bauform wie Stellentyp und Remote.
+                if entry["ignore"]:
+                    ignored = True
+                    adjustments.append({
+                        "dimension": "Entfernung",
+                        "detail": f"{distance_km:.0f}km (Stufe: {bracket_km}km, {emp_type})",
+                        "punkte": 0, "aktion": "IGNORIERT",
+                                "von_mensch": entry["mensch"]})
+                elif entry["value"] != 0:
                     punkte = entry["value"]
                     detail = f"{distance_km:.0f}km (Grenze: {bracket_km}km, {emp_type})"
                     # v1.7.36 (#988): der Wunschwert aus den Suchkriterien
@@ -307,7 +334,8 @@ def apply_scoring_adjustments(job: dict, base_score: int, db,
             if entry["ignore"]:
                 ignored = True
                 adjustments.append({"dimension": "Keyword", "detail": kw,
-                                    "punkte": 0, "aktion": "IGNORIERT"})
+                                    "punkte": 0, "aktion": "IGNORIERT",
+                                "von_mensch": entry["mensch"]})
             elif entry["value"] != 0:
                 total_adj += entry["value"]
                 adjustments.append({"dimension": "Keyword", "detail": kw,
@@ -366,10 +394,12 @@ def apply_scoring_adjustments(job: dict, base_score: int, db,
     except Exception:  # pragma: no cover — Testdoppel ohne Nadeloehr
         threshold = cfg.get(("schwellenwert", "auto_ignore"), {}).get("value", 0)
 
-    unter_schwelle = False
-    if not ignored and threshold and fach_score < threshold:
+    # 1.9.0 (#1360): `unter_schwelle` ist eine eigene Auskunft, unabhaengig
+    # davon, ob schon eine Regel die Stelle ignoriert - sonst fehlte die
+    # Marke genau dort, wo eine Voreinstellung (nicht der Mensch) ignoriert.
+    unter_schwelle = bool(threshold and fach_score < threshold)
+    if unter_schwelle and not ignored:
         ignored = True
-        unter_schwelle = True
         adjustments.append({
             "dimension": "Schwellenwert",
             "detail": (f"Fachwert {fach_score} < Schwelle {threshold} "
@@ -393,6 +423,10 @@ def apply_scoring_adjustments(job: dict, base_score: int, db,
             and fach_score >= threshold),
         "adjustments": adjustments,
         "ignored": ignored,
+        # #1360: ignoriert durch eine Regel, die der Mensch gesetzt hat
+        # (nicht durch die Schwelle, nicht durch eine Voreinstellung).
+        "ignoriert_vom_menschen": any(
+            a.get("aktion") == "IGNORIERT" and a.get("von_mensch") for a in adjustments),
         "basis_score": base_score,
         "adjustment_total": total_adj,
     }
