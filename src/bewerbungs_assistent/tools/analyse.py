@@ -1532,6 +1532,13 @@ def register(mcp, db, logger):
             "adjustments": result.get("adjustments", []),
             "adjustment_total": result.get("adjustment_total", 0),
             "final_score": result.get("final_score", 0),
+            # 1.9.0 (#1421 Punkt 4): die Zahl der Stellenliste steht daneben,
+            # mit dem Satz, warum sie von final_score abweicht.
+            "punkte_in_der_liste": result.get("fach_score", result.get("final_score", 0)),
+            "punkte_erklaerung": (
+                "Die Stellenliste zeigt die Punkte: Suchbegriffe samt deinen "
+                "Begriffs-Reglern. final_score rechnet Entfernung, Remote und "
+                "Gehalt dazu (Rahmen) und bestimmt nur die Reihenfolge."),
             "ignoriert": result.get("ignored", False),
             "entfernung_guete": _guete,
             "hinweis": "Passe die Regler mit scoring_konfigurieren('setzen', ...) an."

@@ -275,7 +275,7 @@ def test_die_mcp_liste_bekommt_dieselben_daumen(umgebung):
             vom_server[kennung]["fach_daumen"]["richtung"], kennung
 
 
-def test_der_rahmenfilter_ist_vorgabe_an_und_nennt_seine_zahl(umgebung):
+def test_der_rahmenfilter_ist_schaltbar_und_nennt_seine_zahl(umgebung):
     """Die Ausnahme von #1008 — und deshalb ihr zweiter Teil verschaerft.
 
     Vorgabe AN war die Nutzerantwort; ein Filter, der schweigt, hat beim
@@ -285,7 +285,10 @@ def test_der_rahmenfilter_ist_vorgabe_an_und_nennt_seine_zahl(umgebung):
     tc, db = umgebung
     _bestand(db)
 
-    mit_filter = tc.get("/api/jobs?active=true&limit=10&sort=score_desc").json()
+    # 1.9.0 (#1360): Vorgabe AUS (kein Filter, den der Mensch nicht gesetzt hat);
+    # eingeschaltet blendet er weiter aus und nennt seine Zahl.
+    mit_filter = tc.get("/api/jobs?active=true&limit=10&sort=score_desc"
+                        "&rahmen_ausblenden=true").json()
     sichtbar = {j["hash"].split(":")[-1] for j in mit_filter["jobs"]}
     assert "fern" not in sichtbar, "400 km sind belegt ausserhalb der Grenze"
     assert "nah" in sichtbar

@@ -144,14 +144,14 @@ def test_ein_fehler_bei_den_beworbenen_stellen_schaltet_die_regler_nicht_ab(umge
     db, mcp = umgebung
     db.set_scoring_config("schwellenwert", "auto_ignore", 40)
     _bestand(db, 40, 3)
-    normal = _call(mcp, "stellen_anzeigen", {"pro_seite": 50})
+    normal = _call(mcp, "stellen_anzeigen", {"pro_seite": 50, "schwelle_anwenden": True})
     verborgen = normal.get("durch_schwelle_verborgen") or (40 - normal["anzahl_gesamt"])
     assert verborgen > 0, normal.get("hinweis")
 
     def kaputt(self):
         raise RuntimeError("Datenbank gesperrt")
     monkeypatch.setattr(type(db), "get_applied_job_hashes", kaputt)
-    gestoert = _call(mcp, "stellen_anzeigen", {"pro_seite": 50})
+    gestoert = _call(mcp, "stellen_anzeigen", {"pro_seite": 50, "schwelle_anwenden": True})
     assert gestoert["anzahl_gesamt"] == normal["anzahl_gesamt"], (
         normal["anzahl_gesamt"], gestoert["anzahl_gesamt"])
 

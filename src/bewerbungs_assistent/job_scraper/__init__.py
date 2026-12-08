@@ -4316,7 +4316,9 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
     # #180: Warnung bei fehlender Beschreibung
     if len(desc.strip()) < 50:
         risks.insert(0, "BESCHREIBUNG FEHLT — Score ist unzuverlässig! "
-                     "Lade die Stellenbeschreibung nach (stelle_manuell_anlegen oder URL öffnen).")
+                     "Lade die Stellenbeschreibung nach: stellenbeschreibung_nachladen(hash), "
+                     "oder übernimm den Anzeigentext mit stelle_bearbeiten(hash, "
+                     "beschreibung=...). Nicht neu anlegen, die Stelle gibt es schon.")
 
     # v1.7.12 (#827): ALLE Keyword-Treffer sitzen im Firmen-Werbeabsatz —
     # die Anzeige redet ueber das Portfolio der Firma, nicht ueber die

@@ -534,12 +534,18 @@ def build_stellen_abgleich_prompt(db, gefunden_seit: str = '') -> str:
         seit = ""
     if seit:
         umfang = f"Gleiche die Stellen ab, die PBP seit dem {seit} gefunden hat, mit meinem Profil ab."
-        liste = (f"- stellen_anzeigen(ohne_schwelle=True, pro_seite=50, "
+        liste = (f"- stellen_anzeigen(pro_seite=50, "
                  f"gefunden_seit='{seit}'), bei mehr Stellen mit seite=2, 3 ... weiterblättern")
     else:
         umfang = "Gleiche meine aktiven Stellen mit meinem Profil ab."
-        liste = ("- stellen_anzeigen(ohne_schwelle=True, pro_seite=50), bei mehr "
+        liste = ("- stellen_anzeigen(pro_seite=50), bei mehr "
                  "Stellen mit seite=2, 3 ... weiterblättern")
+    # 1.9.0 (#1434): die Reisebereitschaft als feste Regel im Abgleich.
+    from .services import reisebereitschaft as _reise
+    try:
+        reise = _reise.rahmen(db.get_profile())["text"]
+    except Exception:  # pragma: no cover - der Prompt entsteht immer
+        reise = _reise.rahmen(None)["text"]
     return f"""{umfang}
 
 SCHRITT 1: RAHMEN LESEN, BEVOR DU EINE STELLE ANSIEHST
@@ -547,11 +553,12 @@ SCHRITT 1: RAHMEN LESEN, BEVOR DU EINE STELLE ANSIEHST
   Tagessatz, Stellentypen, Remote-Wunsch
 - profil_zusammenfassung(): Kern, Systeme, Positionen, Profilnotizen
 - bewerbungen_anzeigen(archiv=True): laufende UND frühere Bewerbungen
+- {reise}
 
 SCHRITT 2: LISTE HOLEN
 {liste}
-- ohne_schwelle=True ist Pflicht: auch Stellen unter der Schwelle gehören
-  dazu. Verborgen heißt nicht gelesen.
+- Die Liste zeigt alle aktiven Stellen. Die unter der Schwelle stehen am
+  Ende (unter_schwelle) und gehören dazu: wenige Punkte heißt nicht gelesen.
 
 SCHRITT 3: JEDE STELLE EINORDNEN
 Harte Grenzen zuerst (sofort aussortieren, ohne Rückfrage):

@@ -1,9 +1,10 @@
 ﻿import { oeffneAdresse, sichereAdresse } from "@/lib/webAdresse";
 import { Ban, BriefcaseBusiness, Check, ClipboardCopy, Download, EyeOff, ExternalLink, Filter, Minus, Pencil, Pin, PinOff, Plus, RotateCcw, Search, SlidersHorizontal, Target, ThumbsDown, ThumbsUp, X } from "lucide-react";
-import { startTransition, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Fragment, startTransition, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { api, deleteRequest, optionalApi, postJson, putJson } from "@/api";
 import { useApp } from "@/app-context";
+import AlteNotizenSammel from "@/components/AlteNotizenSammel";
 import FirmaLink from "@/components/FirmaLink";
 import {
   Badge,
@@ -42,10 +43,12 @@ import {
   filterAusVoreinstellung,
   filterFuerSpeicher,
   filterFuerVoreinstellung,
+  istSchwellenTrenner,
   mehrereFilter,
   minScoreGesetzt,
   minScoreParameter,
   mitZahlen,
+  schwellenTrennerText,
   sprachFilterText,
   voreinstellungGilt,
 } from "@/lib/stellenFilter";
@@ -455,6 +458,7 @@ const LEERE_META = {
   rahmen_verborgen: 0,
   // #1082: wie viele Stellen die Score-Schwelle gerade ausblendet.
   schwelle_verborgen: 0,
+  unter_schwelle_anzahl: 0,
   optionen: { source: [], remote: [], employment_type: [], arbeitsumfang: [] },
 };
 
@@ -476,6 +480,8 @@ function listenMeta(antwort) {
     ohne_zeitpunkt: Number(antwort?.ohne_zeitpunkt || 0),
     rahmen_verborgen: Number(antwort?.rahmen_verborgen || 0),
     schwelle_verborgen: Number(antwort?.schwelle_verborgen || 0),
+    // #1116: wie viele Treffer unter der Schwelle liegen (fuer den Trenner)
+    unter_schwelle_anzahl: Number(antwort?.unter_schwelle_anzahl || 0),
     optionen: { ...LEERE_META.optionen, ...(antwort?.optionen || {}) },
   };
 }
@@ -2087,6 +2093,9 @@ export default function JobsPage() {
             </div>
           )}
 
+          {/* #1324: alte Notizen hinter "---" ueber alle Stellen auf einmal verschieben (Vorschau, dann ein Klick). */}
+          <AlteNotizenSammel key={`alte-notizen-${reloadKey}`} onFertig={() => loadPage({ silent: true })} />
+
           {verborgeneStellen > 0 && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber/30 bg-amber/[0.06] px-3 py-2">
               <span className="text-[13px] text-amber">
@@ -2113,9 +2122,23 @@ export default function JobsPage() {
             </div>
           )}
           {filteredJobs.length ? (
-            filteredJobs.map((job) => (
+            filteredJobs.map((job, index) => (
+              <Fragment key={job.hash}>
+              {/* #1116: unter der Schwelle heisst "am Ende", nicht "weg". Der
+                  Trenner zeigt den Uebergang, damit er nicht wie ein
+                  Sortierfehler aussieht (lib/stellenFilter.js). */}
+              {istSchwellenTrenner(filteredJobs, index) ? (
+                <div
+                  className="flex items-center gap-3 py-1 text-[12px] text-muted"
+                  data-schwellen-trenner
+                  title="Die Punkte messen deine Suchbegriffe, nicht ob du passt. Die Stellen darunter sind nicht aussortiert."
+                >
+                  <span className="h-px flex-1 bg-white/10" />
+                  {schwellenTrennerText(ansichtMeta.unter_schwelle_anzahl)}
+                  <span className="h-px flex-1 bg-white/10" />
+                </div>
+              ) : null}
               <Card
-                key={job.hash}
                 id={jobCardElementId(job.hash)}
                 data-stellenkarte
                 className={cn(
@@ -2311,6 +2334,7 @@ export default function JobsPage() {
                   ) : null}
                 </div>
               </Card>
+              </Fragment>
             ))
           ) : null}
 

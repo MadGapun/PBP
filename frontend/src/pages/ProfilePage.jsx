@@ -1662,6 +1662,34 @@ export default function ProfilePage({ bereich = "profil" }) {
               <FahrstreckeHaken navigateTo={navigateTo} pushToast={pushToast} />
             </Field>
 
+            {/* #1434: die Reisebereitschaft hatte kein Eingabefeld und keinen Leser.
+                Sie steht in den Profil-Praeferenzen (eine Quelle, #1055) und geht
+                als Rahmenzeile in die Analyse; gesetzt hier gilt sie als bestaetigt. */}
+            <Field
+              label="Reisebereitschaft (Dienstreisen)"
+              hint="Claude liest das bei jeder Stellenanalyse. „Hoch“ heißt: Reiseanteil ist für dich kein Kriterium."
+            >
+              <select
+                data-testid="reisebereitschaft"
+                className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-ink"
+                value={draft.preferences?.reisebereitschaft_bestaetigt ? (draft.preferences?.reisebereitschaft || "") : ""}
+                onChange={(event) => setDraft((current) => ({
+                  ...current,
+                  preferences: {
+                    ...(current.preferences || {}),
+                    reisebereitschaft: event.target.value || "mittel",
+                    reisebereitschaft_bestaetigt: Boolean(event.target.value),
+                  },
+                }))}
+              >
+                <option value="">Noch nicht angegeben{draft.preferences?.reisebereitschaft && !draft.preferences?.reisebereitschaft_bestaetigt ? ` (bisher: ${draft.preferences.reisebereitschaft}, nicht bestätigt)` : ""}</option>
+                <option value="keine">Keine</option>
+                <option value="gering">Gering — einzelne Termine</option>
+                <option value="mittel">Mittel — auch regelmäßig</option>
+                <option value="hoch">Hoch — Reiseanteil egal</option>
+              </select>
+            </Field>
+
             {/* G69 (#1087 F3): die Regler sind Feinabstimmung — zum Anfangen
                 braucht sie niemand, deshalb eingeklappt. */}
             <details id="suche-feinabstimmung" data-feinabstimmung className="mt-2 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
@@ -1698,7 +1726,7 @@ export default function ProfilePage({ bereich = "profil" }) {
             {schwellenStufe("speichern", "Beim Speichern während der Suche",
               "Was hier wegfällt, kommt nie in den Bestand und ist unwiederbringlich.")}
             {schwellenStufe("liste", "Beim Ausblenden in der Liste",
-              "Blendet nur die Anzeige aus — die Stelle bleibt gespeichert und jederzeit wieder sichtbar.")}
+              "Ordnet die Liste: Stellen darunter stehen am Ende. Ausgeblendet wird nur, wenn du es im Stellen-Tab einschaltest.")}
 
             <details className="mt-3 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
               <summary className="cursor-pointer text-xs text-muted">

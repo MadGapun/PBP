@@ -8976,7 +8976,14 @@ async def api_link_app_job(app_id: str, request: Request):
         version_label=data.get("version_label") or "",
         is_primary=bool(data.get("is_primary", False)),
     )
-    return {"status": "linked", "id": link_id}
+    # 1.9.0 (#1324): die Notizen der Stelle gehen mit, wie beim Anlegen; nichts doppelt.
+    uebernommen = 0
+    try:
+        from .services import stellen_notizen as _sn
+        uebernommen = _sn.in_bewerbung_uebernehmen(_db, app_id, job_hash)
+    except Exception as exc:  # noqa: BLE001 - die Verknuepfung steht schon
+        logger.debug("Stellennotizen beim Verknuepfen (#1324): %s", exc)
+    return {"status": "linked", "id": link_id, "stellen_notizen_uebernommen": uebernommen}
 
 
 @app.delete("/api/applications/{app_id}/jobs/{job_hash:path}")
@@ -9183,6 +9190,25 @@ async def api_job_notiz_anlegen(job_hash: str, request: Request):
     data = await request.json()
     erg = _sn.anlegen(_db, job_hash, (data or {}).get("text"), herkunft="mensch")
     return {"status": "ok", "notiz": erg["notiz"]} if erg["ok"] else _notiz_fehler(erg)
+
+
+@app.get("/api/notizteile")
+def api_notizteile_vorschau():
+    """Sammel-Vorschau (#1324): alle aktiven Stellen mit einem alten Notizteil hinter '---'."""
+    from .services import stellen_notizen as _sn
+    stellen = _sn.sammel_vorschau(_db)
+    return {"stellen": stellen, "anzahl": len(stellen)}
+
+
+@app.post("/api/notizteile/uebernehmen")
+async def api_notizteile_uebernehmen(request: Request):
+    """Sammel-Uebernahme (#1324) nach der Vorschau; `hashes` grenzt ein, sonst alle aus der Vorschau."""
+    from .services import stellen_notizen as _sn
+    try:
+        data = await request.json()
+    except Exception:  # noqa: BLE001 - leerer Rumpf heisst: alle
+        data = {}
+    return {"status": "ok", **_sn.sammel_uebernehmen(_db, (data or {}).get("hashes"))}
 
 
 @app.post("/api/jobs/{job_hash}/notizen/aus-beschreibung")

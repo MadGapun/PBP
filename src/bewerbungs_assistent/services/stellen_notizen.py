@@ -226,14 +226,63 @@ def aus_beschreibung_uebernehmen(db, job_hash, herkunft: str = "migriert") -> di
 
 # ── Bewerbung aus der Stelle ───────────────────────────────────────────
 
+def _vorhandene_notizen(db, app_id: str) -> set:
+    conn = db.connect()
+    return {str(z[0] or "") for z in conn.execute(
+        "SELECT notes FROM application_events WHERE application_id=? AND status='notiz'", (app_id,))}
+
+
 def in_bewerbung_uebernehmen(db, app_id: str, job_hash) -> int:
-    """Schreibt die Notizen der Stelle als Timeline-Eintraege in die neue Bewerbung. Liefert die Zahl."""
+    """Schreibt die Notizen der Stelle als Timeline-Eintraege in die Bewerbung. Liefert die Zahl NEUER Eintraege.
+
+    Aufgerufen beim Anlegen (`bewerbung_lebenszyklus.anlegen`) und seit 1.9.0 beim Verknuepfen (#1324). Ein Eintrag,
+    der woertlich schon im Verlauf steht, wird nicht noch einmal geschrieben - ein zweites Verknuepfen legt nichts an."""
     eintraege = liste(db, job_hash)
+    vorhanden = _vorhandene_notizen(db, app_id) if eintraege else set()
+    neu = 0
     for e in eintraege:
         datum = str(e.get("erstellt_am") or "")[:10]
         try:
             datum = datetime.strptime(datum, "%Y-%m-%d").strftime("%d.%m.%Y")
         except ValueError:
             pass
-        db.add_application_note(app_id, f"Notiz zur Stelle ({e['von']}, {datum}):\n{e['text']}")
-    return len(eintraege)
+        text = f"Notiz zur Stelle ({e['von']}, {datum}):\n{e['text']}"
+        if text in vorhanden:
+            continue
+        db.add_application_note(app_id, text)
+        vorhanden.add(text)
+        neu += 1
+    return neu
+
+
+# ── Sammel-Uebernahme der alten '---'-Notizen (#1324) ───────────────────
+
+def sammel_vorschau(db, zeichen: int = 200) -> list[dict]:
+    """Alle aktiven Stellen des Profils mit einem Notizteil in der Beschreibung - mit Auszug, nichts geaendert."""
+    aus = []
+    for job in db.get_active_jobs() or []:
+        teile = notizteil_erkennen(job.get("description"))
+        if not teile:
+            continue
+        auszug = teile["notizen"]
+        aus.append({"hash": job.get("hash"), "titel": job.get("title") or "", "firma": job.get("company") or "",
+                    "notiz_auszug": auszug if len(auszug) <= zeichen else auszug[:zeichen] + " …",
+                    "notiz_zeichen": len(auszug)})
+    return aus
+
+
+def sammel_uebernehmen(db, hashes=None) -> dict:
+    """Verschiebt den Notizteil aller (oder der genannten) Stellen aus der Vorschau. Je Stelle derselbe Weg wie
+    der Einzelknopf (`aus_beschreibung_uebernehmen`); eine Stelle, die scheitert, haelt die anderen nicht auf."""
+    kandidaten = [v["hash"] for v in sammel_vorschau(db)]
+    if hashes:
+        gewuenscht = {str(h).strip() for h in hashes if str(h).strip()}
+        kandidaten = [h for h in kandidaten if h in gewuenscht]
+    verschoben, fehler = [], []
+    for h in kandidaten:
+        erg = aus_beschreibung_uebernehmen(db, h)
+        if erg.get("ok"):
+            verschoben.append(h)
+        else:
+            fehler.append({"hash": h, "fehler": erg.get("fehler") or ""})
+    return {"verschoben": verschoben, "anzahl": len(verschoben), "fehler": fehler}
