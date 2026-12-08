@@ -25,6 +25,8 @@ from __future__ import annotations
 import re
 import statistics
 from datetime import datetime
+
+from . import uhr as _uhr
 from typing import Any, Optional
 
 INTERVIEW_STATUS = ("interview", "zweitgespraech", "interview_abgeschlossen")
@@ -177,7 +179,9 @@ def zeitliche_kennzahlen(db: Any, apps: Optional[list] = None) -> dict:
         elif status not in ("in_vorbereitung",):
             letzter = evs[-1]["datum"] if evs else (
                 a.get("applied_at") or a.get("created_at") or "")
-            stillstand = _tage(letzter, datetime.now().isoformat())
+            # #1399: Zeitpunkte mit und ohne Zone, beide ueber uhr
+            _t = _uhr.tage_zwischen(letzter, _uhr.jetzt())
+            stillstand = round(_t, 1) if _t is not None and _t >= 0 else None
             if stillstand is not None:
                 laufende.append({
                     "id": a["id"][:8], "firma": a.get("company", ""),

@@ -29,6 +29,8 @@ import copy
 import json
 import math
 from datetime import datetime, timedelta
+
+from . import uhr as _uhr
 from typing import Any, Optional
 
 IDF_CACHE_KEY = "idf_faktoren_cache"
@@ -156,8 +158,8 @@ def get_idf_faktoren(db: Any, criteria: dict, force_refresh: bool = False) -> di
 
     if not force_refresh and cache.get("keywords") == alle_kws:
         try:
-            alter = datetime.now() - datetime.fromisoformat(cache.get("computed_at", ""))
-            if alter < timedelta(hours=IDF_CACHE_MAX_ALTER_STUNDEN):
+            alter = _uhr.alter(cache.get("computed_at"))  # #1399: Altbestand ohne Zone bleibt lesbar
+            if alter is not None and alter < timedelta(hours=IDF_CACHE_MAX_ALTER_STUNDEN):
                 return cache.get("faktoren", {}) or {}
         except Exception:
             pass
@@ -165,7 +167,7 @@ def get_idf_faktoren(db: Any, criteria: dict, force_refresh: bool = False) -> di
     faktoren = berechne_idf_faktoren(db, criteria)
     try:
         db.set_setting(IDF_CACHE_KEY, json.dumps({
-            "computed_at": datetime.now().isoformat(),
+            "computed_at": _uhr.jetzt(),  # #1399
             "keywords": alle_kws,
             "faktoren": faktoren,
         }, ensure_ascii=False))

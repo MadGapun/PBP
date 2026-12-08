@@ -303,7 +303,7 @@ def _build_live_update_token_payload() -> dict:
     return {
         "token": token,
         "profile_id": profile_id or None,
-        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "generated_at": _uhr.jetzt(),  # #1399
     }
 
 
@@ -4764,8 +4764,10 @@ def api_meetings_calendar(days: int = 90):
     # Also include past meetings (last 30 days) for context
     conn = _db.connect()
     pid = _db.get_active_profile_id()
-    past_cutoff = (datetime.now() - timedelta(days=30)).isoformat()
-    now = datetime.now().isoformat()
+    # #1399: Termine stehen in Ortszeit ohne Zone - verglichen wird mit der Uhr der Termine.
+    from .services import termin_zeit as _tz
+    past_cutoff = _tz._format(datetime.now().replace(microsecond=0) - timedelta(days=30))
+    now = _tz.jetzt_lokal()
     past_rows = conn.execute(
         """SELECT m.*, a.title as app_title, a.company as app_company
            FROM application_meetings m
@@ -10196,7 +10198,9 @@ def _run_auto_expire(now_iso: str) -> dict:
     except Exception:
         d_eb = 30
 
-    now = datetime.fromisoformat(now_iso) if isinstance(now_iso, str) else datetime.now()
+    # #1399: der Tag zaehlt in Ortszeit, gespeichert wird `now_iso` (UTC mit Zone).
+    now = (_uhr.zeitpunkt(now_iso) or datetime.now().astimezone()).astimezone()
+    stempel = now_iso if isinstance(now_iso, str) and now_iso else _uhr.jetzt()
     pid = _db.get_active_profile_id()
     conn = _db.connect()
 
@@ -10219,12 +10223,12 @@ def _run_auto_expire(now_iso: str) -> dict:
             if last_seen and last_seen < cutoff:
                 conn.execute(
                     "UPDATE applications SET status='abgelaufen', updated_at=? WHERE id=?",
-                    (now.isoformat(), r["id"])
+                    (stempel, r["id"])
                 )
                 conn.execute(
                     "INSERT INTO application_events "
                     "(application_id, status, event_date, notes) VALUES (?, ?, ?, ?)",
-                    (r["id"], "abgelaufen", now.isoformat(),
+                    (r["id"], "abgelaufen", stempel,
                      f"Auto-Expire: {threshold}d ohne Aktivitaet "
                      f"(letzter Stand {last_seen}, vorher: {status}).")
                 )
@@ -10289,7 +10293,8 @@ def _run_auto_followup_reconciler(now_iso: str) -> dict:
     except Exception:
         default_days = 7
 
-    now = datetime.fromisoformat(now_iso) if isinstance(now_iso, str) else datetime.now()
+    # #1399: Tag und Terminvergleich in Ortszeit (Termine stehen ohne Zone in Ortszeit).
+    now = (_uhr.zeitpunkt(now_iso) or datetime.now().astimezone()).astimezone().replace(tzinfo=None)
     today = now.date()
     pid = _db.get_active_profile_id()
     conn = _db.connect()
@@ -11204,8 +11209,8 @@ def _run_elwosa_speak(now_iso: str) -> dict:
     if last_at:
         try:
             from datetime import datetime, timedelta
-            last_dt = datetime.fromisoformat(last_at)
-            if (datetime.now() - last_dt) > timedelta(hours=4):
+            alter = _uhr.alter(last_at)  # #1399
+            if alter is not None and alter > timedelta(hours=4):
                 is_long_idle = True
         except Exception:
             pass
@@ -11327,7 +11332,7 @@ def run_auto_actions(ausloeser: str = "knopf") -> dict:
     if not _auto_actions_sperre.acquire(blocking=False):
         return {"status": "laeuft_bereits"}
     try:
-        now = datetime.now().isoformat()
+        now = _uhr.jetzt()  # #1399: UTC mit Zone; die Schritte rechnen ueber uhr
         # #708: Engine-Steps schreiben viel — ein abgebrochener Step darf keine
         # offene Transaktion (= dauerhaften Write-Lock fuer den MCP-Server-
         # Writer) hinterlassen. Netz am Ende des Zyklus, siehe finally.
@@ -12653,7 +12658,7 @@ async def api_run_learning_analysis(request: Request):
     from datetime import datetime
     # v1.7.147 (#1143): die Analyse fragt die lokale KI - Minuten, nicht Millisekunden.
     return await run_in_threadpool(
-        _run_analyze_user_patterns, datetime.now().isoformat(),
+        _run_analyze_user_patterns, _uhr.jetzt(),
         days=days, min_events=min_events)
 
 

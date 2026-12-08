@@ -3193,7 +3193,7 @@ def register(mcp, db, logger):
             log_path.parent.mkdir(parents=True, exist_ok=True)
             with open(log_path, "a", encoding="utf-8") as f:
                 f.write(
-                    f"[{_dt.now().isoformat()}] v{_ver}\n"
+                    f"[{_dt.now().strftime('%Y-%m-%d %H:%M:%S')}] v{_ver}\n"
                     f"  Was: {was_versucht}\n"
                     f"  Warum nicht: {warum_pbp_nicht_passt}\n"
                     f"  Vorschlag: {vorschlag or '(keiner)'}\n"

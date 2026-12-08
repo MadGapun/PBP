@@ -7951,7 +7951,7 @@ class Database:
                     conn.execute(
                         "UPDATE scraper_health SET reactivate_at=?, "
                         "reactivate_attempt=? WHERE scraper_name=?",
-                        ((_dt.now() + _td(hours=_stunden)).isoformat(),
+                        (_uhr.jetzt_plus(stunden=_stunden),  # #1399
                          _stufe + 1, name))
                     logger.info(
                         "Scraper %s: Probelauf blieb still, naechste Probe "
@@ -7963,7 +7963,7 @@ class Database:
                     # geplant. Bei Erfolg wird der Scraper reaktiviert,
                     # sonst exponential Backoff (48h, 72h, 168h).
                     from datetime import datetime, timedelta
-                    next_probe = (datetime.now() + timedelta(hours=24)).isoformat()
+                    next_probe = _uhr.jetzt_plus(stunden=24)  # #1399
                     # v1.7.17 (#906): Grund + Zeitpunkt als eigene Felder —
                     # 'auto_deaktiviert' ist NICHT 'deprecated'.
                     conn.execute(
@@ -8101,18 +8101,15 @@ class Database:
         """Liefert die Scraper, deren Probe-Run faellig ist (reactivate_at <= jetzt
         und is_active=0). Wird vom Auto-Engine-Tick abgefragt — der ruft dann
         die jeweiligen Adapter im Probe-Mode auf."""
-        from datetime import datetime
-        now = datetime.now().isoformat()
+        # #1399: verglichen wird als Zeitpunkt, nicht als Text - der Bestand
+        # mischt Ortszeit ohne Zone und UTC mit Zone.
         conn = self.connect()
         try:
             rows = conn.execute(
                 "SELECT * FROM scraper_health "
-                "WHERE is_active=0 AND reactivate_at IS NOT NULL "
-                "AND reactivate_at <= ? "
-                "ORDER BY reactivate_at",
-                (now,)
-            ).fetchall()
-            return [dict(r) for r in rows]
+                "WHERE is_active=0 AND reactivate_at IS NOT NULL").fetchall()
+            faellig = [dict(r) for r in rows if _uhr.erreicht(r["reactivate_at"])]
+            return sorted(faellig, key=lambda r: _uhr.zeit_schluessel(r["reactivate_at"]))
         except Exception:
             return []
 
@@ -8145,7 +8142,7 @@ class Database:
         if hours is None:
             idx = min(attempt - 1, len(self._REACTIVATE_BACKOFF_HOURS) - 1)
             hours = self._REACTIVATE_BACKOFF_HOURS[idx]
-        next_probe = (datetime.now() + timedelta(hours=hours)).isoformat()
+        next_probe = _uhr.jetzt_plus(stunden=hours)  # #1399
         conn.execute(
             "UPDATE scraper_health SET reactivate_at=?, "
             "reactivate_attempt=? WHERE scraper_name=?",

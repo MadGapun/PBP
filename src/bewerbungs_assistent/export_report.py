@@ -1549,7 +1549,7 @@ def generate_data_self_disclosure(db, profile: Optional[dict],
     pdf.set_font("Helvetica", "I", 7)
     pdf.set_text_color(120, 120, 120)
     _line_cell(pdf, 0, 4, _safe_text(
-        f"  Erstellt mit PBP — github.com/MadGapun/PBP — {datetime.now().isoformat(timespec='minutes')}"
+        f"  Erstellt mit PBP — github.com/MadGapun/PBP — {datetime.now().strftime('%d.%m.%Y %H:%M')}"
     ))
 
     pdf.output(str(output_path))

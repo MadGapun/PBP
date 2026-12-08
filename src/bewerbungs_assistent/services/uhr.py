@@ -80,3 +80,46 @@ def nach_zeit(eintraege, feld: str = "event_date", rueckwaerts: bool = False) ->
     def schluessel(e):
         return (zeit_schluessel(e.get(feld)), e.get("id") or 0)
     return sorted(eintraege or [], key=schluessel, reverse=rueckwaerts)
+
+
+# -- Rechnen mit gespeicherten Zeitpunkten (#1399) ---------------------------
+#
+# Wer "wie alt" oder "schon faellig" fragt, rechnet hier: beide Seiten als
+# Zeitpunkt MIT Zone. Ein naives `datetime.now() - fromisoformat(...)` scheitert
+# an einem Wert mit Zone (TypeError, oft still verschluckt), und ein Textvergleich
+# `wert <= jetzt` ordnet Ortszeit und UTC falsch ein.
+from datetime import timedelta
+
+
+def jetzt_plus(stunden: float = 0, tage: float = 0, minuten: float = 0) -> str:
+    """Ein Zeitpunkt in der Zukunft (oder mit negativen Werten in der Vergangenheit), UTC mit Zone."""
+    return (datetime.now(timezone.utc) + timedelta(days=tage, hours=stunden, minutes=minuten)).isoformat()
+
+
+def _jetzt_dt(jetzt=None) -> datetime:
+    if jetzt is None:
+        return datetime.now(timezone.utc)
+    if isinstance(jetzt, datetime):
+        return jetzt if jetzt.tzinfo else jetzt.astimezone()
+    dt = zeitpunkt(jetzt)
+    return dt if dt is not None else datetime.now(timezone.utc)
+
+
+def alter(text, jetzt=None) -> timedelta | None:
+    """Wie lange liegt der gespeicherte Zeitpunkt zurueck? None, wenn unlesbar."""
+    dt = zeitpunkt(text)
+    return None if dt is None else _jetzt_dt(jetzt) - dt
+
+
+def erreicht(text, jetzt=None) -> bool:
+    """Ist der gespeicherte Zeitpunkt erreicht (<= jetzt)? Unlesbar oder leer: nein."""
+    dt = zeitpunkt(text)
+    return dt is not None and dt <= _jetzt_dt(jetzt)
+
+
+def tage_zwischen(von, bis) -> float | None:
+    """Tage von `von` bis `bis` (beide gespeicherte Zeitpunkte, gleich welcher Form)."""
+    a, b = zeitpunkt(von), zeitpunkt(bis)
+    if a is None or b is None:
+        return None
+    return (b - a).total_seconds() / 86400

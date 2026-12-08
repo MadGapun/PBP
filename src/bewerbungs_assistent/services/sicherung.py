@@ -775,7 +775,7 @@ def _einspielen_melden(basis: Path, ergebnis: str, name: str, dokumente: bool, h
     teilweise, gescheitert) - beim Start sieht niemand ins Protokoll."""
     erg = {"status": "gescheitert" if ergebnis == "gescheitert" else "eingespielt",
            "ergebnis": ergebnis, "name": name, "dokumente": dokumente, "hinweis": hinweis,
-           "zeit": datetime.now().isoformat(timespec="seconds")}
+           "zeit": datetime.now(timezone.utc).isoformat(timespec="seconds")}  # #1399
     try:
         (basis / EINSPIELEN_ERGEBNIS).write_text(
             json.dumps(erg, ensure_ascii=False), encoding="utf-8")

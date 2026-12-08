@@ -6248,7 +6248,7 @@ def register(mcp, db, logger):
         try:
             from ..job_scraper import SOURCE_REGISTRY as _REG
             conn = db.connect()
-            _jetzt = __import__("datetime").datetime.now().isoformat()
+            _jetzt = _uhr.jetzt()  # #1399: letzte_probe_am und reactivate_at in UTC mit Zone
             for r in results:
                 src = r.get("source")
                 if not src:

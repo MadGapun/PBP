@@ -143,7 +143,7 @@ def status_wechseln(db, app_id: str, neu: str, notizen: str = "",
     applied_gesetzt = None
     nachgetragen = None
     if neu == "beworben" and not applied_vorher.strip():
-        applied_gesetzt = datetime.now().isoformat()[:10]
+        applied_gesetzt = _uhr.heute().isoformat()  # #1399: das Datum des Tages (Ortszeit)
         db.update_application(app_id, {"applied_at": applied_gesetzt})
     elif neu in SETZT_BEWERBUNG_VORAUS and not applied_vorher.strip():
         # #779: aeltestes Timeline-Ereignis, sonst Anlagedatum
@@ -316,7 +316,7 @@ def anlegen(db, daten: dict, force: bool = False) -> dict:
     if status == "in_vorbereitung":
         applied = ""
     elif not applied:
-        applied = datetime.now().isoformat()[:10]  # #602
+        applied = _uhr.heute().isoformat()  # #602, #1399
 
     felder = {k: daten[k] for k in ("bewerbungsart", "lebenslauf_variante",
                                      "portal_name", "cover_letter_path", "cv_path")
