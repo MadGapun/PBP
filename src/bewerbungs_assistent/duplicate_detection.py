@@ -725,6 +725,170 @@ def find_inhalt_repost(firma: str, titel: str, beschreibung: str,
     return best
 
 
+# ---------------------------------------------------------------------------
+# #1444: dasselbe PROJEKT ueber mehrere Vermittler.
+#
+# `find_inhalt_repost` vergleicht nur innerhalb derselben Firma, und die
+# 4-Wort-Folgen (`_shingles`) tragen nicht ueber Umformulierungen: an drei
+# Kopien eines Projekts aus dem Issue gemessen nur 0,27 bis 0,33. Was jeder
+# Vermittler stehen laesst, sind die seltenen Fachwoerter, die Reihenfolge der
+# Aufgaben und die Eckdaten. Deshalb hier die WORTMENGE (Woerter ab fuenf
+# Zeichen, ohne allgemeine Anzeigenwoerter und ohne die Textbausteine der
+# jeweiligen Firma) und die Eckdaten (Datum, Stundenvolumen) als eigenes Signal.
+#
+# Ergebnis ist immer ein VERDACHT: nie zusammenfuehren, nie aussortieren - der
+# Mensch entscheidet (PBP raet nicht, #951).
+# ---------------------------------------------------------------------------
+
+#: Ab dieser Jaccard-Aehnlichkeit der Projektwoerter: Verdacht "gleiches Projekt".
+#: Begruendet mit den synthetischen Texten in tests/projekt_texte_1444.py
+#: (Messung 08.12.2026, ohne Datenbank, nie am echten Bestand; nur Paare
+#: VERSCHIEDENER Firmen): vier umformulierte Kopien eines Projekts liegen
+#: untereinander bei 0,24 bis 0,36 (ohne Abzug der Firmen-Textbausteine) bzw.
+#: 0,36 bis 0,53 (mit Abzug); andere Rollen im selben Fachgebiet und andere
+#: Projekte derselben Vermittler hoechstens bei 0,074. Das Issue mass an
+#: laengeren echten Texten 0,69 bis 0,79 gegen 0,07 bis 0,08. Die Schwelle steht
+#: in der Luecke, nah an der unteren Kopie: ein Hinweis zu viel ist billiger als
+#: eine Doppelbewerbung beim Endkunden - und er sortiert nichts aus.
+PROJEKT_SCHWELLE = 0.2
+#: Mit mindestens zwei gleichen Eckdaten (Start, Ende, Stundenvolumen) genuegt weniger.
+PROJEKT_SCHWELLE_ECKDATEN = 0.15
+PROJEKT_MIN_ECKDATEN = 2
+#: Ohne genug eigene Woerter ist ein Vergleich keiner.
+PROJEKT_MIN_WOERTER = 12
+
+#: Woerter, die in fast jeder Anzeige stehen und nichts ueber das Projekt sagen.
+_PROJEKT_ALLGEMEIN = frozenset("""
+aufgaben anforderungen profil profils erfahrung erfahrungen kenntnisse kenntnissen
+deutsch englisch sprache sprachen projekt projekte projekts projektes unternehmen
+kunde kunden kunden unser unsere unseren unserem unserer ihren ihrem ihrer deine
+deinen deinem deiner sowie gerne bieten suchen freuen bewerben bewerbung unterlagen
+laufzeit start beginn remote prozent monate monaten wochen stunden sicher sicheres
+gutes sehre erforderlich vorteil moeglich gemeinsam mitbringst machst arbeiten
+arbeit position stelle rolle option verlaengerung uebernahme bereich bereichen
+umfeld spannende spannenden langjaehrige mehrjaehrige fliessend kontakt telefon
+zusammenarbeit selbststaendig freelancer freiberufler interessiert verfuegbarkeit
+stundensatz einsatz einsatzort vorort taetigkeit taetigkeiten weitere weiteren
+""".split())
+
+_UMLAUT_FALTEN = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+
+
+@lru_cache(maxsize=4096)
+def projekt_woerter(text: Optional[str]) -> frozenset:
+    """Die Wortmenge eines Anzeigentexts: Woerter ab fuenf Zeichen, ohne allgemeine (#1444)."""
+    t = _akzente_falten((text or "").lower().translate(_UMLAUT_FALTEN))
+    return frozenset(w for w in re.findall(r"[a-z0-9]{5,}", t)
+                     if w not in _PROJEKT_ALLGEMEIN and not w.isdigit())
+
+
+_DATUM = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})\b")
+_STUNDEN = re.compile(r"\b(\d{1,3}(?:[.\s]\d{3})+|\d{2,5})\s*(?:stunden|std\.?|h)\b", re.IGNORECASE)
+
+
+@lru_cache(maxsize=4096)
+def projekt_eckdaten(text: Optional[str]) -> frozenset:
+    """Datumsangaben und Stundenvolumen eines Anzeigentexts (#1444)."""
+    t = text or ""
+    daten = set()
+    for tag, monat, jahr in _DATUM.findall(t):
+        jahr = jahr if len(jahr) == 4 else "20" + jahr
+        daten.add(f"d:{int(tag):02d}.{int(monat):02d}.{jahr}")
+    for zahl in _STUNDEN.findall(t):
+        daten.add("h:" + re.sub(r"\D", "", zahl))
+    return frozenset(daten)
+
+
+def projekt_vorbereiten(kandidaten: Iterable[dict], *, text_feld=None) -> dict:
+    """Die Kandidaten fuer `find_projekt_wiedergaenger`, einmal je Liste vorbereitet (#1444).
+
+    Je Kandidat die Wortmenge ohne Textbausteine seiner Firma und die
+    Eckdaten; dazu je Firma, wie oft ein Wort vorkommt. Wer viele Stellen
+    gegen dieselben Bewerbungen prueft, baut das einmal (gemessen: sonst
+    kostet der Neubau je Stelle den Grossteil der Zeit).
+    """
+    from collections import Counter
+
+    lesen = text_feld or (lambda c: c.get("description") or c.get("description_snapshot") or "")
+    roh = []
+    je_firma: dict = {}
+    for c in kandidaten:
+        text = lesen(c)
+        if not text:
+            continue
+        f = normalize_company_name(c.get("company")) or ""
+        w = projekt_woerter(text)
+        if f:
+            je_firma.setdefault(f, Counter()).update(w)
+        roh.append((c, f, w, text))
+    liste = []
+    for c, f, w, text in roh:
+        zaehler = je_firma.get(f)
+        b = frozenset(x for x in w if zaehler[x] == 1) if zaehler else w
+        if len(b) < PROJEKT_MIN_WOERTER:
+            b = w
+        if len(b) < PROJEKT_MIN_WOERTER:
+            continue
+        liste.append((c, f, b, projekt_eckdaten(text)))
+    return {"liste": liste, "je_firma": je_firma,
+            "ids": frozenset(id(c) for c, *_ in roh)}
+
+
+def find_projekt_wiedergaenger(firma: str, beschreibung: str, kandidaten: Iterable[dict],
+                               *, own_hash: str = "", text_feld=None,
+                               vorbereitet: Optional[dict] = None) -> Optional[dict]:
+    """Dasselbe Projekt, auch ueber eine ANDERE Firma (Vermittler) ausgeschrieben (#1444).
+
+    Args:
+        firma: die Firma der neuen Stelle (meist der Vermittler).
+        beschreibung: ihr Anzeigentext.
+        kandidaten: Stellen oder Bewerbungen mit `company` und einem Text.
+        own_hash: die eigene Kennung - sie ist kein Kandidat.
+        text_feld: Funktion kandidat -> Text; Vorgabe `description`, sonst
+            `description_snapshot` (Bewerbungen).
+        vorbereitet: das Ergebnis von projekt_vorbereiten, wenn viele Stellen
+            gegen dieselben Kandidaten geprueft werden; dann zaehlt nur er.
+
+    Returns:
+        ``{"kandidat", "aehnlichkeit", "eckdaten": [..]}`` des besten Treffers
+        oder None. Immer ein Verdacht, nie eine Entscheidung.
+
+    Verglichen wird nur mit Kandidaten ANDERER Firmen - dieselbe Firma ist
+    `find_inhalt_repost`. Textbausteine (Woerter, die auch in einem anderen
+    Text derselben Firma stehen) zaehlen nicht; sie machten sonst zwei Projekte
+    eines Vermittlers gleich.
+    """
+    neu = projekt_woerter(beschreibung)
+    if len(neu) < PROJEKT_MIN_WOERTER:
+        return None
+    eigene_kennung = str(own_hash or "").split(":")[-1]
+    if vorbereitet is None:
+        vorbereitet = projekt_vorbereiten(
+            [c for c in kandidaten
+             if not (eigene_kennung and str(c.get("hash") or "").split(":")[-1] == eigene_kennung)],
+            text_feld=text_feld)
+    liste, je_firma = vorbereitet["liste"], vorbereitet["je_firma"]
+    if not liste:
+        return None
+    eigene_firma = normalize_company_name(firma) or ""
+    # Die eigenen Textbausteine: was in einem Text derselben Firma im Bestand steht.
+    a = neu - set(je_firma.get(eigene_firma, ())) if eigene_firma else neu
+    if len(a) < PROJEKT_MIN_WOERTER:
+        a = neu  # ohne genug Eigenes bleibt der volle Text, lieber ein Hinweis zu viel
+    eck_neu = projekt_eckdaten(beschreibung)
+    best = None
+    for cand, f, b, eck in liste:
+        if f and f == eigene_firma:
+            continue
+        jac = len(a & b) / len(a | b)
+        gleich = sorted(eck_neu & eck)
+        schwelle = (PROJEKT_SCHWELLE_ECKDATEN if len(gleich) >= PROJEKT_MIN_ECKDATEN
+                    else PROJEKT_SCHWELLE)
+        if jac >= schwelle and (best is None or jac > best["aehnlichkeit"]):
+            best = {"kandidat": cand, "aehnlichkeit": round(jac, 2), "eckdaten": gleich}
+    return best
+
+
 def _wortgrenze(name: str, text: str) -> bool:
     return bool(re.search(r"(?<![a-z0-9])" + re.escape(name) + r"(?![a-z0-9])",
                           text))

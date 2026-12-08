@@ -394,6 +394,7 @@ def firma_kontext_daten(db, firmenname: str, logger, roh: bool = False) -> dict:
     # 10 Monaten schon beworben wurde, ohne dass es jemand sah.
     from ..services import bewerbungs_hinweis as _bh
     _apps_fuer_repost = db.get_applications()
+    _texte_fuer_repost = _bh.texte_laden(_apps_fuer_repost, db)  # #1444
     aktive_stellen = []
     for j in db.get_active_jobs():
         via_st = _via_von(j.get("company", ""))
@@ -406,7 +407,8 @@ def firma_kontext_daten(db, firmenname: str, logger, roh: bool = False) -> dict:
         if via_st != "direkt":
             eintrag_st["via"] = via_st
         try:
-            _rp = _bh.fuer_stelle(j, _apps_fuer_repost, db=db)
+            _rp = _bh.fuer_stelle(j, _apps_fuer_repost, db=db,
+                                  texte=_texte_fuer_repost)
             if _rp:
                 eintrag_st.update(_bh.als_felder(_rp))
         except Exception:
