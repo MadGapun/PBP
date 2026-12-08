@@ -9879,8 +9879,19 @@ async def api_firma_zusammenfuehren(firma_id: str, request: Request):
     if ziel is None or quelle is None:
         return JSONResponse({"error": "Eine der beiden Firmen gibt es nicht (mehr)."}, status_code=404)
     if data.get("bestaetigt") is not True:
-        return JSONResponse({"error": "Bestätigung fehlt.", "status": "bestaetigung_noetig", "ziel": ziel["name"], "quelle": quelle["name"]}, status_code=400)
+        vorschau = firmen_stamm.zusammenfuehren_vorschau(_db, firma_id, data.get("quelle_id"))
+        return JSONResponse({"error": "Bestätigung fehlt.", **vorschau}, status_code=400)
     return _firmen_antwort(firmen_stamm.zusammenfuehren(_db, firma_id, data.get("quelle_id")))
+
+
+@app.get("/api/firmen/{firma_id}/zusammenfuehren-vorschau")
+def api_firma_zusammenfuehren_vorschau(firma_id: str, quelle_id: str = ""):
+    """Was beim Zusammenführen übernommen wird und welche Angaben sich widersprechen (#1341). Schreibt nichts."""
+    from .services import firmen_stamm
+    vorschau = firmen_stamm.zusammenfuehren_vorschau(_db, firma_id, quelle_id)
+    if vorschau["status"] == "nicht_gefunden":
+        return JSONResponse({"error": vorschau["text"]}, status_code=404)
+    return vorschau
 
 
 @app.delete("/api/firmen/{firma_id}")

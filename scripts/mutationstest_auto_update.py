@@ -344,7 +344,7 @@ HIN = "src/bewerbungs_assistent/services/bewerbungs_hinweis.py"
 AUT = "src/bewerbungs_assistent/services/stellen_automatik.py"
 ELW = "src/bewerbungs_assistent/services/elwosa_provider.py"
 T_FI = ["tests/test_v18_firmen_dubletten_1080.py", "tests/test_v18_firmen_stamm_1080.py", "tests/test_v18_firmen_kontakte_1080.py",
-        "tests/test_v18_firmen_ansicht_1080.py"]
+        "tests/test_v18_firmen_ansicht_1080.py", "tests/test_v190_firmen_zusammenfuehren_1341.py"]
 
 M_FIRMEN = [
     # ── Der Kanon: nur nachschlagen, nie raten ──
@@ -437,7 +437,15 @@ M_FIRMEN = [
     ("fa03", "Ansicht: das Aelteste steht oben", FA, "    mit = sorted((e for e in eintraege if e[\"datum\"]), key=lambda e: e[\"datum\"], reverse=True)", "    mit = sorted((e for e in eintraege if e[\"datum\"]), key=lambda e: e[\"datum\"])", T_FI),
     ("fa04", "Ansicht: Eintraege ohne Datum stehen oben", FA, '    return mit + [e for e in eintraege if not e["datum"]]', '    return [e for e in eintraege if not e["datum"]] + mit', T_FI),
     ("fa05", "Ansicht: eine Erwaehnung in den Notizen faellt weg", FA, '    if rolle == "in_notizen_erwaehnt":', "    if False:", T_FI),
-    ("fr01", "Endpunkt: Zusammenfuehren ohne Bestaetigung", DASH, '    if data.get("bestaetigt") is not True:\n        return JSONResponse({"error": "Bestätigung fehlt.", "status": "bestaetigung_noetig", "ziel"', '    if False:\n        return JSONResponse({"error": "Bestätigung fehlt.", "status": "bestaetigung_noetig", "ziel"', T_FI),
+    ("fr01", "Endpunkt: Zusammenfuehren ohne Bestaetigung", DASH, '    if data.get("bestaetigt") is not True:\n        vorschau = firmen_stamm.zusammenfuehren_vorschau(', '    if False:\n        vorschau = firmen_stamm.zusammenfuehren_vorschau(', T_FI),
+    # ── Zusammenfuehren verliert keine Angaben (#1341) ──
+    ("fz01", "Zusammenfuehren: leere Branche des Ziels bleibt leer", FS, '    if qb and not zb:\n        felder["branche"] = qb', '    if qb and not zb:\n        pass', T_FI),
+    ("fz02", "Zusammenfuehren: Standorte der Quelle fallen weg", FS, '    if neu:\n        felder["standorte"]', '    if False:\n        felder["standorte"]', T_FI),
+    ("fz03", "Zusammenfuehren: Notizen der Quelle fallen weg", FS, '    if qn and qn not in (ziel["notizen"] or ""):\n        notiz_zusatz.append(qn)', '    if False:\n        notiz_zusatz.append(qn)', T_FI),
+    ("fz04", "Zusammenfuehren: Widerspruch der Branche wird nicht genannt", FS, '        widersprueche.append({"feld": "branche"', '        (lambda *_: None)({"feld": "branche"', T_FI),
+    ("fz05", "Zusammenfuehren: Mutterfirma der Quelle geht bei Widerspruch verloren", FS, '        notiz_zusatz.append(f"Mutterfirma laut', '        str(f"Mutterfirma laut', T_FI),
+    ("fz06", "Zusammenfuehren: der Plan wird nicht geschrieben", FS, '            conn.execute("UPDATE companies SET branche=?, standorte=?, notizen=?', '            None and conn.execute("UPDATE companies SET branche=?, standorte=?, notizen=?', T_FI),
+    ("fz07", "Werkzeug: die Vorschau nennt die Widersprueche nicht", FT, '                    vorschau = fs.zusammenfuehren_vorschau(db, firma_id, quelle_id)', '                    vorschau = {"status": "bestaetigung_noetig"}', T_FI),
     ("fr02", "Endpunkt: Loeschen ohne Bestaetigung", DASH, '    if not bestaetigt:\n        return JSONResponse({"error": "Bestätigung fehlt.", "status": "bestaetigung_noetig"}, status_code=400)', '    if False:\n        return JSONResponse({"error": "Bestätigung fehlt.", "status": "bestaetigung_noetig"}, status_code=400)', T_FI),
     ("fr03", "Endpunkt: Vorschlaege gelten immer als bestaetigt", DASH, 'bestaetigt=data.get("bestaetigt") is True))', "bestaetigt=True))", T_FI),
     ("fr04", "Endpunkt: Fehler kommen als 200 zurueck", DASH, '    code = _FIRMEN_FEHLER.get(erg.get("status"))', "    code = None", T_FI),

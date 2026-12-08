@@ -565,9 +565,17 @@ function Bearbeiten({ stamm, liste, busy, ausfuehren, oeffnen, pushToast, geloes
   async function zusammenfuehren() {
     const quelle = andere.find((f) => f.id === zusammen);
     if (!quelle) return;
+    // #1341: die Vorschau nennt, was übernommen wird und welche Angaben sich widersprechen.
+    let vorschauText = `„${quelle.name}“ geht in „${stamm.name}“ auf: ihr Name und ihre Schreibweisen wandern hierher, ihr Eintrag verschwindet. Bewerbungen und Stellen bleiben unverändert.`;
+    try {
+      const v = await api(`/api/firmen/${stamm.id}/zusammenfuehren-vorschau?quelle_id=${encodeURIComponent(quelle.id)}`);
+      if (v?.text) vorschauText = v.text;
+    } catch {
+      // ohne Vorschau bleibt der allgemeine Satz
+    }
     if (!(await bestaetigen({
       titel: "Diese Firmen zusammenführen?",
-      text: `„${quelle.name}“ geht in „${stamm.name}“ auf: ihr Name und ihre Schreibweisen wandern hierher, ihr Eintrag verschwindet. Bewerbungen und Stellen bleiben unverändert.`,
+      text: vorschauText,
       ja: "Zusammenführen",
     }))) return;
     await ausfuehren(() => postJson(`/api/firmen/${stamm.id}/zusammenfuehren`, { quelle_id: quelle.id, bestaetigt: true }), "Die Firmen sind zusammengeführt.");
