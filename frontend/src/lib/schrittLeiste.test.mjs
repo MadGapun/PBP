@@ -66,3 +66,12 @@ assert.deepEqual(punktZiel(m.punkte[2]), { seite: "stellen", intent: { pruefstan
 assert.deepEqual(punktZiel(m.punkte[5]), { seite: "bewerbungen", intent: null });
 
 console.log("schrittLeiste: ok");
+
+// 8. #1368 E7: Anschluss erst nach der letzten ungesichteten Stelle
+import { anschlussNachSichten } from "./schrittLeiste.js";
+assert.equal(anschlussNachSichten({ headline: "x", fakten: { ungesichtet: 2 } }), "");
+assert.equal(anschlussNachSichten({ stage: "bewerben", headline: "1 Stelle passt und hat noch keine Bewerbung.",
+  fakten: { ungesichtet: 0 } }), "Alle neuen Stellen sind angesehen. Nächster Schritt: 1 Stelle passt und hat noch keine Bewerbung.");
+assert.equal(anschlussNachSichten(null), "");
+assert.equal(anschlussNachSichten({ headline: "x" }), "");      // unbekannt ist nicht null
+console.log("schrittLeiste E7: ok");

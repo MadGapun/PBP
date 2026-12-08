@@ -69,3 +69,12 @@ export function punktZiel(punkt) {
   if (!punkt || !punkt.ziel) return null;
   return { seite: punkt.ziel, intent: punkt.intent || null };
 }
+
+/**
+ * #1368 E7: nach der letzten noch nicht angesehenen Stelle sagt die Meldung, was jetzt dran ist — aus der gemeinsamen
+ * Führung, nicht aus der Seite. Solange noch Stellen ohne Entscheidung warten, bleibt die Meldung kurz ("").
+ */
+export function anschlussNachSichten(fuehrung) {
+  if (!fuehrung || !fuehrung.fakten || Number(fuehrung.fakten.ungesichtet) !== 0 || !fuehrung.headline) return "";
+  return `Alle neuen Stellen sind angesehen. Nächster Schritt: ${fuehrung.headline}`;
+}

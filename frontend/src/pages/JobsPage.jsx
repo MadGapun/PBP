@@ -27,6 +27,7 @@ import { kurzmarke as datenguetMarke } from "@/lib/datenguete";
 import AdaptiveHintBanner from "@/components/AdaptiveHintBanner";
 import BrowserHandoffKarte from "@/components/BrowserHandoffKarte";
 import SchrittLeiste from "@/components/SchrittLeiste";
+import { anschlussNachSichten } from "@/lib/schrittLeiste";
 import StellenHinweise from "@/components/StellenHinweise";
 import ZuerstProfil, { ZUERST_PROFIL_STATUS } from "@/components/ZuerstProfil";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
@@ -1152,8 +1153,14 @@ export default function JobsPage() {
       // fuer den Fall, dass der Toast schon weg ist.
       // #1095: ein ausgeloester Lerneffekt wird genannt, nicht verschwiegen
       const gelernt = (antwort?.lerneffekt || []).join(" ");
-      pushToast(gelernt ? `Stelle aussortiert. ${gelernt}` : "Stelle aussortiert.", "success", {
-        duration: gelernt ? 14000 : 9000,
+      // #1368 E7: nach der letzten noch nicht angesehenen Stelle sagt die Meldung, was jetzt dran ist (gemeinsame
+      // Fuehrung, #1364). Scheitert die Abfrage, bleibt es bei der kurzen Meldung.
+      let anschluss = "";
+      try {
+        anschluss = anschlussNachSichten((await optionalApi("/api/next-steps"))?.readiness);
+      } catch (_) { /* ohne Anschluss */ }
+      pushToast(["Stelle aussortiert.", gelernt, anschluss].filter(Boolean).join(" "), "success", {
+        duration: gelernt || anschluss ? 14000 : 9000,
         action: {
           label: "Rückgängig",
           onClick: () => holeZurueck(dismissed || { hash }),
@@ -2332,14 +2339,23 @@ export default function JobsPage() {
               title={filters.view === "active" ? "Keine aktiven Stellen" : "Keine aussortierten Stellen"}
               description={filters.view === "active" ? "Starte eine Jobsuche oder prüfe deine Suchbegriffe, um neue Stellen zu finden." : "Aussortierte Stellen kannst du hier wiederherstellen."}
               action={filters.view === "active" ? (
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <Button onClick={() => navigateTo("suche")}>Suchbegriffe öffnen</Button>
                   <Button variant="secondary" onClick={() => startJobsuche()}>
                     <Search size={15} />
                     Jobsuche in PBP starten
                   </Button>
+                  {/* #1368 E3: der zweite Weg - die Suche mit Claude (Browser-Quellen stehen in der Karte darueber) */}
+                  <Button variant="ghost" onClick={() => copyPrompt("/jobsuche_workflow")} data-leer-claude>
+                    <MitClaude>Jobsuche</MitClaude>
+                  </Button>
                 </div>
-              ) : null}
+              ) : (
+                // #1368 E5: auch die leere Ansicht "Aussortiert" fuehrt zurueck
+                <Button variant="secondary" onClick={() => setFilters((current) => ({ ...current, view: "active" }))} data-leer-zurueck>
+                  Zurück zur Liste
+                </Button>
+              )}
             />
           )}
 
