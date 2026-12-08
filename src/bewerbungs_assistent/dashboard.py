@@ -5573,6 +5573,39 @@ def api_dismiss_reasons():
     return zeilen
 
 
+@app.get("/api/weiterverbreiter")
+def api_weiterverbreiter():
+    """#1125: die Liste der Kopier-Seiten (eingebaut mit Beleg + eigene) und Vorschlaege aus dem Titel-Muster."""
+    from .services import weiterverbreiter as _wv
+    return {"eintraege": _wv.liste(_db), "vorschlaege": _wv.vorschlaege(_db), "min_grund": _wv.MIN_GRUND}
+
+
+@app.post("/api/weiterverbreiter")
+async def api_weiterverbreiter_aendern(request: Request):
+    """#1125: eine Aenderung an der Liste. `aktion`: hinzufuegen (name, grund) | abschalten | einschalten |
+    entfernen (name) | neu_pruefen. Wirkt auf neue Treffer; bestehende nur ueber `neu_pruefen`."""
+    from .services import weiterverbreiter as _wv
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    aktion = str(data.get("aktion") or "")
+    name = str(data.get("name") or "")
+    if aktion == "hinzufuegen":
+        erg = _wv.hinzufuegen(_db, name, str(data.get("grund") or ""))
+    elif aktion in ("abschalten", "einschalten"):
+        erg = _wv.schalten(_db, name, aktion == "einschalten")
+    elif aktion == "entfernen":
+        erg = _wv.entfernen(_db, name)
+    elif aktion == "neu_pruefen":
+        erg = _wv.neu_pruefen(_db)
+    else:
+        return JSONResponse({"status": "fehler", "fehler": "Unbekannte Aktion."}, status_code=400)
+    if erg.get("status") == "fehler":
+        return JSONResponse(erg, status_code=400)
+    return erg
+
+
 @app.post("/api/dismiss-reasons")
 async def api_add_dismiss_reason(request: Request):
     """Add a custom dismiss reason (#108)."""

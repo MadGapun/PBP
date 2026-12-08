@@ -2124,14 +2124,14 @@ def register(mcp, db, logger):
         # 13 "Stellen" namens KI-Modus, Bilder, News — ohne Fehler.
         from ..job_scraper.google_jobs import extraction_js as _extraction
         from ..services.browser_handoff import REGEL_IM_ZWEIFEL
-        from ..services.weiterverbreiter import WEITERVERBREITER
+        from ..services.weiterverbreiter import aktive_namen
         extraction_js = _extraction()
         return {
             "url": url,
             "extraction_js": extraction_js,
             # #1120: dieselbe Liste wie beim Alert-Import. Ein Treffer
             # "über" eine dieser Seiten ist eine Kopie.
-            "weiterverbreiter": sorted(WEITERVERBREITER),
+            "weiterverbreiter": sorted(aktive_namen(db)),  # #1125: die gepflegte Liste
             "weiterverbreiter_hinweis": (
                 "Steht `portal` in `weiterverbreiter` (Groß- und Kleinschreibung "
                 "egal), ist der Treffer eine "

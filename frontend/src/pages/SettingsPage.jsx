@@ -16,6 +16,7 @@ import SpeicherTab from "@/components/SpeicherTab";
 import StellenRegeln from "@/components/StellenRegeln";
 import HilfeKiKarte from "@/components/HilfeKiKarte";
 import MailQuelleCard from "@/components/MailQuelleCard";
+import WeiterverbreiterKarte from "@/components/WeiterverbreiterKarte";
 import ApiWegKarte from "@/components/ApiWegKarte";
 import { datenflussApi } from "@/lib/apiWeg";
 import SourceSelectionList from "@/components/SourceSelectionList";
@@ -4308,6 +4309,9 @@ export default function SettingsPage() {
 
             {/* v1.8 (#947): Mail-Ordner als Quelle - Vorgabe AUS, Liste der freigegebenen Ordner */}
             <MailQuelleCard />
+
+            {/* #1125: Kopier-Seiten (Weiterverbreiter) - ohne Claude pflegbar, wie die Absagegruende */}
+            <WeiterverbreiterKarte />
 
             {/* v1.7.0-beta.33 (#590-C): Health-Score-Tab */}
             <ScraperHealthCard pushToast={pushToast} />

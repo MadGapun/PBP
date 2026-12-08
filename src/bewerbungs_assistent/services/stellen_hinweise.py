@@ -63,6 +63,13 @@ def tabelle_anlegen(conn) -> None:
         )
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_stellen_hinweise_status ON stellen_hinweise(profile_id, status)")
+    # #1125: das Datum der Karte (bei einem Weiterverbreiter das Kopierdatum) und ob der Titel das Kopier-Muster
+    # trug - Grundlage fuer "neu pruefen" und den Vorschlag. Additiv.
+    vorhanden = {z[1] for z in conn.execute("PRAGMA table_info(stellen_hinweise)").fetchall()}
+    if "kartendatum" not in vorhanden:
+        conn.execute("ALTER TABLE stellen_hinweise ADD COLUMN kartendatum TEXT DEFAULT ''")
+    if "kopier_muster" not in vorhanden:
+        conn.execute("ALTER TABLE stellen_hinweise ADD COLUMN kopier_muster INTEGER DEFAULT 0")
     conn.commit()
 
 
@@ -140,12 +147,14 @@ def merken(db, treffer: list[dict], *, suchanfrage: str = "", quelle: str = "goo
         stelle = _bereits_stelle(db, firma, titel, index)
         conn.execute(
             "INSERT INTO stellen_hinweise (id, profile_id, quelle, titel, firma, ort, portal, suchanfrage, vertragsart, "
-            "veroeffentlicht_am, weiterverbreiter, google_link, status, job_hash, anzahl_mails, erstellt_am, aktualisiert_am) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "veroeffentlicht_am, weiterverbreiter, google_link, status, job_hash, anzahl_mails, erstellt_am, aktualisiert_am, "
+            "kartendatum, kopier_muster) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (hid, pid, quelle, titel, firma, str(e.get("ort") or "").strip(), str(e.get("portal") or "").strip(),
              suchanfrage or "", str(e.get("vertragsart") or ""), str(e.get("veroeffentlicht_am") or ""),
              1 if e.get("weiterverbreiter") else 0, str(e.get("google_link") or ""),
-             "angelegt" if stelle else "offen", stelle, 1, jetzt, jetzt))
+             "angelegt" if stelle else "offen", stelle, 1, jetzt, jetzt,
+             str(e.get("kartendatum") or ""), 1 if e.get("kopier_muster") else 0))
         if stelle:
             schon_stelle += 1
         else:

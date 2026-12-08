@@ -806,6 +806,11 @@ class Database:
             from .services import stellen_notizen as _stellen_notizen
             _stellen_notizen.tabelle_anlegen(conn)
 
+            # #1125: die gepflegte Weiterverbreiter-Liste. Additive Tabelle, Safety-Net statt Schema-Bump;
+            # Loeschbereich "einstellungen" (services/loeschbereiche.py, Guard #1025).
+            from .services import weiterverbreiter as _weiterverbreiter
+            _weiterverbreiter.tabelle_anlegen(conn)
+
             # v1.7.96 (#811): welche Firma nutzt welches Bewerbermanagement-
             # System — geprueft und gespeichert, damit nicht jeder Suchlauf
             # neu raet. Additive Tabelle, Safety-Net statt Schema-Bump.

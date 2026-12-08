@@ -64,7 +64,7 @@ from datetime import date, datetime
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlparse
 
-from .weiterverbreiter import ist_weiterverbreiter
+from .weiterverbreiter import hat_kopier_muster, ist_weiterverbreiter
 
 #: Der Absender der Benachrichtigungen — gemessen, nicht geraten.
 ABSENDER = "notify-noreply@google.com"
@@ -284,7 +284,7 @@ def _zeilen_aus_html(html: str) -> list[tuple[str, str]]:
     return leser.zeilen
 
 
-def _bloecke(zeilen: list[tuple[str, str]], heute: date) -> list[dict]:
+def _bloecke(zeilen: list[tuple[str, str]], heute: date, weiterverbreiter_namen=None) -> list[dict]:
     """Die Treffer aus einer Zeilenliste, verankert an `ueber <Portal>`.
 
     Die Zeile steht in jedem Block und ist das verlaessliche Merkmal.
@@ -301,7 +301,7 @@ def _bloecke(zeilen: list[tuple[str, str]], heute: date) -> list[dict]:
         if not titel_roh or not firma:
             continue
         portal = m.group(1).strip()
-        weiter = ist_weiterverbreiter(portal)
+        weiter = ist_weiterverbreiter(portal, weiterverbreiter_namen)
         eintrag = {
             "titel": _titel(titel_roh, portal),
             "firma": firma,
@@ -317,6 +317,8 @@ def _bloecke(zeilen: list[tuple[str, str]], heute: date) -> list[dict]:
             "kartendatum": "",
             "vertragsart": "",
             "google_link": google_link(href),
+            # #1125: das Anhaengsel der Kopier-Seiten - Grundlage des Vorschlags fuer die Liste
+            "kopier_muster": hat_kopier_muster(_LISTENTEXT.sub("", titel_roh).strip(), portal),
         }
         if i + 1 < len(zeilen):
             danach = zeilen[i + 1][0]
@@ -331,7 +333,8 @@ def _bloecke(zeilen: list[tuple[str, str]], heute: date) -> list[dict]:
     return treffer
 
 
-def parse_alert(text: str, heute: date | None = None, html: str = "") -> list[dict]:
+def parse_alert(text: str, heute: date | None = None, html: str = "",
+                weiterverbreiter_namen=None) -> list[dict]:
     """Die Treffer einer Google-Jobs-Mail — erst aus dem HTML, sonst aus dem Text.
 
     Jeder Treffer nennt in `gelesen_aus`, woher er stammt.
@@ -339,7 +342,7 @@ def parse_alert(text: str, heute: date | None = None, html: str = "") -> list[di
     heute = heute or datetime.now().date()
     for quelle, zeilen in (("html", _zeilen_aus_html(html)),
                            ("text", _zeilen_aus_text(text))):
-        treffer = _bloecke(zeilen, heute)
+        treffer = _bloecke(zeilen, heute, weiterverbreiter_namen)
         if treffer:
             for t in treffer:
                 t["gelesen_aus"] = quelle

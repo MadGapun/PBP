@@ -124,6 +124,8 @@ BEREICHE: dict[str, tuple] = {
         # #1307: eigene Filter (Ansichten und Regeln) - wie Blacklist und
         # Ablehnungsgruende eine Einstellung der Suche.
         "stellen_filter",
+        # #1125: gepflegte Liste der Kopier-Seiten (eigene Eintraege, abgeschaltete eingebaute).
+        "weiterverbreiter",
     ),
     "gelerntes": (
         "user_activity_events", "learning_insights", "blacklist_blocks",
