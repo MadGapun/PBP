@@ -245,7 +245,12 @@ function GlobalSearch({ navigateTo, pushToast }) {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onFocus={() => results && setOpen(true)}
-        onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); setMobilOffen(false); } }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") { setOpen(false); setMobilOffen(false); }
+          // #1416: eine eindeutige Kennung oeffnet mit Enter direkt ihr Objekt
+          const eindeutig = results?.groups?.find((g) => g.kind === "kennung" && g.eindeutig);
+          if (e.key === "Enter" && eindeutig) handleResultClick(eindeutig.items[0]);
+        }}
         placeholder="Suchen..."
         aria-label="Suchen"
         autoFocus={mobilOffen}
@@ -258,9 +263,14 @@ function GlobalSearch({ navigateTo, pushToast }) {
               <p className="px-3 pt-2 pb-1 text-xs uppercase tracking-[0.15em] text-teal">
                 {group.label}
               </p>
+              {group.kind === "kennung" && group.items.length > 1 ? (
+                <p data-kennung-mehrdeutig className="px-3 pb-1 text-xs text-amber">
+                  {group.items.length} Einträge beginnen mit dieser Kennung — wähle den richtigen.
+                </p>
+              ) : null}
               <ul>
                 {group.items.map((item) => (
-                  <li key={`${item.kind}-${item.id}`}>
+                  <li key={`${group.kind}-${item.kind}-${item.id}`}>
                     <button
                       type="button"
                       onClick={() => handleResultClick(item)}

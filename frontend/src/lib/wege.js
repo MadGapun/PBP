@@ -109,6 +109,7 @@ export function zuSuchtreffer(treffer) {
     if (ziel?.seite === "bewerbungen") ziel = { ...ziel, intent: { ...ziel.intent, abschnitt: "termine" } };
   } else if (art === "email") ziel = zuMail(treffer.id);
   else if (art === "contact") ziel = zuKontakt(treffer.id); // #1445
+  else if (art === "task") ziel = zuAufgabe({ id: treffer.id, bewerbung_id: treffer.application_id }); // #1416
   else if (art === "skill") ziel = zuProfil("skills", treffer.title);
   return ziel || { meldung: "Zu diesem Treffer gibt es keine Ansicht, die sich öffnen ließe." };
 }

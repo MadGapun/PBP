@@ -9982,6 +9982,16 @@ def api_global_search(q: str = "", limit: int = 8):
     luecken = []
     total = 0
 
+    # 0. Kennung (#1416): sieht die Eingabe aus wie eine Kennung, kommen die Objekte mit dieser Kennung
+    # zuerst — aus allen Arten, bei mehreren Treffern alle (PBP waehlt nie still eins).
+    from .services.kennung_suche import suche_kennung
+    nach_kennung = suche_kennung(_db, q, limit=max(limit, 10))
+    luecken.extend(nach_kennung["nicht_lesbar"])
+    if nach_kennung["treffer"]:
+        groups.append({"label": "Passt zur Kennung", "kind": "kennung",
+                       "items": nach_kennung["treffer"], "eindeutig": nach_kennung["eindeutig"]})
+        total += len(nach_kennung["treffer"])
+
     # 1. Bewerbungen
     apps = conn.execute(
         "SELECT id, title, company, status FROM applications "
