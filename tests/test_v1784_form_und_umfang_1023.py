@@ -278,12 +278,13 @@ def test_die_erkannte_form_wird_gespeichert(db):
 
 @pytest.mark.parametrize("job_type,form,umfang", [
     ("fulltime", "festanstellung", "vollzeit"),
-    ("parttime", "festanstellung", "teilzeit"),
+    # #1335: Teilzeit ist ein Umfang; die Form steht nicht da -> nicht angegeben.
+    ("parttime", "", "teilzeit"),
     ("fulltime, parttime", "festanstellung", "beides"),
     ("contract", "freelance", ""),
     ("internship", "praktikum", ""),
     ("apprenticeship", "ausbildung", ""),
-    ("", "festanstellung", ""),
+    ("", "", ""),  # #1335: ohne Angabe keine Vermutung
 ])
 def test_jobspy_liest_beide_dimensionen_aus_job_type(job_type, form, umfang):
     """AK 10 fuer jobspy.
@@ -348,7 +349,9 @@ def test_die_beschreibung_aendert_die_form_nie():
         "description": "Erfahrung durch ein Praktikum ist wuenschenswert. "
                        "Auch eine Ausbildung im Bereich X hilft.",
     })
-    assert m["form"] == sa.FESTANSTELLUNG
+    # #1335: ohne Angabe bleibt die Form "nicht angegeben" - nie Praktikum
+    # oder Ausbildung aus einer Anforderung.
+    assert m["form"] == sa.NICHT_ANGEGEBEN
 
 
 def test_die_beschreibung_ergibt_hoechstens_beides():

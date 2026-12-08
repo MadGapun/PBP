@@ -195,7 +195,7 @@ def search_bundesagentur(params: dict) -> list:
                         "url": f"https://www.arbeitsagentur.de/jobsuche/jobdetail/{ref_nr}",
                         "source": "bundesagentur",
                         "description": fuer_speicher(description),
-                        "employment_type": "festanstellung",
+                        "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
                         "remote_level": detect_remote_level(f"{title} {location} {description}"),
                     }
                     # #1018: die strukturierte Angabe gewinnt. Sie steht

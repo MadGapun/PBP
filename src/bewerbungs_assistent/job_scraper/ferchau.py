@@ -82,7 +82,7 @@ def _aus_offers(html: str, keywords: list) -> list:
             "url": url,
             "source": "ferchau",
             "description": beschreibung,
-            "employment_type": "festanstellung",
+            "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
             "remote_level": detect_remote_level(
                 f"{title} {o.get('workplaceTypeName', '')} {beschreibung}"),
         }
@@ -125,7 +125,7 @@ def _aus_hydration(html: str, keywords: list) -> list:
             "url": item.get("url", ""),
             "source": "ferchau",
             "description": beschreibung,
-            "employment_type": "festanstellung",
+            "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
             "remote_level": detect_remote_level(
                 f"{title} {location} {beschreibung}"),
         })
@@ -224,7 +224,7 @@ def search_ferchau(params: dict) -> list:
                                 "url": item.get("url", ""),
                                 "source": "ferchau",
                                 "description": (item.get("description", "") or fuer_speicher("")),
-                                "employment_type": "festanstellung",
+                                "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
                                 "remote_level": detect_remote_level(
                                     f"{title} {location} {item.get('description', '')}"
                                 ),
@@ -273,7 +273,7 @@ def search_ferchau(params: dict) -> list:
                             "url": url,
                             "source": "ferchau",
                             "description": "",
-                            "employment_type": "festanstellung",
+                            "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
                             "remote_level": detect_remote_level(f"{title}"),
                         })
 

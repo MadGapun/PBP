@@ -111,7 +111,7 @@ def _parse_postings(data: dict, firma: str, tenant: str,
             "url": url,
             "source": "workday_dax",
             "description": desc,
-            "employment_type": "festanstellung",
+            "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
             "remote_level": detect_remote_level(f"{title} {location_text}"),
         })
     return out

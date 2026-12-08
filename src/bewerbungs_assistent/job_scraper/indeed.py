@@ -165,7 +165,7 @@ def search_indeed(params: dict) -> list:
                         "url": raw["link"],
                         "source": "indeed",
                         "description": raw["desc"],
-                        "employment_type": "festanstellung",
+                        "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
                         "remote_level": detect_remote_level(
                             f"{raw['title']} {raw['location']} {raw['desc']}"
                         ),

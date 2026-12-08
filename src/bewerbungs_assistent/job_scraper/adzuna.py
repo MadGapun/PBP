@@ -203,7 +203,7 @@ def _process_raw_job(raw: dict) -> Optional[dict]:
         "url": url,
         "source": "adzuna",
         "description": description,
-        "employment_type": "festanstellung",
+        "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
         "remote_level": detect_remote_level(f"{title} {location} {description}"),
         "salary_min": int(salary_min) if salary_min is not None else None,
         "salary_max": int(salary_max) if salary_max is not None else None,

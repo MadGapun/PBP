@@ -77,7 +77,7 @@ def search_hays(params: dict) -> list:
                                 # Anforderungsteil am Ende fehlte in
                                 # jeder Stelle dieser Quelle.
                                 "description": fuer_speicher(data.get("description", "")),
-                                "employment_type": "festanstellung",
+                                "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
                                 "remote_level": detect_remote_level(data.get("description", "")),
                             }
                             jobs.append(job)

@@ -6392,8 +6392,8 @@ class Database:
                 # v1.7.84 (#1023): die ERKANNTE Form, nicht die rohe
                 # Angabe der Quelle — sonst bleibt `festanstellung`
                 # stehen, obwohl der Titel "Werkstudent" sagt.
-                _employment_type or job.get("employment_type",
-                                            "festanstellung"),
+                # #1335: nicht angegeben bleibt "", nie still "festanstellung".
+                _employment_type or job.get("employment_type") or "",
                 new_pinned, job.get("lat"), job.get("lon"),
                 job.get("veroeffentlicht_am"),
                 1 if job.get("is_search_url") else 0,

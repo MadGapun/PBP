@@ -89,8 +89,10 @@ def stelle_aus(job: dict) -> dict | None:
         form = "praktikum"
     elif "contract" in art or "freelance" in art:
         form = "freelance"
-    else:
+    elif "full" in art or "permanent" in art:
         form = "festanstellung"
+    else:
+        form = ""  # #1335: ohne Angabe nicht angegeben, keine Vermutung
 
     modell = (_ARBEITSMODELL.get((job.get("workplace") or "").lower())
               or detect_remote_level(f"{titel} {ort} {text[:500]}"))

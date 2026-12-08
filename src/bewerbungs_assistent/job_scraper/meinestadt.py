@@ -111,7 +111,7 @@ def _parse_item(item: ET.Element, stadt: str) -> dict | None:
         "url": link,
         "source": "meinestadt",
         "description": desc,
-        "employment_type": "festanstellung",  # Default — RSS gibt keinen Typ
+        "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
         "remote_level": detect_remote_level(f"{title} {desc[:500]}"),
         "_pub_date": pub_date,
     }

@@ -1805,7 +1805,8 @@ def run_search(db, job_id: str, params: dict):
                            "projektbasiert", "auf projektbasis", "interim",
                            "interims", "interimsmanag"}
     for job in unique:
-        if job.get("employment_type", "festanstellung") == "festanstellung":
+        # #1335: auch "nicht angegeben" ("") ist offen fuer diese Erkennung.
+        if (job.get("employment_type") or "") in ("", "festanstellung"):
             # Source-based detection (#201)
             if job.get("source") in _freelance_sources:
                 job["employment_type"] = "freelance"

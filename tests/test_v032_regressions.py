@@ -219,10 +219,11 @@ def test_stellen_anzeigen_emoji_marker(tmp_db):
     assert za["titel"].startswith("🟣")
     assert za["typ_label"] == "🟣 Zeitarbeit"
 
-    # Kein employment_type → default 'festanstellung' from DB → 🔵
+    # Kein employment_type → nicht angegeben (#1335; bis 1.8 setzte die DB
+    # 'festanstellung' als Vermutung ein) → ⚪
     em = stellen["Unbekannter Typ"]
-    assert em["titel"].startswith("🔵")
-    assert em["typ_label"] == "🔵 Festanstellung"
+    assert em["titel"].startswith("⚪")
+    assert em.get("typ") in ("", None)
 
 
 # ── v1.5.3 / #441: Document integrity check ─────────────────────────

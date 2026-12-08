@@ -418,7 +418,7 @@ def _process_raw_job(raw: dict, seen_job_ids: set, search_url: str = "") -> dict
     employment = (
         "freelance"
         if ("interim" in title.lower() or "freelance" in title.lower())
-        else "festanstellung"
+        else ""  # #1335: ohne Angabe nicht angegeben, keine Vermutung
     )
 
     # Use XING Job-ID in hash for better deduplication

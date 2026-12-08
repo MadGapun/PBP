@@ -149,7 +149,7 @@ def _map(job: dict, slug: str, location_text: str, desc_text: str) -> dict:
         "url": url,
         "source": "greenhouse",
         "description": fuer_speicher(desc_text),
-        "employment_type": "festanstellung",
+        "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
         "remote_level": remote,
     }
 
