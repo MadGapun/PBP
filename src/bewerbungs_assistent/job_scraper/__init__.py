@@ -1684,8 +1684,14 @@ def run_search(db, job_id: str, params: dict):
             job["company"] = "Nicht angegeben"
 
     # Deduplicate — first by hash, then cross-source by normalized title+company (#59)
+    #
+    # #1333: ob zwei Treffer dieselbe Stelle sind, entscheidet dieselbe
+    # Funktion wie beim Speichern (`stellen_dublette.sicher_gleich`) - mit
+    # dem Ort. Vorher fiel "Projektleiter" in Muenchen und in Hamburg hier
+    # zusammen, und welche blieb, hing an der Laenge des Anzeigentexts.
+    from ..services import stellen_dublette as _dublette
     seen_hashes = set()
-    seen_titles = {}  # normalized_key -> first job
+    seen_titles: dict = {}  # lauf_schluessel -> behaltene Treffer
     unique = []
     duplicates_merged = 0
     for job in all_jobs:
@@ -1693,18 +1699,22 @@ def run_search(db, job_id: str, params: dict):
             continue
         seen_hashes.add(job["hash"])
 
-        # Cross-source dedup: normalize title + company
-        norm_key = re.sub(r'[^a-z0-9]', '', f"{job.get('company','')}{job.get('title','')}".lower())
-        if norm_key in seen_titles:
+        norm_key = _dublette.lauf_schluessel(job)
+        existing = None
+        for kandidat in (seen_titles.get(norm_key, []) if norm_key else []):
+            if _dublette.sicher_gleich(job, kandidat):
+                existing = kandidat
+                break
+        if existing is not None:
             # Keep the one with more description text
-            existing = seen_titles[norm_key]
             if len(job.get("description", "") or "") > len(existing.get("description", "") or ""):
-                unique.remove(existing)
-                unique.append(job)
-                seen_titles[norm_key] = job
+                bucket = seen_titles[norm_key]
+                bucket[next(i for i, k in enumerate(bucket) if k is existing)] = job
+                unique[next(i for i, k in enumerate(unique) if k is existing)] = job
             duplicates_merged += 1
             continue
-        seen_titles[norm_key] = job
+        if norm_key:
+            seen_titles.setdefault(norm_key, []).append(job)
         unique.append(job)
 
     if duplicates_merged:

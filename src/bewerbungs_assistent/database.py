@@ -6152,7 +6152,7 @@ class Database:
                 from .services import stellen_dublette
                 if job_pid not in kandidaten_je_profil:
                     kandidaten_je_profil[job_pid] = [dict(r) for r in conn.execute(
-                        "SELECT hash, title, company, url FROM jobs "
+                        "SELECT hash, title, company, url, location FROM jobs "
                         "WHERE is_active=1 AND (profile_id=? OR profile_id IS NULL)",
                         (job_pid,)
                     ).fetchall()]
@@ -6506,6 +6506,9 @@ class Database:
                     "title": job.get("title"),
                     "company": job.get("company"),
                     "url": job.get("url"),
+                    # #1333: ohne den Ort galt der zweite Standort im
+                    # selben Lauf als Dublette des ersten.
+                    "location": job.get("location"),
                 })
         conn.commit()
         # #1250: die behaltene Kopie bekommt den Volltext ihrer Dublette.

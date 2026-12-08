@@ -144,8 +144,65 @@ def firma_schluessel(firma) -> str:
     return normalize_company_name(firma) or ""
 
 
-def _sicher_gleich(a: dict, b: dict) -> str:
-    """Nachrechenbare Gleichheit — oder ''."""
+def ort_schluessel(ort) -> str:
+    """Der Ort einer Anzeige als Vergleichsschluessel — oder '' (unbekannt).
+
+    #1333: derselbe Normalisierer wie beim Geocoding (#965), dann nur der
+    erste Teil vor dem Komma, ohne Postleitzahl. Was nur aus Zusaetzen
+    besteht ("Remote", "Deutschland", "bundesweit"), ist KEIN Ort: es sagt
+    nicht, wo die Stelle ist, und darf deshalb nichts unterscheiden.
+    """
+    if not ort:
+        return ""
+    from .geocoding_service import _ORT_ZUSATZ_WOERTER, normalisiere_ort
+    kern = normalisiere_ort(str(ort)).split(",")[0]
+    kern = re.sub(r"\b\d{4,5}\b", " ", kern.translate(_STRICHE)).lower()
+    woerter = [w for w in re.split(r"[^a-z0-9äöüß]+", kern) if w]
+    if not woerter or all(w in _ORT_ZUSATZ_WOERTER for w in woerter):
+        return ""
+    return " ".join(woerter)
+
+
+def orte_verschieden(a: dict, b: dict) -> bool:
+    """Liegen zwei Anzeigen an zwei BEKANNTEN, verschiedenen Orten? (#1333)
+
+    Die eine Regel fuer beide Aufrufer — den Abgleich im Suchlauf und das
+    Speichern. Eine Firma schreibt dieselbe Rolle oft fuer mehrere
+    Standorte aus; ohne den Ort wurde die zweite als Dublette aussortiert,
+    und es konnte die nahe sein.
+
+    Unbekannt ist ein eigener Zustand: fehlt ein Ort, ist das kein Beleg
+    fuer "anderswo" — dann bleibt es beim bisherigen Vergleich. Ist ein
+    Ort der Anfang des anderen ("Frankfurt" / "Frankfurt am Main"), gilt
+    er als derselbe.
+    """
+    oa = ort_schluessel((a or {}).get("location") or (a or {}).get("ort"))
+    ob = ort_schluessel((b or {}).get("location") or (b or {}).get("ort"))
+    if not oa or not ob or oa == ob:
+        return False
+    wa, wb = oa.split(), ob.split()
+    kurz, lang = (wa, wb) if len(wa) <= len(wb) else (wb, wa)
+    return lang[:len(kurz)] != kurz
+
+
+def lauf_schluessel(job: dict) -> str:
+    """Grober Schluessel fuer den Abgleich im Suchlauf (Firma|Titel).
+
+    Er sortiert nur VOR; ob zwei Treffer mit demselben Schluessel dieselbe
+    Stelle sind, entscheidet `sicher_gleich` (mit Ort, #1333).
+    """
+    f = firma_schluessel(job.get("company") or job.get("firma"))
+    t = titel_schluessel(job.get("title") or job.get("titel"))
+    return f"{f}|{t}" if (f and t) else ""
+
+
+def sicher_gleich(a: dict, b: dict) -> str:
+    """Nachrechenbare Gleichheit — oder ''.
+
+    #1333: gleiche Firma und gleicher Titel an zwei bekannten,
+    verschiedenen Orten sind zwei Stellen. Eine identische Anzeigen-URL
+    bleibt dieselbe Anzeige, gleich was im Ortsfeld steht.
+    """
     ua, ub = url_schluessel(a.get("url")), url_schluessel(b.get("url"))
     if ua and ub and ua == ub:
         return "url"
@@ -155,9 +212,12 @@ def _sicher_gleich(a: dict, b: dict) -> str:
         return ""
     ta = titel_schluessel(a.get("title") or a.get("titel"))
     tb = titel_schluessel(b.get("title") or b.get("titel"))
-    if ta and tb and ta == tb:
+    if ta and tb and ta == tb and not orte_verschieden(a, b):
         return "titel_firma"
     return ""
+
+
+_sicher_gleich = sicher_gleich  # alter Name, falls ein Aufrufer ihn kennt
 
 
 def finde(stelle: dict, kandidaten, kanon=None) -> dict | None:
@@ -186,13 +246,16 @@ def finde(stelle: dict, kandidaten, kanon=None) -> dict | None:
         return None
     liste = [k for k in (kandidaten or []) if k]
     for kandidat in liste:
-        grund = _sicher_gleich(stelle, kandidat)
+        grund = sicher_gleich(stelle, kandidat)
         if grund:
             return {"stelle": kandidat, "sicherheit": SICHER,
                     "grund": grund, "text": GRUND_TEXT[grund]}
 
     # Erst wenn nichts nachrechenbar gleich ist, kommt die
     # Aehnlichkeit — und die entscheidet nichts, sie markiert nur.
+    # #1333: eine Anzeige an einem anderen, bekannten Ort ist auch kein
+    # Verdacht — sie ist die Ausschreibung fuer einen zweiten Standort.
+    liste = [k for k in liste if not orte_verschieden(stelle, k)]
     try:
         from ..duplicate_detection import find_duplicate_job
         treffer = find_duplicate_job(
@@ -233,7 +296,7 @@ def bestand_pruefen(db, *, max_stellen: int = 0) -> dict:
     """
     try:
         zeilen = [dict(r) for r in db.connect().execute(
-            "SELECT hash, title, company, url, source, is_active "
+            "SELECT hash, title, company, url, source, is_active, location "
             "FROM jobs WHERE company IS NOT NULL AND TRIM(company) != '' "
             # #1106-Klasse: Dubletten gibt es nur innerhalb eines Profils.
             "AND (profile_id=? OR profile_id IS NULL)",
@@ -297,5 +360,8 @@ def _schluessel_von(job: dict) -> list:
     f = firma_schluessel(job.get("company"))
     t = titel_schluessel(job.get("title"))
     if f and t:
-        schluessel.append(f"t:{f}|{t}")
+        # #1333: zwei Standorte sind zwei Stellen. Ein unbekannter Ort
+        # gruppiert hier nur mit unbekannten (die Vorschau ist eine
+        # Diagnose, sie verschmilzt nichts).
+        schluessel.append(f"t:{f}|{t}|{ort_schluessel(job.get('location'))}")
     return schluessel
