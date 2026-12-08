@@ -486,7 +486,9 @@ def register(mcp, db, logger):
         if profil is None:
             antwort = {**kein_profil(), "dashboard_url": antwort["dashboard_url"]}
         else:
-            antwort["naechster_schritt"] = _ws.naechster_schritt(db)["text"]
+            schritt = _ws.naechster_schritt(db)
+            antwort["naechster_schritt"] = schritt["text"]
+            antwort["naechste_stufe"] = schritt["stufe"]  # #1364: dieselbe Stufe wie die Karte
         # H25 (#1087 A8): einmal sagen, wohin die Daten gehen.
         if hinweis:
             antwort["datenschutz"] = hinweis

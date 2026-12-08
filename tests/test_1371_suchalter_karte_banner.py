@@ -83,10 +83,10 @@ NODE_PROBE = r"""
 import { hinweisFuer } from "%s";
 const jetzt = new Date("2026-11-11T12:00:00");
 const out = {};
-for (const [tage, status] of %s) {
+// #1364: der Banner liest die Fuehrung des Servers (`fuehrung`), nicht Datum oder Status.
+for (const [tage, fuehrung] of %s) {
   const h = hinweisFuer({ seite: "dashboard", verbunden: true, hatProfil: true, quellenAktiv: 3,
-    letzteSucheAm: new Date(jetzt.getTime() - tage * 86400000).toISOString(),
-    sucheStatus: status, sucheTage: tage }, jetzt);
+    fuehrung }, jetzt);
   out[tage] = h ? { id: h.id, titel: h.titel, aktionen: (h.aktionen || []).map((a) => a.art) } : null;
 }
 console.log(JSON.stringify(out));
@@ -95,7 +95,11 @@ console.log(JSON.stringify(out));
 
 def test_karte_und_banner_melden_dasselbe():
     """Banner aus dem Server-Status (Node) gegen die Stufe der Karte (Python)."""
-    paare = [[t, _status(t)["status"]] for t in ALTER]
+    mp0 = pytest.MonkeyPatch()
+    try:
+        paare = [[t, _lage(t, mp0)["readiness"]] for t in ALTER]
+    finally:
+        mp0.undo()
     js = (WURZEL / "frontend/src/lib/hinweisZone.js").as_uri()
     probe = NODE_PROBE % (js, json.dumps(paare))
     erg = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True,

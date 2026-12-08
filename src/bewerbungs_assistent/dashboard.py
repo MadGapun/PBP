@@ -7392,6 +7392,23 @@ def api_jobsuche_browser_quellen():
             "pflege_prompt": browser_handoff.pflege_prompt(browser_handoff.pflegbare_quellen(_db, auswahl=auswahl))}
 
 
+@app.put("/api/jobsuche/browser-quellen/ueberspringen")
+async def api_jobsuche_browser_quellen_ueberspringen(request: Request):
+    """Den Browser-Teil der Suche fuer den aktuellen Suchlauf ueberspringen (#1367).
+
+    Gilt bis zum naechsten Suchlauf; `ueberspringen: false` nimmt es zurueck.
+    """
+    from .services.workspace_service import browser_ueberspringen
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("ueberspringen"), bool):
+        return JSONResponse({"error": "ueberspringen muss true oder false sein"}, status_code=400)
+    stand = browser_ueberspringen(_db, body["ueberspringen"])
+    return {"status": "ok", "uebersprungen": stand["uebersprungen"], "offen": stand["offen"]}
+
+
 @app.put("/api/jobsuche/browser-quellen/offen")
 async def api_jobsuche_browser_quellen_offen(request: Request):
     """Karte "Diese Quellen laufen nur ueber den Browser" ein- oder ausklappen (#1436, Zustand im Profil)."""
@@ -7627,9 +7644,15 @@ def api_salary_stats():
 
 @app.get("/api/next-steps")
 def api_next_steps():
-    """Get personalized next action recommendations."""
-    steps = _db.get_next_steps()
-    return {"steps": steps}
+    """Der naechste Schritt aus der EINEN Rechnung (#1364).
+
+    Bis 1.8 lieferte der Endpunkt eine dritte, eigene Liste
+    (`database.get_next_steps`), die keine Oberflaeche aufrief. Jetzt liefert
+    er die Fuehrung aus `services/workspace_service.py` — dieselbe wie Karte,
+    Schritt-Leiste und `profil_status`.
+    """
+    from .services.workspace_service import fuehrung_aus_db
+    return {"readiness": fuehrung_aus_db(_db)}
 
 
 @app.get("/api/rejection-patterns")

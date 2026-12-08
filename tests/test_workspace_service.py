@@ -23,7 +23,7 @@ def test_summarize_follow_ups_counts_due_items():
         ],
         today="2026-03-09",
     )
-    assert data == {"total": 3, "due": 2}
+    assert data == {"total": 3, "due": 2, "overdue": 1}  # #1366: ueberfaellig = vor heute
 
 
 def test_format_nav_badge_limits_large_numbers():
@@ -94,7 +94,8 @@ def test_workspace_summary_prioritizes_followups_when_setup_is_ready():
         applications=[{"id": "app1"}],
         source_summary={"active": 2, "total": 9, "active_keys": ["bundesagentur", "stepstone"]},
         search_status={"last_search": "2026-03-09T10:00:00", "days_ago": 0, "status": "aktuell"},
-        follow_up_summary={"total": 2, "due": 1},
+        # #1366: nur eine UEBERFAELLIGE Nachfassung geht dem Sichten vor
+        follow_up_summary={"total": 2, "due": 1, "overdue": 1},
     )
     assert data["readiness"]["stage"] == "nachfassen"
     assert data["navigation"]["applications_badge"] == "1"

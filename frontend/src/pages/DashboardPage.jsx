@@ -247,8 +247,6 @@ export default function DashboardPage() {
   // auf der Stellen-Seite (lib/gehaltsKennzahl), nicht eine zweite Kopie.
   const gehaltsKachel = gehaltsKacheln(salaryMetrics, "—");
   const lastSearchAt = chrome.searchStatus?.last_search || "";
-  const searchDaysAgo = Number(chrome.searchStatus?.days_ago);
-  const hasSearchDays = Number.isFinite(searchDaysAgo);
   const appliedCoverage = activeJobsCount > 0 ? applicationsCount / activeJobsCount : 0;
   const activeSourceCount = Number(chrome.workspace?.sources?.active || 0);
   const needsMoreSourcesTodo = activeJobsCount >= 3 && appliedCoverage >= 0.6 && activeSourceCount < 2;
@@ -522,9 +520,8 @@ export default function DashboardPage() {
     verbunden: mcpStand === "connected" ? true : mcpStand === "disconnected" ? false : null,
     hatProfil: Boolean(chrome.status?.has_profile),
     quellenAktiv: activeSourceCount,
-    letzteSucheAm: lastSearchAt,
-    sucheStatus: chrome.searchStatus?.status,
-    sucheTage: hasSearchDays ? searchDaysAgo : undefined,
+    // #1364: die Stufe der gemeinsamen Führung, keine eigene Grenze
+    fuehrung: chrome.workspace?.readiness,
     updateBekannt: updateInfo?.update_available && !updateSchonInstalliert
       ? { version: updateInfo.latest_version, url: updateInfo.release_url }
       : null,
