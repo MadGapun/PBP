@@ -82,6 +82,7 @@ import {
 } from "@/lib/seitenleiste";
 import { fehlerText, workflowPfad, zerlegePrompt } from "@/lib/promptAufloesung";
 import { initActivityTracking, track } from "@/activity-tracking";
+import { CLAUDE_BEENDEN_WEG } from "@/lib/claudeBeenden";
 
 const DEFAULT_WORKSPACE = {
   has_profile: false,
@@ -2221,7 +2222,7 @@ export default function App() {
                           </li>
                           <li>
                             <strong className="text-ink">Hilft das nicht: Claude Desktop neu starten</strong>
-                            <span className="block ml-5 mt-0.5">Beende Claude Desktop vollständig (auch unten rechts in der Taskleiste) und starte es neu.</span>
+                            <span className="block ml-5 mt-0.5">Beende Claude Desktop vollständig ({CLAUDE_BEENDEN_WEG}) und starte es neu.</span>
                           </li>
                         </ol>
                       </div>

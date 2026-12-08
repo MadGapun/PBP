@@ -9,6 +9,7 @@
  */
 import { oeffneAdresse } from "@/lib/webAdresse";
 import { bestaetigen } from "@/lib/bestaetigung";
+import { CLAUDE_BEENDEN_WEG } from "@/lib/claudeBeenden";
 import { Download, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
@@ -156,7 +157,7 @@ export default function UpdatesTab() {
         {abweichung ? (
           <p className="mt-3 rounded-xl border border-amber/30 bg-amber/10 p-3 text-sm text-ink" data-updates-verbindung>
             {abweichung.claudeAelter
-              ? `Claude arbeitet noch mit Version ${abweichung.claude}, PBP selbst läuft schon mit Version ${abweichung.dashboard}. Beende Claude Desktop komplett (Rechtsklick auf das Symbol in der Taskleiste → „Beenden“) und starte es neu.`
+              ? `Claude arbeitet noch mit Version ${abweichung.claude}, PBP selbst läuft schon mit Version ${abweichung.dashboard}. Beende Claude Desktop komplett (${CLAUDE_BEENDEN_WEG}) und starte es neu.`
               : `Claude arbeitet schon mit Version ${abweichung.claude}, dieses Fenster läuft noch mit Version ${abweichung.dashboard}. Beende PBP und starte es über die Verknüpfung „PBP Bewerbungs-Portal“ neu.`}
           </p>
         ) : null}

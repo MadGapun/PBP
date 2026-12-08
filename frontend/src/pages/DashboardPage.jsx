@@ -46,6 +46,7 @@ import AdaptiveHintBanner from "@/components/AdaptiveHintBanner";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
 import HinweisZone from "@/components/HinweisZone";
 import { STARTSATZ } from "@/lib/startsatz";
+import { CLAUDE_BEENDEN_WEG } from "@/lib/claudeBeenden";
 import { hinweisFuer } from "@/lib/hinweisZone";
 import { vorabNeu } from "@/lib/autoUpdate";
 import { neueLinieHinweis } from "@/lib/updateStand";
@@ -414,8 +415,7 @@ export default function DashboardPage() {
                       </p>
                       <ol className="mt-1 ml-4 list-decimal space-y-0.5 text-muted">
                         <li>
-                          Claude Desktop <strong>komplett beenden</strong>: Rechtsklick auf das
-                          Claude-Symbol unten rechts in der Taskleiste → „Beenden"
+                          Claude Desktop <strong>komplett beenden</strong>: {CLAUDE_BEENDEN_WEG}
                           (Fenster schließen reicht nicht).
                         </li>
                         <li>Claude Desktop neu starten und einen Moment warten.</li>
