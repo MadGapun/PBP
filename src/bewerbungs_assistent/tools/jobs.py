@@ -432,7 +432,9 @@ def _ausweg_bei_dublette(db, block_hash: str, beschreibung: str, vorhanden: dict
                 "eingefügter Text steht jetzt dort.")
             return felder
         except Exception as exc:  # pragma: no cover - dann wenigstens die Wege nennen
-            logger.warning("Anzeigentext nicht übernommen (#1343): %s", exc)
+            import logging as _log
+            _log.getLogger("bewerbungs_assistent.tools.jobs").warning(
+                "Anzeigentext nicht übernommen (#1343): %s", exc)
     wege = {
         "dieselbe_stelle": (
             f"Es ist dieselbe Stelle: den Text dorthin übernehmen mit "
