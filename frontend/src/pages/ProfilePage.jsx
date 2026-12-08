@@ -47,6 +47,7 @@ import {
   TextInput,
 } from "@/components/ui";
 import { cn, docTypeLabel, formatDateTime, normalizeMonthDate } from "@/utils";
+import { profilLuecken } from "@/lib/profilLuecken";
 import { SCORE_BEDEUTUNG } from "@/lib/score";
 import { zahlOderVorgabe } from "@/lib/zahl";
 import { ANSTELLUNGSFORM_TEXT } from "@/lib/stellenAngaben";
@@ -1348,6 +1349,34 @@ export default function ProfilePage({ bereich = "profil" }) {
             />
           ))}
         </div>
+
+        {/* #1369: nicht nur die Prozentzahl - was fehlt, und ein Klick zum Formular. Erst, was die Suche braucht. */}
+        {profilLuecken(chrome.workspace?.profile?.missing_areas).length ? (
+          <Card className="rounded-2xl" data-profil-luecken>
+            <SectionHeading title="Was noch fehlt" description="Ein Klick führt zum Formular. Was die Suche braucht, steht vorn." />
+            <ul className="flex flex-wrap gap-2">
+              {profilLuecken(chrome.workspace?.profile?.missing_areas).map((l) => (
+                <li key={l.name}>
+                  <button
+                    type="button"
+                    data-profil-luecke={l.name}
+                    disabled={!l.anker && !l.seite}
+                    onClick={() => {
+                      if (l.seite) navigateTo(l.seite);
+                      else document.getElementById(l.anker)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[13px] text-ink hover:bg-white/[0.08]"
+                  >
+                    {l.text} fehlt
+                    <span className={cn("text-xs", l.fuerSuche ? "text-amber" : "text-muted")}>
+                      {l.fuerSuche ? "nötig für die Suche" : "hilft bei der Bewerbung"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : null}
 
         <Card id="profil-persoenlich" className="rounded-2xl">
           <SectionHeading title="Persönliche Daten" description="Diese Daten fließen in CV, Anschreiben und Matching ein." />

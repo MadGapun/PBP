@@ -1255,8 +1255,8 @@ export default function App() {
     : profileOptions.find((item) => item.is_active)?.id || profileOptions[0]?.id || "";
   const currentProfile = profileOptions.find((p) => p.id === selectedProfileId);
   const currentProfileName = currentProfile?.display_name || "Kein Profil";
-  const showWizard =
-    !chrome.loading && !chrome.status?.has_profile && !chrome.wizardCompleted && wizardOpen;
+  // #1369: `showWizard` wurde hier berechnet und nirgends gelesen (ein nie angeschlossener Einrichtungs-Ablauf). Der Weg
+  // der Einrichtung steht jetzt in der Schritt-Leiste (#1365) und auf der Profilseite ("Was noch fehlt").
   const showProfileOnboarding =
     !chrome.loading &&
     chrome.status?.has_profile &&

@@ -167,6 +167,10 @@ jobs:
         # #1365: die Leiste zeichnet nur die gemeinsame Fuehrung (#1364); ohne Claude nur der eigene Weg.
         run: node frontend/src/lib/schrittLeiste.test.mjs
 
+      - name: Profil-Luecken (Node)
+        # #1369: die Profilseite nennt, was fehlt, und wohin ein Klick fuehrt.
+        run: node frontend/src/lib/profilLuecken.test.mjs
+
       - name: Stellenkarte - eine Kernaussage, ein Grund (G62)
         # G62 (#1087): Urteil vor Daumen, Grund in Klartext, Fakten als Zeile.
         run: node frontend/src/lib/stellenKarte.test.mjs
