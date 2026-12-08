@@ -1381,6 +1381,8 @@ def register(mcp, db, logger):
         gefunden_seit: str = "",
         sprache: list[str] = None,
         ansicht: str = "",
+        schwelle_anwenden: bool = False,
+        mit_details: bool = False,
     ) -> dict:
         """Zeigt gefundene Stellenangebote an.
 
@@ -1405,11 +1407,12 @@ def register(mcp, db, logger):
                 gilt eine Stelle als NICHT_BEURTEILBAR — das ist etwas
                 anderes als "passt nicht", und wer die beurteilten
                 sehen will, soll sie nicht suchen müssen.
-            ohne_schwelle: True zeigt für DIESEN Aufruf auch die Stellen
-                unter deiner Score-Schwelle (#1082); sie tragen dann
-                `unter_schwelle: true`. Die Einstellung selbst bleibt
-                unverändert. Die Schwelle vergleicht den Fachwert —
-                Entfernung, Remote und Gehalt blenden nie etwas aus.
+            ohne_schwelle: veraltet, ohne Wirkung (alle Stellen sind Vorgabe).
+            schwelle_anwenden: True blendet Stellen unter der Score-Schwelle
+                aus — nur, wenn der Mensch das verlangt. Ohne stehen sie
+                am Ende und tragen `unter_schwelle: true`.
+            mit_details: True liefert je Stelle alle Felder (Herkunft,
+                Quellen, Hinweistexte); ohne eine kurze Zeile.
             gefunden_seit: Datum YYYY-MM-DD — nur Stellen, die PBP an
                 diesem Tag oder später gefunden hat (#1112, z. B. für
                 einen Abgleich nur der neuen Stellen). Leer = alle.
@@ -1549,6 +1552,9 @@ def register(mcp, db, logger):
         # #1082 AK 4: Stellen, die die alte Regel (Schwelle gegen den
         # Wert samt Entfernung/Remote/Gehalt) verborgen haette.
         nur_durch_rahmen = 0
+        # #1360: Stellen, die ein vom Menschen gesetztes "ignorieren" an
+        # einem Scoring-Regler verbirgt (getrennt von der Schwelle gezaehlt).
+        durch_regel_verborgen = 0
         if filter != "aussortiert":
             try:
                 from ..services.scoring_service import apply_scoring_adjustments
@@ -1570,16 +1576,20 @@ def register(mcp, db, logger):
                     j["fach_score"] = result.get("fach_score", j["score"])
                     if result.get("nur_durch_rahmen_unter_schwelle"):
                         nur_durch_rahmen += 1
-                    if result.get("ignored"):
-                        # Nur die Schwelle darf fuer einen Aufruf
-                        # aufgehoben werden; ein ausdrueckliches
-                        # "ignorieren" an einem Regler gilt weiter.
-                        if ohne_schwelle and result.get("unter_schwelle"):
-                            j["unter_schwelle"] = True
-                            scored_jobs.append(j)
-                            continue
-                        auto_ignored += 1
+                    # #1360/#1116: die Schwelle ist eine Sortier- und
+                    # Hinweishilfe, kein Filter - die Stelle bleibt sichtbar
+                    # und steht am Ende. Ausgeblendet wird nur, was der
+                    # Mensch verlangt: ein "ignorieren", das ER am Regler
+                    # gesetzt hat, oder schwelle_anwenden. Ein "ignorieren"
+                    # aus der Voreinstellung blendet nichts aus.
+                    if result.get("ignoriert_vom_menschen"):
+                        durch_regel_verborgen += 1
                         continue
+                    if result.get("unter_schwelle"):
+                        if schwelle_anwenden:
+                            auto_ignored += 1
+                            continue
+                        j["unter_schwelle"] = True
                     scored_jobs.append(j)
                 if auto_ignored:
                     logger.info("Scoring-Regler: %d Stellen auto-ignoriert",
@@ -1602,6 +1612,7 @@ def register(mcp, db, logger):
                 # Reihenfolge ist eine Darstellung, und dort gehoert die
                 # Unterscheidung hin.
                 jobs.sort(key=lambda j: (-j.get("is_pinned", 0),
+                                         1 if j.get("unter_schwelle") else 0,
                                          _tor_rang(j),
                                          _guete_rang(j),
                                          -j.get("score", 0)))
@@ -1639,6 +1650,7 @@ def register(mcp, db, logger):
                 # aus #827: fachfremde Rolle mit Boilerplate-Score stand
                 # auf Platz 9, waehrend das System ihr k.o. laengst kannte.
                 jobs.sort(key=lambda j: (-j.get("is_pinned", 0),
+                                         1 if j.get("unter_schwelle") else 0,
                                          1 if j.get("_ko_muster") else 0,
                                          _tor_rang(j),
                                          _guete_rang(j),
@@ -1681,15 +1693,24 @@ def register(mcp, db, logger):
                     "nachricht": (
                         f"Keine Stelle über deiner Score-Schwelle — aber "
                         f"{durch_schwelle_verborgen} aktive Stelle(n) liegen "
-                        "darunter und werden deshalb nicht angezeigt. Das ist "
-                        "ein Filter, kein leerer Markt."),
+                        "darunter und werden deshalb nicht angezeigt, weil "
+                        "dieser Aufruf die Schwelle anwendet. Das ist ein "
+                        "Filter, kein leerer Markt."),
                     "naechster_schritt": (
-                        "Für diesen Aufruf alle zeigen: stellen_anzeigen("
-                        "ohne_schwelle=True). Die Schwelle dauerhaft "
-                        "aendern: schwelle_stufe_setzen(bereich='liste', "
-                        "stufe=...). Über stellen_anzeigen(min_score=0) "
-                        "kommen sie NICHT zurück — die Schwelle wirkt davor."),
+                        "Alle zeigen: stellen_anzeigen() ohne "
+                        "schwelle_anwenden. Die Schwelle selbst ändern: "
+                        "schwelle_stufe_setzen(bereich='liste', stufe=...)."),
                     "schwelle_vergleicht": _SCHWELLE_VERGLEICHT,
+                }
+            if durch_regel_verborgen:
+                return {
+                    "anzahl": 0,
+                    "durch_regel_verborgen": durch_regel_verborgen,
+                    "nachricht": (
+                        f"Keine Stelle sichtbar — {durch_regel_verborgen} aktive "
+                        "Stelle(n) blendet eine von dir gesetzte Regel "
+                        "„ignorieren“ aus. Das ist ein Filter, kein leerer Markt."),
+                    "naechster_schritt": "Regeln ansehen: scoring_konfigurieren(aktion='anzeigen').",
                 }
             # v1.7.147 (#1146): War ein Filter gesetzt, ist "Keine Stellen
             # gefunden. Starte eine Jobsuche" falsch und schickt den Menschen
@@ -2031,13 +2052,30 @@ def register(mcp, db, logger):
             result["schwellen_hinweis"] = (
                 f"{durch_schwelle_verborgen} weitere aktive Stelle(n) liegen "
                 "unter deiner Score-Schwelle und stehen deshalb nicht in "
-                "dieser Liste. Sie sind nicht aussortiert — nur gefiltert. "
-                "Alle zeigen: stellen_anzeigen(ohne_schwelle=True).")
+                "dieser Liste (schwelle_anwenden=True). Sie sind nicht "
+                "aussortiert — nur gefiltert. Alle zeigen: stellen_anzeigen().")
             # v1.7.127 (#1082) AK 4: wie viele davon liegen allein durch
             # den Rahmen darunter? Seit dieser Version keine — und das
             # gehoert gesagt, denn genau so war die Vermutung.
             result["davon_allein_durch_rahmen"] = 0
             result["schwelle_vergleicht"] = _SCHWELLE_VERGLEICHT
+        # #1360/#1116: unter der Schwelle heisst "am Ende", nicht "weg".
+        # Die Zahl und die Position des Uebergangs, damit niemand den
+        # Wechsel fuer einen Sortierfehler haelt.
+        _unter = [i for i, j in enumerate(jobs) if j.get("unter_schwelle")]
+        if _unter:
+            result["unter_schwelle_anzahl"] = len(_unter)
+            result["unter_schwelle_ab_platz"] = _unter[0] + 1
+            result["unter_schwelle_hinweis"] = (
+                f"Ab Platz {_unter[0] + 1} stehen {len(_unter)} Stelle(n) unter "
+                "deiner Score-Schwelle. Sie sind sichtbar und nicht aussortiert; "
+                "die Schwelle ordnet nur. Die Punkte messen Suchbegriffe, nicht "
+                "die Passung.")
+        if durch_regel_verborgen:
+            result["durch_regel_verborgen"] = durch_regel_verborgen
+            result["regel_hinweis"] = (
+                f"{durch_regel_verborgen} aktive Stelle(n) blendet eine von dir "
+                "gesetzte Regel „ignorieren“ in scoring_konfigurieren aus.")
         if nur_durch_rahmen:
             # Die Gegenrichtung: sichtbar, obwohl der Wert samt Rahmen
             # unter der Schwelle liegt. Bis v1.7.126 fehlten genau diese.

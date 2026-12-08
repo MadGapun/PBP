@@ -1695,7 +1695,7 @@ export default function ProfilePage({ bereich = "profil" }) {
             {schwellenStufe("speichern", "Beim Speichern während der Suche",
               "Was hier wegfällt, kommt nie in den Bestand und ist unwiederbringlich.")}
             {schwellenStufe("liste", "Beim Ausblenden in der Liste",
-              "Blendet nur die Anzeige aus — die Stelle bleibt gespeichert und jederzeit wieder sichtbar.")}
+              "Ordnet die Liste: Stellen darunter stehen am Ende. Ausgeblendet wird nur, wenn du es im Stellen-Tab einschaltest.")}
 
             <details className="mt-3 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
               <summary className="cursor-pointer text-xs text-muted">

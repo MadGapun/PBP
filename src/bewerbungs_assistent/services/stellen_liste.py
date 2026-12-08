@@ -87,13 +87,17 @@ FILTER_VORGABE: dict = {
     # (Nutzerantwort 15.09.2026). Die Lehre aus #1008 gilt trotzdem und
     # sogar staerker: der Filter steht sichtbar da und nennt seine Zahl
     # (`rahmen_verborgen`).
-    "rahmen_ausblenden": True,
+    # 1.9.0 (#1360): Vorgabe AUS. Grundsatz des Inhabers: kein Filter, den der
+    # Mensch nicht selbst gesetzt hat - ein Rahmenurteil im Code ist keiner.
+    "rahmen_ausblenden": False,
     # v1.7.127 (#1082): die Score-Schwelle aus den Einstellungen. Bis
     # hierher versprach die Einstellung "blendet in der Liste aus", und
     # der Stellen-Tab wandte sie nie an — nur die MCP-Liste. Vorgabe AN,
     # weil der Mensch sie eingestellt hat; sichtbar mit Zahl
     # (`schwelle_verborgen`) und mit einem Klick aus (#1008).
-    "schwelle_ausblenden": True,
+    # 1.9.0 (#1116, #1360): Vorgabe AUS. Unter der Schwelle ist ein Rangmerkmal,
+    # kein Urteil - `sortieren` stellt diese Stellen ans Ende, der Schalter bleibt.
+    "schwelle_ausblenden": False,
     # #1308: Sprachen der Anzeige (leer = alle). #1307: die Bedingungen einer
     # gespeicherten Ansicht (der Endpunkt loest Name/Kennung auf).
     "sprache": (),
@@ -341,16 +345,19 @@ def sortieren(jobs: list, sort: str = VORGABE_SORTIERUNG,
               guete_umgang: str = datenguete.NACHRANGIG) -> list:
     """Dieselbe Rangfolge, die der Stellen-Tab bis v1.7.92 im Browser hatte.
 
-    1. angepinnt vor nicht angepinnt
-    2. mit Pflichttreffer vor ohne (#968 AK 4 — Gruppe vor Zahl)
-    3. mit Bewertungsgrundlage vor ohne, je nach Einstellung (#989)
-    4. das gewaehlte Kriterium
+    1. angepinnt vor nicht angepinnt (eine Wahl des Menschen schlaegt alles)
+    2. ueber der Schwelle vor darunter (#1116 - ans Ende statt ausblenden,
+       in jeder Sortierung)
+    3. mit Pflichttreffer vor ohne (#968 AK 4 — Gruppe vor Zahl)
+    4. mit Bewertungsgrundlage vor ohne, je nach Einstellung (#989)
+    5. das gewaehlte Kriterium
     """
     if sort not in SORTIERUNGEN:
         raise UngueltigerParameter("sort", sort, SORTIERUNGEN)
     kriterium = _kriterium(sort)
     return sorted(jobs, key=lambda j: (
         0 if j.get("is_pinned") else 1,
+        1 if j.get("unter_schwelle") else 0,
         1 if j.get("muss_tor") else 0,
         datenguete.sortierschluessel(j, guete_umgang),
         kriterium(j),
@@ -461,4 +468,7 @@ def aufbereiten(jobs: list, filter_roh: Optional[dict] = None,
         "ohne_zeitpunkt": sum(1 for j in jobs if not j.get("dismissed_at")),
         "rahmen_verborgen": rahmen_verborgen,
         "schwelle_verborgen": schwelle_verborgen,
+        # #1116: fuer den Trenner "ab hier unter deiner Schwelle, N Stellen"
+        # - gezaehlt ueber alle Treffer, nicht nur die Seite.
+        "unter_schwelle_anzahl": sum(1 for j in treffer if j.get("unter_schwelle")),
     }

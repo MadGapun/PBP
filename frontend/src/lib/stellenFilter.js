@@ -48,6 +48,24 @@ export const SPRACH_AUSWAHL = [
   { wert: "unbekannt", text: "Sprache unbekannt" },
 ];
 
+/**
+ * #1116: der Trenner „ab hier unter deiner Schwelle“. Der Server stellt Stellen unter der Score-Schwelle ans Ende (nach den
+ * angepinnten); der Trenner steht vor der ersten davon. Angepinnte Stellen bleiben oben und lösen keinen Trenner aus.
+ */
+export function istSchwellenTrenner(jobs, index) {
+  const job = jobs?.[index];
+  if (!job || !job.unter_schwelle || job.is_pinned) return false;
+  const vorher = index > 0 ? jobs[index - 1] : null;
+  return !(vorher && vorher.unter_schwelle && !vorher.is_pinned);
+}
+
+/** Der Text des Trenners; ohne Zahl vom Server ohne Zahl (unbekannt ist nicht 0). */
+export function schwellenTrennerText(anzahl) {
+  const n = Number(anzahl || 0);
+  if (n <= 0) return "Ab hier unter deiner Schwelle";
+  return `Ab hier unter deiner Schwelle: ${n} ${n === 1 ? "Stelle" : "Stellen"}`;
+}
+
 /** Der Text eines gewählten Sprachfilters für den Streifen „Aktive Filter“. */
 export function sprachFilterText(wert) {
   const eintrag = SPRACH_AUSWAHL.find((e) => e.wert === wert);
