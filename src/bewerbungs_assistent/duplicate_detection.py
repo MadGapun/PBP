@@ -379,6 +379,11 @@ def ort_schluessel(ort: Optional[str]) -> str:
     t = re.split(r"[,;/|]|\s[-–—]\s", t)[0]
     t = re.sub(r"[^a-z\s-]", " ", t)
     t = re.sub(r"\s+", " ", t).strip(" -")
+    # #1333: "Remote möglich", "Homeoffice optional" - nur Zusatzwoerter, kein Ort.
+    from .services.geocoding_service import _ORT_ZUSATZ_WOERTER
+    if all(w in _ORT_ZUSATZ_WOERTER or w in ("moeglich", "ortsunabhaengig")
+           for w in re.split(r"[\s-]+", t) if w):
+        return ""
     return "" if (len(t) < 3 or t in _KEIN_ORT_TEXT) else t
 
 

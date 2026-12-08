@@ -147,20 +147,11 @@ def firma_schluessel(firma) -> str:
 def ort_schluessel(ort) -> str:
     """Der Ort einer Anzeige als Vergleichsschluessel — oder '' (unbekannt).
 
-    #1333: derselbe Normalisierer wie beim Geocoding (#965), dann nur der
-    erste Teil vor dem Komma, ohne Postleitzahl. Was nur aus Zusaetzen
-    besteht ("Remote", "Deutschland", "bundesweit"), ist KEIN Ort: es sagt
-    nicht, wo die Stelle ist, und darf deshalb nichts unterscheiden.
+    #1333: keine zweite Fassung - dieselbe Funktion wie beim Abgleich mit
+    aussortierten Stellen (`duplicate_detection.ort_schluessel`, #1184).
     """
-    if not ort:
-        return ""
-    from .geocoding_service import _ORT_ZUSATZ_WOERTER, normalisiere_ort
-    kern = normalisiere_ort(str(ort)).split(",")[0]
-    kern = re.sub(r"\b\d{4,5}\b", " ", kern.translate(_STRICHE)).lower()
-    woerter = [w for w in re.split(r"[^a-z0-9äöüß]+", kern) if w]
-    if not woerter or all(w in _ORT_ZUSATZ_WOERTER for w in woerter):
-        return ""
-    return " ".join(woerter)
+    from ..duplicate_detection import ort_schluessel as _ort
+    return _ort(ort)
 
 
 def orte_verschieden(a: dict, b: dict) -> bool:
