@@ -2274,8 +2274,7 @@ def register(mcp, db, logger):
         - Scoring-Regler (`scoring_konfigurieren`)
         - Geocoding-Cache (Standort-Änderungen)
 
-        Geht jede Stelle einmal durch `calculate_score()` und persistiert
-        den neuen Wert via `db.update_job(hash, {"score": ...})`. Auto-
+        Rechnet die Punkte jeder Stelle einmal neu und speichert sie. Auto-
         Adjust-Hooks werden NICHT getriggert — das ist ein reiner Recompute.
 
         Args:
@@ -4573,7 +4572,7 @@ def register(mcp, db, logger):
                 zurückliefern, nicht die OK-Stellen einzeln auflisten.
             auto_aussortieren: Default False (Vorschau). Bei True werden
                 Stellen mit url_404 oder url_expired sofort via
-                dismiss_job(reason='veraltet_url') ausgemustert.
+                mit dem Grund 'veraltet_url' ausgemustert.
             mit_ollama_validierung: Default False. Bei True wird zusätzlich
                 Ollama (lokale AI) genutzt um pro Stelle die Beschreibungs-
                 Vollständigkeit zu bewerten — liefert pro Stelle einen

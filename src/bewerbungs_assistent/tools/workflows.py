@@ -22,7 +22,7 @@ def register(mcp, db, logger):
         Titel und Beschreibung — dieselbe Liste wie im Dashboard. Mit Namen
         (eine Katalog-Kennung wie 'jobsuche_workflow' oder
         'bewerbung_schreiben_lebenslauf'): die Anweisungen; führe sie
-        Schritt für Schritt aus.
+        Schritt für Schritt aus ('jobsuche_workflow' = jobsuche_workflow_starten).
 
         Args:
             name: Kennung aus der Liste; leer zeigt die Liste.
@@ -131,7 +131,7 @@ def register(mcp, db, logger):
     def jobsuche_workflow_starten() -> dict:
         """Startet den geführten Jobsuche-Workflow: Suchkriterien prüfen, Quellen aktivieren,
         Suche starten, Ergebnisse sichten, Bewerbung vorbereiten.
-        Dieser Workflow führt dich Schritt für Schritt durch den gesamten Prozess."""
+        Kurzform von workflow_starten(name='jobsuche_workflow')."""
         return workflow_starten(name="jobsuche_workflow")
 
     @mcp.tool()

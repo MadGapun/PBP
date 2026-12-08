@@ -4074,7 +4074,7 @@ def register(mcp, db, logger):
 
         Ein von Hand gesetzter Wert **überlebt jeden automatischen
         Lauf**: weder `gehalt_extrahieren` noch
-        `gehaelter_neu_auswerten` noch ein erneuter Suchlauf
+        `gehaelter_neu_auswerten` (Expertenmodus) noch ein erneuter Suchlauf
         überschreiben ihn. Er gilt als belegt, weil ein Mensch ihn
         gelesen hat.
 

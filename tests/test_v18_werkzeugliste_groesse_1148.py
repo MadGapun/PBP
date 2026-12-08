@@ -21,7 +21,9 @@ from bewerbungs_assistent.services import werkzeug_katalog
 #: Zeichen der sichtbaren Liste (Name + Beschreibung + Eingabeschema als JSON) im Alltagsmodus. Gemessen 12.10.2026: rund 208.000
 #: bei 256 sichtbaren Werkzeugen. Die Grenze liegt bewusst knapp darueber: ein neues Werkzeug passt hinein, ein ganzer Block nicht.
 # 1.8.7 (#1396): +500 fuer `ki_lernstand` (ein neues Werkzeug, ~400 Zeichen mit Schema); vorher lag die Liste bei rund 217.930.
-BUDGET_ZEICHEN = 218_700
+# 1.9.0 (#1355): +500, weil der Reiniger den Zweck-Satz nicht mehr streicht (16 Werkzeuge, dazu die Abgrenzung zweier Paare);
+# vorher rund 218.570, danach rund 219.100.
+BUDGET_ZEICHEN = 219_200
 #: ... und kein einzelnes Werkzeug traegt mehr als das (heute das groesste: ~3.800).
 BUDGET_JE_WERKZEUG = 4_500
 
