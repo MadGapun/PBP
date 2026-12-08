@@ -190,7 +190,9 @@ def test_das_dashboard_antwortet_503_mit_der_meldung(db, monkeypatch):
 def test_die_oberflaeche_zeigt_die_meldung_ohne_umbau():
     """Die Seite liest bei einem Fehlerstatus `nachricht` (frontend/src/api.js)."""
     js = (ROOT / "frontend" / "src" / "api.js").read_text(encoding="utf-8-sig")
-    assert "data.nachricht" in js
+    assert "textAusAntwort(data)" in js, "api.js reicht die Antwort an serverFehler.js weiter"
+    fehler = (ROOT / "frontend" / "src" / "lib" / "serverFehler.js").read_text(encoding="utf-8-sig")
+    assert "payload.nachricht" in fehler
 
 
 def test_die_automatik_vermerkt_einen_ausgefallenen_lauf_nicht_als_gelaufen(db, monkeypatch):

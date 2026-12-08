@@ -52,7 +52,7 @@ def test_1067_das_werkzeug_liefert_die_ausgelieferte_datei():
     assert extraction_js() == JS.read_text(encoding="utf-8").strip()
 
 
-def test_1067_google_jobs_url_reicht_es_durch():
+def test_1067_google_jobs_url_reicht_es_durch(monkeypatch):
     import asyncio
     from fastmcp import FastMCP
     from bewerbungs_assistent.job_scraper.google_jobs import extraction_js
@@ -60,7 +60,11 @@ def test_1067_google_jobs_url_reicht_es_durch():
 
     class _DB:
         def __getattr__(self, _):
-            raise AssertionError("google_jobs_url braucht die DB nicht")
+            raise AssertionError("google_jobs_url braucht die DB nur fuer die Weiterverbreiter-Liste")
+
+    # #1125: die gepflegte Liste ist der einzige DB-Leser des Werkzeugs.
+    from bewerbungs_assistent.services import weiterverbreiter as _wv
+    monkeypatch.setattr(_wv, "aktive_namen", lambda _db: frozenset(_wv.WEITERVERBREITER))
 
     mcp = FastMCP("PBP Test")
     from bewerbungs_assistent.tools import jobs as _jobs

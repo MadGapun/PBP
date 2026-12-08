@@ -116,8 +116,8 @@ def aktive_namen(db) -> frozenset:
 
 
 def _jetzt() -> str:
-    from datetime import datetime
-    return datetime.now().isoformat(timespec="seconds")
+    from .uhr import jetzt
+    return jetzt()
 
 
 def hinzufuegen(db, name: str, grund: str) -> dict:

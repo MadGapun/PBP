@@ -288,7 +288,9 @@ def backend_texte():
             yield pfad, n.lineno, t
     for nr, eintrag in enumerate(json.loads(TAGESIMPULSE.read_text(encoding="utf-8")), 1):
         yield TAGESIMPULSE, nr, eintrag["text"]
-    yield from snippet_texte()
+    # Nur Hinweise unter dem geprueften Repository (Tests biegen REPO auf einen Temp-Ordner um).
+    if WIKI_SNIPPETS.resolve().is_relative_to(REPO.resolve()):
+        yield from snippet_texte()
 
 
 def snippet_texte():

@@ -301,6 +301,8 @@ def ohne_versionsangabe(satz: str) -> str:
     """Den Satz behalten, nur Versions- und Issue-Angaben entfernen (#1355)."""
     rest = _VERSIONS_PRAEFIX.sub("", satz)
     rest = _VERSIONS_MARKE.sub("", rest).strip()
+    if rest == satz.strip():
+        return rest  # nichts entfernt: Schreibweise bleibt (Feldnamen wie 'titel')
     return rest[:1].upper() + rest[1:] if rest else rest
 
 

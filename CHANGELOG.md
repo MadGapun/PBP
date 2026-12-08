@@ -42,15 +42,15 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
-## [1.9.0-beta.1] - 2026-12-08 — Vorabversion: PBP misst, wie viel es Claude bei jeder Nachricht schickt
+## [1.9.0-beta.1] - 2026-12-08 — Vorabversion: ein nächster Schritt für alle, ehrlichere Stellenliste, gemessene Grundlast
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
 > Beta 1 ist die erste Welle der Linie 1.9 (Epic #1463: schlanke, einstellbare KI-Anbindung).
 
 <!-- anwender -->
-PBP misst jetzt, wie viel Text es bei jeder Nachricht als Werkzeugliste an Claude schickt, und nennt die Zahl in der Übersicht für Claude und im Wiki.
-Schaltest du den Expertenmodus um, meldet PBP der verbundenen KI sofort, dass sich die Werkzeugliste geändert hat; das gilt jetzt auch für den Schalter im Dashboard.
-Dazu kommen drei Korrekturen aus dem Videodreh: Lücken-Analyse, Lebenslauf-Bewertung und die Reihenfolge im Verlauf einer Bewerbung.
+Startseite, Hinweis oben, „Frag mich“, Elwosa und Claude nennen jetzt denselben nächsten Schritt, und eine Leiste zeigt dir deinen Weg vom Einrichten bis zum Nachfassen.
+Die Stellenliste versteckt nichts mehr unter der Schwelle, Dubletten an zwei Standorten bleiben getrennt, und nach jedem Suchlauf steht da, was warum nicht übernommen wurde.
+Dazu rund vierzig Korrekturen: Firmen zusammenführen ohne Verlust, PDFs mit Umlauten und Euro-Zeichen, Profilgrenzen bei mehreren Profilen, deutsche Datumsfelder, Installer mit Prüfsumme, und PBP misst, wie viel es Claude bei jeder Nachricht schickt.
 <!-- /anwender -->
 
 ### Das Wichtigste für dich
@@ -59,9 +59,25 @@ Dazu kommen drei Korrekturen aus dem Videodreh: Lücken-Analyse, Lebenslauf-Bewe
 
 - Nichts, wenn du bei der stabilen Version bleibst. Zum Ausprobieren die Vorabversion drüberinstallieren (Anleitung unten); deine Daten bleiben erhalten.
 
+**Was sich für dich ändert**
+
+- **Ein nächster Schritt für alle (#1364, #1365, #1366, #1367, #1370):** Startseite, Hinweis oben und Claude nennen jetzt immer denselben nächsten Schritt. Auf der Start- und der Stellenseite zeigt eine Leiste deinen Weg vom Einrichten bis zum Nachfassen, wo du gerade stehst und was du jetzt tun kannst, allein oder mit Claude. Liegen neue Stellen in deiner Liste, heißt der nächste Schritt „Sichten“, bevor PBP dich wieder suchen schickt. Browser-Quellen gehören sichtbar zum Suchen: du siehst, welche noch offen sind, und kannst sie für heute überspringen. Fragst du „Frag mich“, was jetzt dran ist, bekommst du den Schritt mit Knopf; Elwosa merkt kurz an, wenn du einen geschafft hast.
+- **Die Stellenliste versteckt nichts mehr (#1360, #1116):** Claude sieht dieselben Stellen wie du. Stellen unter deiner Schwelle stehen am Ende hinter der Linie „Ab hier unter deiner Schwelle“.
+- **Profilseite und Einrichtung (#1369, #1376, #1379):** Die Profilseite zeigt dir, was noch fehlt, und bringt dich mit einem Klick zum Formular. Fähigkeiten aus einem Lebenslauf-Import sind als „noch nicht eingeschätzt“ markiert, bis du die Stufe bestätigst. Die Einrichtung lässt sich mit der Escape-Taste schließen.
+
 ### Added
 
-- **Grundlast der Werkzeugliste gemessen (#1453, H48):** bei jeder Nachricht geht im Normalbetrieb die Liste der 261 sichtbaren Werkzeugbeschreibungen mit **242.090 Zeichen** an die KI (Expertenmodus mit allen 284: 263.768). Davon Beschreibungen 80.647, Eingabefelder 113.537 (darin Feldtexte 47.737), Antwortformate 11.745. Gemessen wird in Zeichen, so wie die Liste über die Leitung geht; Tokens stehen nur als grobe, gekennzeichnete Schätzung daneben. `pbp_capabilities` nennt die Zahl im Feld `grundlast`, `scripts/werkzeug_inventar.py --groesse` gibt Tabelle und Zerlegung aus, die Wiki-Seite MCP-Tools trägt einen daraus erzeugten Abschnitt. Ein Messtest hält die Alltagsliste unter 254.200 Zeichen (Stand plus 5 %). *Abweichung zur Messung in #1453 (252.358):* die Issue zählte JSON mit lesbaren Trennzeichen; über die Leitung geht kompaktes JSON. Beschreibungen und Parametertexte stimmen auf das Zeichen.
+- **Grundlast der Werkzeugliste gemessen (#1453, H48):** bei jeder Nachricht geht im Normalbetrieb die Liste der 261 sichtbaren Werkzeugbeschreibungen mit **242.519 Zeichen** an die KI (Expertenmodus mit allen 284: 264.315). Davon Beschreibungen 80.977, Eingabefelder 113.638 (darin Feldtexte 47.395), Antwortformate 11.745. Gemessen wird in Zeichen, so wie die Liste über die Leitung geht; Tokens stehen nur als grobe, gekennzeichnete Schätzung daneben. `pbp_capabilities` nennt die Zahl im Feld `grundlast`, `scripts/werkzeug_inventar.py --groesse` gibt Tabelle und Zerlegung aus, die Wiki-Seite MCP-Tools trägt einen daraus erzeugten Abschnitt. Ein Messtest hält die Alltagsliste unter 254.200 Zeichen (Stand plus 5 %). *Abweichung zur Messung in #1453 (252.358):* die Issue zählte JSON mit lesbaren Trennzeichen und lag vor den übrigen Änderungen dieser Vorabversion; über die Leitung geht kompaktes JSON.
+- **Ablage auf der Startseite führt weiter (#1459):** je Datei sagt PBP, was es erkannt hat, wie sicher es ist und was als Nächstes kommt; Mails landen gleich bei der passenden Bewerbung, bei Unsicherheit fragt PBP nach.
+- **Suche oben findet Kennungen (#1416),** etwa aus einer Antwort von Claude, über alle Objektarten; passen mehrere, siehst du alle.
+- **Reisebereitschaft (#1434):** im Profil angeben; Claude berücksichtigt sie bei jeder Stellenanalyse als Rahmenangabe.
+- **Gleiches Projekt über mehrere Vermittler (#1444):** schreibt ein anderer Vermittler dasselbe Projekt aus, auf das du dich schon beworben hast, warnt PBP: „Gleiches Projekt? Läuft schon über …“. Die Entscheidung bleibt bei dir.
+- **Punkte nach einem Update (#1320):** ändert ein Update die Bewertung, rechnet PBP die Punkte deiner Stellen einmal im Hintergrund neu und sagt dir danach Bescheid.
+- **Kopier-Seiten selbst pflegen (#1125)** unter Einstellungen › Quellen im Detail: eingebaute Einträge abschalten, eigene mit Begründung ergänzen, vorhandene Treffer neu prüfen lassen.
+- **Elwosa sagt, was die lokale KI tut (#1443),** was dabei herauskam und was sie gelernt hat; jede Meldung führt mit einem Klick dorthin.
+- **Gelernte Aussagen mit Beleg (#792):** bei jeder Aussage siehst du, auf wie vielen Fällen sie beruht und wie sicher sie ist.
+- **Stellen-Notizen (#1324):** alte Notizen hinter „---“ für alle Stellen auf einmal verschieben (mit Vorschau); beim Verknüpfen kommen die Notizen der Stelle in den Verlauf der Bewerbung.
+- **Begründung beim Aussortieren (#1362):** Claude kann dazuschreiben, warum, bei „sonstiges“ muss es das; du siehst, ob du oder Claude aussortiert hat.
 
 ### Fixed
 
@@ -69,14 +85,43 @@ Dazu kommen drei Korrekturen aus dem Videodreh: Lücken-Analyse, Lebenslauf-Bewe
 - **Die Lücken-Analyse meldet keine Fähigkeiten mehr als fehlend, die in deinem Profil stehen** (Stationen, Aufgaben, Projekte, Abkürzungen wie AV) (#1390).
 - **Die Lebenslauf-Bewertung widerspricht sich nicht mehr:** messbare Ergebnisse aus Stationen und Projekten, Führung auch aus den Aufgaben, keine Füllwörter und Firmennamen unter den fehlenden Begriffen (#1385).
 - **Der Verlauf einer Bewerbung steht in der richtigen Reihenfolge,** „Letzte Notiz“ zeigt die neueste (#1386).
+- **Suchlauf zählt jeden Verlust (#1334):** nach jedem Lauf steht da, wie viele Treffer warum nicht übernommen wurden (zu alt, doppelt, schon bewertet …); findet die Suche nichts, weil alles zu alt war, sagt PBP dir das.
+- **Dieselbe Stelle an zwei Standorten bleibt zwei Stellen (#1333).**
+- **„Nicht angegeben“ statt still „Festanstellung“ (#1335):** sagt eine Anzeige die Anstellungsform nicht, steht das jetzt da; wo der Anzeigentext es verrät, liest PBP es heraus.
+- **Volle Remote-Stellen ohne Entfernungsabzug, „ignorieren“ wirkt wieder (#1421).**
+- **Eine schon vorhandene Stelle (#1343):** Claude sagt dir, welche es ist und was du tun kannst; dein eingefügter Anzeigentext geht nicht verloren.
+- **Firmen zusammenführen (#1341)** verliert keine Angabe mehr; vorher siehst du, was übernommen wird und wo sich die Einträge widersprechen.
+- **Schutzsicherungen (#1348):** das bloße Öffnen von Seiten verdrängt sie nicht mehr, und Downloads lassen sich nicht von fremden Webseiten auslösen.
+- **Export (#1340):** das Fachprofil kommt als echtes PDF, der Profil-Bericht auch als Word-Datei und mit ausgewählten Bereichen.
+- **PDFs (#1336)** zeigen Umlaute, Gedankenstriche und das Euro-Zeichen auf jedem Rechner richtig; im Briefkopf steht nie mehr „None None“.
+- **Plausible Daten (#1339):** PBP fragt nach, wenn ein Bewerbungsdatum in der Zukunft oder weit zurück liegt; die Gesprächsquote sinkt wieder, wenn du ein versehentliches Gespräch zurücknimmst; Zahlen stimmen auch für einen gewählten Zeitraum.
+- **Profilgrenze (#1338):** wer mehrere Profile nutzt, kann Bewerbungen oder Aufgaben eines anderen Profils nicht mehr versehentlich sehen, ändern oder löschen.
+- **Bewerbungsbericht aus dem Chat (#798)** ist dieselbe Auswertung wie über den Knopf auf der Statistik-Seite.
+- **Zeitangaben (#1399)** werden überall gleich gespeichert; Reihenfolgen und „seit wann“ stimmen auch nach der Zeitumstellung.
+- **Fehlermeldung statt „gespeichert“ (#1347),** wenn PBP eine Änderung ablehnt.
+- **Status, Gründe und Zahlen als Wort und mit Komma (#1344).**
+- **Keine Schriften mehr von Google (#1349):** das Dashboard lädt beim Öffnen nichts mehr von außen; die Datenschutz-Auskunft nennt jede Adresse, die PBP abruft.
+- **Praxisprobe Folge 8 (#1417):** alle Datumsfelder zeigen TT.MM.JJJJ, das Gesprächsprotokoll zum Drucken ist lesbar, Profil-Abgleich und Lückenanalyse ohne Bruchstücke, Elwosas Hinweise mit Umlauten.
+- **Videodreh Folge 9 (#1419):** Übungsgespräch und Gehaltsverhandlung fragen zuerst nach der Stelle, die Musterprofile zeigen Referenzen.
+- **Anschluss statt Sackgasse (#1368):** nach der letzten aussortierten Stelle sagt PBP, was als Nächstes dran ist; leere Ansichten haben immer einen Knopf zum Weitermachen.
+- **Installer (#1351, #1425, #1261):** prüft die heruntergeladene Python-Datei per SHA-256, zeigt Grün nur, wenn Funktionstest und Sicherung geklappt haben, und nennt beim Entpacken den Grund eines Fehlers. Unter macOS und Linux sichert der Deinstaller zuerst und löscht nur nach der Eingabe LOESCHEN; unter Windows enthält die Sicherung auch die letzten Änderungen. Wo PBP dich bittet, Claude Desktop zu beenden, steht, wo das Symbol hinter dem Pfeil neben der Uhr steckt.
+- **Werkzeugtexte (#1355):** Claude versteht besser, wofür jedes Werkzeug da ist, und schlägt keine Wartungswerkzeuge vor, die ohne Expertenmodus unsichtbar sind.
+- **Fehlerberichte prüfen (#1452):** „Claude“, „Ollama“ oder „GitHub“ gelten nicht mehr als Personennamen.
+- **Die wöchentliche Namensprüfung auf GitHub** ist wieder grün (eine Jobquelle in #1302 war als Firma gezählt worden).
 
 ### Technik
 
 - `services/grundlast.py` (eine Rechnung, zwei Leser: Skript und `pbp_capabilities`), `GRENZWERT_ALLTAG`, `grenzwert_pruefen()`. `werkzeug_katalog`: `server_anmelden(mcp)` (Middleware merkt sich die Sitzungen), `liste_geaendert_melden()`, `sichtbarkeit_umschalten()`; `expertenmodus_setzen(db, an, mcp=None)` meldet ein Feld `gemeldet`.
 - Tests `test_v190_grundlast_1453.py` (Messung gleich Client, Grenzwert mit Gegenprobe, Skript gleich Werkzeug, Wiki-Abschnitt), `test_v190_liste_geaendert_1454.py` (Werkzeug- und Dashboard-Weg, Gegenprobe: ohne Meldung werden zwei Tests rot).
 - Aus `main` (seit 1.8.8 unveröffentlicht): `services/unterlagen.py`, `services/profil_begriffe.py`, `services/uhr.py` (`jetzt()`, `zeitpunkt()`, `nach_zeit()`), `bewerbung_stand.erledigtes_streichen`, Dekorator `_stempelt_profil` mit Spalte `profile.stand_nr` (additiv, kein Schema-Bump); `ui_texte_pruefen.py` liest auch `export.py`; Wächter `test_v187_zeitstempel_1386.py`, `test_v187_profilstand_1389.py`.
+- Führung: eine Rechnung in `services/workspace_service.py` (`stufe_waehlen`, `fuehrung_bauen`), gelesen von Dashboard, `profil_status`, `jobsuche_status`, `/api/next-steps`, Hilfe und Elwosa; `database.get_next_steps` entfernt. Schwellen für eine alte Suche: ab 1 Tag Hinweis, ab 7 Tagen Hauptknopf (Empfehlung aus #1364).
+- Neue Module: `services/bewertung_stand.py` (#1320), `services/kennung_suche.py` (#1416), `services/pdf_schrift.py` (#1336), `services/profilgrenze.py` (#1338, Werkzeug-Hülle und Middleware), `services/datum_pruefung.py` (#1339), `services/reisebereitschaft.py` (#1434).
+- Additive Schemateile ohne Versionssprung: Spalte `skills.eingeschaetzt` (#1379), Tabelle `weiterverbreiter` (#1125, Löschbereich „einstellungen“), Spalten `stellen_hinweise.kartendatum`/`kopier_muster`.
+- `stellen_anzeigen` in Kurzform (50 Stellen: 103 KB → 50 KB, volle Form mit `mit_details=True`), neue Parameter `schwelle_anwenden`, `begruendung` (`stelle_einordnen`, `stellen_bulk_bewerten`); `ohne_schwelle` bleibt ohne Wirkung.
+- Schreibaufrufe im Dashboard nur noch über `api.js` (Node-Wächter); `pnpm test` läuft über alle Node-Tests, auch als eigener CI-Schritt.
+- Teilweise offen, als Rest in den Issues: #1349 (Schrift Inter mitliefern), #1459 (Stelle aus Anzeige im Dashboard), #1362 (Punkte 4/5), #1368 (E1), #1369 (Suchbegriff-Vorschlag ohne Claude), #1419 (Vorschläge B1.2/B1.3), #798 (Punkt 3), #1444 (Gruppierung).
 
-*Schema v52 (unverändert), 284 MCP-Werkzeuge, 11138 Tests.*
+*Schema v52 (unverändert), 284 MCP-Werkzeuge, 11590 Tests.*
 
 ---
 
