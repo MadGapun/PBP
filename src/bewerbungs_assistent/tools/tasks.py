@@ -18,6 +18,7 @@ will, nutzt todo_anlegen.
 """
 
 from ..services.nutzerfuehrung import leer
+from ..services import profilgrenze as _pg  # #1338
 
 # #1412 D7: EIN Name fuer die ID einer Aufgabe — Antwort und Hinweis nennen
 # denselben Parameter, den todo_erledigen wirklich hat. `task_id` bleibt als
@@ -65,7 +66,7 @@ def register(mcp, db, logger):
         """
         app = None
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if not app:
                 return {"fehler": "Bewerbung nicht gefunden. Prüfe ID mit bewerbungen_anzeigen()."}
         if not (titel or "").strip():
@@ -118,7 +119,7 @@ def register(mcp, db, logger):
         todo_id = todo_id or task_id
         if not todo_id:
             return {"fehler": "todo_id fehlt (aus todos_anzeigen oder todo_anlegen)."}
-        task = db.get_task(todo_id)
+        task = _pg.aufgabe_des_aktiven_profils(db, todo_id)
         if not task:
             return {"fehler": "Todo nicht gefunden."}
         if task.get("status") == "erledigt":
@@ -141,7 +142,7 @@ def register(mcp, db, logger):
     @mcp.tool()
     def todo_reaktivieren(todo_id: str) -> dict:
         """Setzt einen erledigten/hinfälligen Todo wieder auf offen."""
-        task = db.get_task(todo_id)
+        task = _pg.aufgabe_des_aktiven_profils(db, todo_id)
         if not task:
             return {"fehler": "Todo nicht gefunden."}
         if task.get("status") == "offen":
@@ -182,7 +183,7 @@ def register(mcp, db, logger):
             bewerbung_id: ordnet die Aufgabe einer Bewerbung zu.
                 '-' löst den Bezug (gleiche Konvention wie faellig_am).
         """
-        task = db.get_task(todo_id)
+        task = _pg.aufgabe_des_aktiven_profils(db, todo_id)
         if not task:
             return {"fehler": "Todo nicht gefunden."}
         daten = {}
@@ -200,7 +201,7 @@ def register(mcp, db, logger):
             else:
                 # Pruefen statt still annehmen: eine erfundene ID wuerde
                 # die Aufgabe unsichtbar machen, ohne dass es auffaellt.
-                ziel = db.get_application(bewerbung_id)
+                ziel = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
                 if not ziel:
                     return {"fehler": (
                         f"Bewerbung '{bewerbung_id}' gibt es nicht. "
@@ -209,7 +210,7 @@ def register(mcp, db, logger):
         if not daten:
             return {"fehler": "Keine Änderungen angegeben."}
         db.update_task(todo_id, daten)
-        neu = db.get_task(todo_id)
+        neu = _pg.aufgabe_des_aktiven_profils(db, todo_id)
         antwort = {"status": "aktualisiert", "task_id": todo_id,
                    "titel": neu.get("titel"),
                    "faellig_am": neu.get("faellig_am"),
@@ -218,7 +219,7 @@ def register(mcp, db, logger):
             if bewerbung_id == "-":
                 antwort["bewerbungsbezug"] = "gelöst (freie Aufgabe)"
             else:
-                _z = db.get_application(bewerbung_id) or {}
+                _z = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id) or {}
                 antwort["bewerbungsbezug"] = (
                     f"{_z.get('title', '?')} bei {_z.get('company', '?')}")
                 antwort["naechster_schritt"] = (
@@ -235,7 +236,7 @@ def register(mcp, db, logger):
         Aufgabe ist gegenstandslos geworden (Absage erhalten, Nachfass
         hat sich erledigt), nicht erledigt.
         """
-        task = db.get_task(todo_id)
+        task = _pg.aufgabe_des_aktiven_profils(db, todo_id)
         if not task:
             return {"fehler": "Todo nicht gefunden."}
         db.complete_task(todo_id, status="hinfaellig", notiz=grund)
@@ -251,13 +252,13 @@ def register(mcp, db, logger):
         Sachstand gehören in dieselbe Ansicht, ohne vorher in die
         Bewerbung wechseln zu müssen.
         """
-        task = db.get_task(todo_id)
+        task = _pg.aufgabe_des_aktiven_profils(db, todo_id)
         if not task:
             return {"fehler": "Todo nicht gefunden."}
         result = {"status": "ok", "todo": task}
         aid = task.get("application_id")
         if aid:
-            app = db.get_application(aid)
+            app = _pg.bewerbung_des_aktiven_profils(db, aid)
             if app:
                 result["bewerbung"] = {
                     "id": aid, "firma": app.get("company"),

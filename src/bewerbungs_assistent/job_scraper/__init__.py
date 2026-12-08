@@ -916,14 +916,13 @@ PROBE_OHNE_TERMIN_TAGE = 7
 def _probe_faellig(h: dict, jetzt: str) -> bool:
     """Lief die Quelle seit PROBE_OHNE_TERMIN_TAGE nicht mehr? Ohne Lauf: ja."""
     from datetime import datetime as _dt, timedelta as _td
-    letzter = str(h.get("last_run") or "")[:19]
+    from ..services import uhr as _uhr
+    letzter = str(h.get("last_run") or "")
     if not letzter:
         return True
-    try:
-        grenze = _dt.fromisoformat(str(jetzt)[:19]) - _td(days=PROBE_OHNE_TERMIN_TAGE)
-        return _dt.fromisoformat(letzter) <= grenze
-    except ValueError:
-        return False
+    # #1399: beide Seiten als Zeitpunkt (last_run steht in UTC mit Zone, Altbestand ohne)
+    tage = _uhr.tage_zwischen(letzter, jetzt)
+    return tage is not None and tage >= PROBE_OHNE_TERMIN_TAGE
 
 
 def quellen_einteilen(db, jetzt_iso: str = "") -> tuple:
@@ -949,12 +948,12 @@ def quellen_einteilen(db, jetzt_iso: str = "") -> tuple:
     Funktion war diese Entscheidung von aussen nicht pruefbar, und genau
     deshalb ist der fehlende Zweig nie aufgefallen.
     """
-    from datetime import datetime as _dt
+    from ..services import uhr as _uhr
 
     uebersprungen: set = set()
     defekt: dict[str, int] = {}
     probelauf: set = set()
-    jetzt = jetzt_iso or _dt.now().isoformat()
+    jetzt = jetzt_iso or _uhr.jetzt()  # #1399
     try:
         for h in db.get_scraper_health():
             name = h.get("scraper_name")
@@ -967,7 +966,7 @@ def quellen_einteilen(db, jetzt_iso: str = "") -> tuple:
                 # abgeschaltet hat, will keine Wiederbelebung. Von Hand
                 # abgeschaltet setzt die Fehlerserie auf 0 (toggle_scraper);
                 # eine Serie ab fuenf heisst: die AUTOMATIK hat abgeschaltet.
-                if faellig and str(faellig) <= jetzt:
+                if faellig and _uhr.erreicht(faellig, jetzt):  # #1399: Zeitpunkt statt Text
                     probelauf.add(name)
                 elif not faellig and failures >= 5 and _probe_faellig(h, jetzt):
                     # #1435: gulp, freelance_de und workable standen seit dem

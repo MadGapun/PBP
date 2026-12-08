@@ -25,6 +25,8 @@ from __future__ import annotations
 import re
 import statistics
 from datetime import datetime
+
+from . import uhr as _uhr
 from typing import Any, Optional
 
 INTERVIEW_STATUS = ("interview", "zweitgespraech", "interview_abgeschlossen")
@@ -177,7 +179,9 @@ def zeitliche_kennzahlen(db: Any, apps: Optional[list] = None) -> dict:
         elif status not in ("in_vorbereitung",):
             letzter = evs[-1]["datum"] if evs else (
                 a.get("applied_at") or a.get("created_at") or "")
-            stillstand = _tage(letzter, datetime.now().isoformat())
+            # #1399: Zeitpunkte mit und ohne Zone, beide ueber uhr
+            _t = _uhr.tage_zwischen(letzter, _uhr.jetzt())
+            stillstand = round(_t, 1) if _t is not None and _t >= 0 else None
             if stillstand is not None:
                 laufende.append({
                     "id": a["id"][:8], "firma": a.get("company", ""),
@@ -571,13 +575,14 @@ def nachfass_wirksamkeit(db: Any) -> dict:
             n = 0
         topf = mit if n else ohne
         topf["anzahl"] += 1
-        # Reaktion = irgendein Ereignis nach 'beworben', das nicht nur
-        # eine Notiz ist.
+        # Reaktion = eine Antwort der Firma nach 'beworben' (#1339: die
+        # Definition steht EINMAL in `ANTWORT_DER_FIRMA`). Der eigene Rueckzug
+        # und eine abgelaufene Stelle sind keine Reaktion des Arbeitgebers.
         evs = events.get(a["id"], [])
         beworben = next((e for e in evs if e["status"] == "beworben"), None)
         if beworben and any(
                 e["datum"] > beworben["datum"]
-                and e["status"] not in ("beworben", "notiz") for e in evs):
+                and e["status"] in ANTWORT_DER_FIRMA for e in evs):
             topf["reaktion"] += 1
 
     for topf in (mit, ohne):

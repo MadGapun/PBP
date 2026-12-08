@@ -135,6 +135,10 @@ class ApiRequestLoggingMiddleware:
 
 app.add_middleware(ApiRequestLoggingMiddleware)
 
+# #1338: eine Kennung (Bewerbung, Aufgabe) aus einem anderen Profil gilt als unbekannt.
+from .services.profilgrenze import ProfilgrenzeMiddleware  # noqa: E402
+app.add_middleware(ProfilgrenzeMiddleware, db_getter=lambda: _db)
+
 # #1093: ist die Datenbank NEUER als dieses Programm (ein Update hat sie umgestellt, dieser Prozess laeuft noch in
 # der alten Fassung), schreibt dieser Prozess nichts mehr. Vor dem lokalen Zugriff eingehaengt = danach geprueft.
 from .services.schema_schutz import SchemaSchutzMiddleware  # noqa: E402
@@ -145,6 +149,7 @@ app.add_middleware(SchemaSchutzMiddleware, db_getter=lambda: _db)
 # text/plain) das Profil ueberschreiben, Ordner einlesen, die Datenbank
 # leeren und den Deinstaller starten. Zuletzt hinzugefuegt = zuerst geprueft.
 from .services.lokaler_zugriff import LokalerZugriffMiddleware  # noqa: E402
+from .services import profilgrenze as _pg  # noqa: E402  #1338
 app.add_middleware(LokalerZugriffMiddleware)
 
 
@@ -304,7 +309,7 @@ def _build_live_update_token_payload() -> dict:
     return {
         "token": token,
         "profile_id": profile_id or None,
-        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "generated_at": _uhr.jetzt(),  # #1399
     }
 
 
@@ -682,6 +687,10 @@ async def api_add_position(request: Request):
         return JSONResponse({"error": "Firma ist ein Pflichtfeld"}, status_code=400)
     if not data.get("title", "").strip():
         return JSONResponse({"error": "Titel ist ein Pflichtfeld"}, status_code=400)
+    from .services import datum_pruefung as _dp
+    falsch = _dp.station_fehler(_db, data)  # #1339: Ende vor Beginn
+    if falsch:
+        return JSONResponse({"error": falsch}, status_code=400)
     pid = _db.add_position(data)
     return {"status": "ok", "id": pid}
 
@@ -743,6 +752,10 @@ async def api_add_skill(request: Request):
 async def api_update_position(position_id: str, request: Request):
     data = await request.json()
     profile_id = _get_active_profile_id()
+    from .services import datum_pruefung as _dp
+    falsch = _dp.station_fehler(_db, data, position_id)  # #1339: Ende vor Beginn
+    if falsch:
+        return JSONResponse({"error": falsch}, status_code=400)
     if not profile_id or not _db.update_position(position_id, data, profile_id=profile_id):
         return JSONResponse({"error": "Position nicht gefunden"}, status_code=404)
     return {"status": "ok"}
@@ -2500,7 +2513,10 @@ def _render_termine_ics(app_data: dict, meetings: list) -> str:
     ]
     for i, m in enumerate(meetings):
         start = _ics_dt(m.get("meeting_date"))
-        end = _ics_dt(m.get("meeting_end")) or start
+        # #1339: ohne Ende Beginn + Dauer (Vorgabe eine Stunde), nie DTEND = DTSTART
+        from .services.termin_zeit import ende_fuer_kalender as _ende_fk
+        end = _ics_dt(m.get("meeting_end")) or _ics_dt(
+            _ende_fk(m.get("meeting_date"), None, m.get("duration_minutes"))) or start
         if not start:
             continue
         uid = f"{app_data.get('id', 'app')[:8]}-meeting-{i}@pbp"
@@ -3148,6 +3164,8 @@ async def api_add_application(request: Request):
     force = bool(data.pop("force", False))
     erg = _lz.anlegen(_db, data, force=force)
     if not erg["ok"]:
+        if erg["grund"] == "datum":  # #1339: Rueckfrage, `datum_bestaetigt: true` speichert
+            return JSONResponse({"error": erg["fehler"], "datum_rueckfrage": erg["rueckfrage_datum"]}, status_code=409)
         if erg["grund"] == "duplikat":
             return JSONResponse({
                 "error": erg["fehler"] + " Trotzdem anlegen, wenn es eine eigene, neue Bewerbung ist.",
@@ -3400,6 +3418,12 @@ async def api_update_application(app_id: str, request: Request):
     ).fetchone()
     if not app_row:
         return JSONResponse({"error": "Bewerbung nicht gefunden"}, status_code=404)
+    if data.get("applied_at") and not data.get("datum_bestaetigt"):
+        # #1339: dieselbe Datumspruefung wie im Chat
+        from .services import datum_pruefung as _bd
+        frage = _bd.rueckfrage(data.get("applied_at"))
+        if frage:
+            return JSONResponse({"error": frage, "datum_rueckfrage": frage}, status_code=409)
 
     changes = []
     for field in allowed:
@@ -4762,8 +4786,10 @@ def api_meetings_calendar(days: int = 90):
     # Also include past meetings (last 30 days) for context
     conn = _db.connect()
     pid = _db.get_active_profile_id()
-    past_cutoff = (datetime.now() - timedelta(days=30)).isoformat()
-    now = datetime.now().isoformat()
+    # #1399: Termine stehen in Ortszeit ohne Zone - verglichen wird mit der Uhr der Termine.
+    from .services import termin_zeit as _tz
+    past_cutoff = _tz._format(datetime.now().replace(microsecond=0) - timedelta(days=30))
+    now = _tz.jetzt_lokal()
     past_rows = conn.execute(
         """SELECT m.*, a.title as app_title, a.company as app_company
            FROM application_meetings m
@@ -5817,7 +5843,7 @@ async def api_update_task(task_id: str, request: Request):
     ok = _db.update_task(task_id, daten)
     if not ok:
         return JSONResponse({"error": "Nicht gefunden"}, status_code=404)
-    return {"status": "ok", "task": _db.get_task(task_id)}
+    return {"status": "ok", "task": _pg.aufgabe_des_aktiven_profils(_db, task_id)}
 
 
 @app.post("/api/tasks/{task_id}/hinfaellig")
@@ -6311,7 +6337,7 @@ async def api_upload_document(
         from .services.email_service import status_angebot
         aktuell = None
         if linked_app:
-            app_row = _db.get_application(linked_app)
+            app_row = _pg.bewerbung_des_aktiven_profils(_db, linked_app)
             aktuell = (app_row or {}).get("status")
         erkannt = {
             "status": email_context.get("detected_status"),
@@ -7669,7 +7695,7 @@ async def api_follow_up_reschedule(follow_up_id: str, payload: dict = Body(...))
 @app.post("/api/applications/{app_id}/adopt-position")
 async def api_adopt_position(app_id: str, payload: dict = Body(default={})):
     """Uebernimm Stelle/Firma als neue Profil-Position. #455 / v1.5.7"""
-    app_row = _db.get_application(app_id)
+    app_row = _pg.bewerbung_des_aktiven_profils(_db, app_id)
     if not app_row:
         return JSONResponse({"error": "application_not_found"}, status_code=404)
     if not app_row.get("title") or not app_row.get("company"):
@@ -9972,8 +9998,19 @@ async def api_firma_zusammenfuehren(firma_id: str, request: Request):
     if ziel is None or quelle is None:
         return JSONResponse({"error": "Eine der beiden Firmen gibt es nicht (mehr)."}, status_code=404)
     if data.get("bestaetigt") is not True:
-        return JSONResponse({"error": "Bestätigung fehlt.", "status": "bestaetigung_noetig", "ziel": ziel["name"], "quelle": quelle["name"]}, status_code=400)
+        vorschau = firmen_stamm.zusammenfuehren_vorschau(_db, firma_id, data.get("quelle_id"))
+        return JSONResponse({"error": "Bestätigung fehlt.", **vorschau}, status_code=400)
     return _firmen_antwort(firmen_stamm.zusammenfuehren(_db, firma_id, data.get("quelle_id")))
+
+
+@app.get("/api/firmen/{firma_id}/zusammenfuehren-vorschau")
+def api_firma_zusammenfuehren_vorschau(firma_id: str, quelle_id: str = ""):
+    """Was beim Zusammenführen übernommen wird und welche Angaben sich widersprechen (#1341). Schreibt nichts."""
+    from .services import firmen_stamm
+    vorschau = firmen_stamm.zusammenfuehren_vorschau(_db, firma_id, quelle_id)
+    if vorschau["status"] == "nicht_gefunden":
+        return JSONResponse({"error": vorschau["text"]}, status_code=404)
+    return vorschau
 
 
 @app.delete("/api/firmen/{firma_id}")
@@ -10264,7 +10301,9 @@ def _run_auto_expire(now_iso: str) -> dict:
     except Exception:
         d_eb = 30
 
-    now = datetime.fromisoformat(now_iso) if isinstance(now_iso, str) else datetime.now()
+    # #1399: der Tag zaehlt in Ortszeit, gespeichert wird `now_iso` (UTC mit Zone).
+    now = (_uhr.zeitpunkt(now_iso) or datetime.now().astimezone()).astimezone()
+    stempel = now_iso if isinstance(now_iso, str) and now_iso else _uhr.jetzt()
     pid = _db.get_active_profile_id()
     conn = _db.connect()
 
@@ -10287,12 +10326,12 @@ def _run_auto_expire(now_iso: str) -> dict:
             if last_seen and last_seen < cutoff:
                 conn.execute(
                     "UPDATE applications SET status='abgelaufen', updated_at=? WHERE id=?",
-                    (now.isoformat(), r["id"])
+                    (stempel, r["id"])
                 )
                 conn.execute(
                     "INSERT INTO application_events "
                     "(application_id, status, event_date, notes) VALUES (?, ?, ?, ?)",
-                    (r["id"], "abgelaufen", now.isoformat(),
+                    (r["id"], "abgelaufen", stempel,
                      f"Auto-Expire: {threshold}d ohne Aktivitaet "
                      f"(letzter Stand {last_seen}, vorher: {status}).")
                 )
@@ -10357,7 +10396,8 @@ def _run_auto_followup_reconciler(now_iso: str) -> dict:
     except Exception:
         default_days = 7
 
-    now = datetime.fromisoformat(now_iso) if isinstance(now_iso, str) else datetime.now()
+    # #1399: Tag und Terminvergleich in Ortszeit (Termine stehen ohne Zone in Ortszeit).
+    now = (_uhr.zeitpunkt(now_iso) or datetime.now().astimezone()).astimezone().replace(tzinfo=None)
     today = now.date()
     pid = _db.get_active_profile_id()
     conn = _db.connect()
@@ -11289,8 +11329,8 @@ def _run_elwosa_speak(now_iso: str) -> dict:
     if last_at:
         try:
             from datetime import datetime, timedelta
-            last_dt = datetime.fromisoformat(last_at)
-            if (datetime.now() - last_dt) > timedelta(hours=4):
+            alter = _uhr.alter(last_at)  # #1399
+            if alter is not None and alter > timedelta(hours=4):
                 is_long_idle = True
         except Exception:
             pass
@@ -11412,7 +11452,7 @@ def run_auto_actions(ausloeser: str = "knopf") -> dict:
     if not _auto_actions_sperre.acquire(blocking=False):
         return {"status": "laeuft_bereits"}
     try:
-        now = datetime.now().isoformat()
+        now = _uhr.jetzt()  # #1399: UTC mit Zone; die Schritte rechnen ueber uhr
         # #708: Engine-Steps schreiben viel — ein abgebrochener Step darf keine
         # offene Transaktion (= dauerhaften Write-Lock fuer den MCP-Server-
         # Writer) hinterlassen. Netz am Ende des Zyklus, siehe finally.
@@ -12748,7 +12788,7 @@ async def api_run_learning_analysis(request: Request):
     from datetime import datetime
     # v1.7.147 (#1143): die Analyse fragt die lokale KI - Minuten, nicht Millisekunden.
     return await run_in_threadpool(
-        _run_analyze_user_patterns, datetime.now().isoformat(),
+        _run_analyze_user_patterns, _uhr.jetzt(),
         days=days, min_events=min_events)
 
 

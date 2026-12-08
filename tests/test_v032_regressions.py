@@ -141,7 +141,7 @@ def test_export_tool_prefers_application_source_for_report(tmp_db, monkeypatch):
     fake_mcp = FakeMCP()
     export_tools.register(fake_mcp, tmp_db, logging.getLogger("test"))
 
-    result = fake_mcp.tools["bewerbungsbericht_exportieren"]()
+    result = fake_mcp.tools["bewerbungsbericht_exportieren"](art="bericht")  # #798
 
     assert result["status"] == "erstellt"
     assert captured["report_data"]["applications"][0]["job_source"] == "freelance_de"

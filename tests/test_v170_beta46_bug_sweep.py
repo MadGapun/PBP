@@ -127,20 +127,18 @@ def test_602_applied_at_default_to_today(setup_env):
 # ============= #619: PDF Unicode-Fallback ===============
 
 def test_619_pdf_safe_replaces_arrows():
-    """safe()-Helper im PDF-Generator ersetzt Unicode-Pfeile."""
-    # Wir ruefen die safe()-Logik indirekt: das Modul muss geladen werden
-    # koennen + die Helvetica-Replacement-Map enthaelt die Pfeile.
-    from bewerbungs_assistent import export
-    src = (PROJECT_ROOT / "src" / "bewerbungs_assistent" / "export.py").read_text(encoding="utf-8")
-    # Pruefe dass die Replace-Map den Pfeil enthaelt
-    assert '"\\u2192"' in src or '"→"' in src, "Pfeil-Replacement fehlt"
-    assert '"->"' in src, "ASCII-Fallback '->' fehlt"
+    """Ohne DejaVu ersetzt der PDF-Text Unicode-Pfeile (seit #1336 in services/pdf_schrift.py, eine Funktion fuer alle PDFs)."""
+    from bewerbungs_assistent.services.pdf_schrift import pdf_text
+    assert pdf_text("A → B", "Helvetica") == "A -> B"
+    assert pdf_text("A → B", "DejaVu") == "A → B"
 
 
 def test_619_safe_strips_unknown_unicode():
-    """Letzter Fallback: latin-1 errors='replace' fuer alles unbekannte."""
-    src = (PROJECT_ROOT / "src" / "bewerbungs_assistent" / "export.py").read_text(encoding="utf-8")
-    assert 'errors="replace"' in src, "latin-1-replace-Fallback fehlt"
+    """Letzter Fallback: latin-1 errors='replace' fuer alles Unbekannte, Umlaute bleiben."""
+    from bewerbungs_assistent.services.pdf_schrift import pdf_text
+    erg = pdf_text("☃ Müller", "Helvetica")
+    erg.encode("latin-1")
+    assert erg == "? Müller"
 
 
 # ============= #610: stellen_auto_aussortieren uniformes Schema ===============

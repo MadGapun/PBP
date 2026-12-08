@@ -55,7 +55,7 @@ import WegLeiste from "@/components/WegLeiste";
 import ListenUebersicht from "@/components/ListenUebersicht";
 import { bewerbungLeiste } from "@/lib/wegleiste";
 import ZuerstProfil, { ZUERST_PROFIL_STATUS } from "@/components/ZuerstProfil";
-import { BEWERBUNG_ANLEGEN, BEWERBUNG_FELDER, BEWORBEN_AM_LABEL, VORGABE_STATUS, angelegtMeldung, bewerbungNutzlast, brauchtBewerbungsdatum, dublettenHinweis, heuteIso } from "@/lib/bewerbungFormular";
+import { BEWERBUNG_ANLEGEN, BEWERBUNG_FELDER, BEWORBEN_AM_LABEL, VORGABE_STATUS, angelegtMeldung, bewerbungNutzlast, brauchtBewerbungsdatum, datumRueckfrage, dublettenHinweis, heuteIso } from "@/lib/bewerbungFormular";
 
 const EMPTY_APPLICATION = {
   title: "",
@@ -349,20 +349,28 @@ export default function ApplicationsPage() {
     }
   }
 
-  async function saveApplication(force = false) {
+  async function saveApplication(force = false, datumBestaetigt = false) {
     try {
       const erg = await postJson("/api/applications",
-        { ...bewerbungNutzlast(createDialog.draft), force: force === true });
+        { ...bewerbungNutzlast(createDialog.draft), force: force === true, datum_bestaetigt: datumBestaetigt === true });
       setCreateDialog({ open: false, draft: EMPTY_APPLICATION });
       await refreshChrome();
       pushToast(angelegtMeldung(erg), "success");
     } catch (error) {
+      // #1339: ein unplausibles Datum wird nachgefragt, nicht still gespeichert
+      const frage = datumRueckfrage(error);
+      if (frage) {
+        if (await bestaetigen({ titel: "Bewerbungsdatum prüfen", text: frage, ja: "Datum stimmt", gefahr: false })) {
+          await saveApplication(force, true);
+        }
+        return;
+      }
       // #1094: eine vermutete Dublette wird genannt, nicht still angelegt
       const hinweis = dublettenHinweis(error);
       if (hinweis) {
         pushToast(hinweis, "amber", {
           duration: 15000,
-          action: { label: "Trotzdem anlegen", onClick: () => saveApplication(true) },
+          action: { label: "Trotzdem anlegen", onClick: () => saveApplication(true, datumBestaetigt) },
         });
         return;
       }
@@ -1507,7 +1515,18 @@ export default function ApplicationsPage() {
                       onChange={async (newVal) => {
                         if (newVal === (app.applied_at || "").slice(0, 10)) return;
                         try {
-                          await putJson(`/api/applications/${app.id}`, { applied_at: newVal });
+                          try {
+                            await putJson(`/api/applications/${app.id}`, { applied_at: newVal });
+                          } catch (err) {
+                            // #1339: ein unplausibles Datum wird nachgefragt
+                            const frage = datumRueckfrage(err);
+                            if (!frage) throw err;
+                            if (!(await bestaetigen({ titel: "Bewerbungsdatum prüfen", text: frage, ja: "Datum stimmt", gefahr: false }))) {
+                              e.target.value = (app.applied_at || "").slice(0, 10);
+                              return;
+                            }
+                            await putJson(`/api/applications/${app.id}`, { applied_at: newVal, datum_bestaetigt: true });
+                          }
                           await reloadTimeline(app.id);
                           pushToast("Bewerbungsdatum aktualisiert.", "success");
                         } catch (err) {

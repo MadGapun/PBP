@@ -114,7 +114,8 @@ def _log_dialog(db: Any, frage: str, antwort: str) -> None:
     try:
         conn = db.connect()
         pid = db.get_active_profile_id() or ""
-        now = datetime.now().isoformat()
+        from . import uhr as _uhr
+        now = _uhr.jetzt()  # #1399: wie alle anderen Elwosa-Nachrichten (UTC mit Zone)
         conn.execute(
             "INSERT INTO elwosa_messages (profile_id, content, trigger_kind, "
             "cluster, created_at) VALUES (?,?,?,?,?)",

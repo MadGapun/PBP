@@ -41,6 +41,8 @@ ARTEN = {
 }
 MAX_ALIASE = 60
 MAX_NAME = 200
+MAX_STANDORTE = 1000   # Zusammenführen vereinigt Standorte (#1341): Platz für mehrere Einträge
+MAX_NOTIZEN = 16000    # Zusammenführen hängt Notizen an (#1341): beim nächsten Speichern wird nichts abgeschnitten
 MAX_TIEFE = 8          # so tief darf eine Konzernkette höchstens sein (und so tief wird nach Zyklen gesucht)
 
 _LOCK = threading.RLock()
@@ -334,7 +336,7 @@ def firma_anlegen(db, name: str, *, mutterfirma_id: str = "", branche: str = "",
         fid = "fi_" + uuid.uuid4().hex[:10]
         conn.execute("INSERT INTO companies (id, profile_id, name, name_form, parent_id, branche, standorte, notizen, created_at, updated_at) "
                      "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                     (fid, pid, sauber, form, mutterfirma_id or None, _sauber(branche), _sauber(standorte, 400), _sauber(notizen, 4000), _jetzt(), _jetzt()))
+                     (fid, pid, sauber, form, mutterfirma_id or None, _sauber(branche), _sauber(standorte, MAX_STANDORTE), _sauber(notizen, MAX_NOTIZEN), _jetzt(), _jetzt()))
         conn.commit()
         hinweise = []
         for a in aliase or ():
@@ -391,7 +393,7 @@ def alias_entfernen(db, firma_id: str, alias_id) -> dict:
 
 def firma_bearbeiten(db, firma_id: str, **felder) -> dict:
     """Branche, Standorte, Notizen. Name und Mutterfirma haben eigene Funktionen (sie prüfen mehr)."""
-    erlaubt = {"branche": 200, "standorte": 400, "notizen": 4000}
+    erlaubt = {"branche": 200, "standorte": MAX_STANDORTE, "notizen": MAX_NOTIZEN}
     unbekannt = [k for k in felder if k not in erlaubt]
     if unbekannt:
         return {"status": "fehler", "text": f"Unbekannte Felder: {unbekannt}", "erlaubt": list(erlaubt)}
@@ -446,16 +448,104 @@ def mutterfirma_setzen(db, firma_id: str, mutterfirma_id: str = "") -> dict:
                      if mutterfirma_id else "Die Mutterfirma ist gelöst.")}
 
 
+def _standorte_liste(text) -> list:
+    """Standorte als Liste (getrennt durch Komma, Semikolon oder Zeilenumbruch), ohne doppelte (Groß-/Kleinschreibung egal)."""
+    erg, gesehen = [], set()
+    for teil in re.split(r"[,;\n]", str(text or "")):
+        t = _sauber(teil, MAX_STANDORTE)
+        if t and t.casefold() not in gesehen:
+            gesehen.add(t.casefold())
+            erg.append(t)
+    return erg
+
+
+def zusammenfuehren_plan(ziel: dict, quelle: dict) -> dict:
+    """Was beim Zusammenführen mit Branche, Standorten, Notizen und Mutterfirma geschieht (#1341) — ohne zu schreiben.
+
+    Regeln: ein leeres Feld des Ziels wird aus der Quelle gefüllt; Standorte werden vereinigt; Notizen der Quelle werden mit
+    Herkunft angehängt. Widersprechen sich zwei Angaben (Branche, Mutterfirma), gewinnt das Ziel, und die Angabe der Quelle
+    wird mit Herkunft in die Notizen geschrieben — verloren geht nichts. Die Vorschau nennt jeden Widerspruch.
+    """
+    felder = {"branche": ziel["branche"], "standorte": ziel["standorte"], "notizen": ziel["notizen"]}
+    uebernommen, widersprueche, notiz_zusatz = [], [], []
+    herkunft = f"Aus „{quelle['name']}“ (zusammengeführt)"
+
+    zb, qb = (ziel["branche"] or "").strip(), (quelle["branche"] or "").strip()
+    if qb and not zb:
+        felder["branche"] = qb
+        uebernommen.append(f"Branche „{qb}“")
+    elif qb and zb and qb.casefold() != zb.casefold():
+        widersprueche.append({"feld": "branche", "ziel": zb, "quelle": qb,
+                              "text": f"Branche: „{zb}“ bleibt, „{qb}“ aus „{quelle['name']}“ kommt in die Notizen."})
+        notiz_zusatz.append(f"Branche laut „{quelle['name']}“: {qb}")
+
+    z_orte, q_orte = _standorte_liste(ziel["standorte"]), _standorte_liste(quelle["standorte"])
+    neu = [o for o in q_orte if o.casefold() not in {z.casefold() for z in z_orte}]
+    if neu:
+        felder["standorte"] = ", ".join(z_orte + neu)
+        uebernommen.append("Standorte " + ", ".join(f"„{o}“" for o in neu))
+
+    zm, qm = ziel.get("mutterfirma_id") or "", quelle.get("mutterfirma_id") or ""
+    if qm and zm and qm != zm and qm != ziel["id"]:
+        qm_name = (quelle.get("mutterfirma") or {}).get("name") or qm
+        zm_name = (ziel.get("mutterfirma") or {}).get("name") or zm
+        widersprueche.append({"feld": "mutterfirma", "ziel": zm_name, "quelle": qm_name,
+                              "text": f"Mutterfirma: „{zm_name}“ bleibt, „{qm_name}“ aus „{quelle['name']}“ kommt in die Notizen."})
+        notiz_zusatz.append(f"Mutterfirma laut „{quelle['name']}“: {qm_name}")
+    elif qm and not zm and qm != ziel["id"]:
+        uebernommen.append(f"Mutterfirma „{(quelle.get('mutterfirma') or {}).get('name') or qm}“")
+
+    qn = (quelle["notizen"] or "").strip()
+    if qn and qn not in (ziel["notizen"] or ""):
+        notiz_zusatz.append(qn)
+        uebernommen.append("Notizen")
+    if notiz_zusatz:
+        block = herkunft + ":\n" + "\n".join(notiz_zusatz)
+        felder["notizen"] = ((ziel["notizen"] or "").rstrip() + "\n\n" + block).strip()
+    if len(felder["notizen"]) > MAX_NOTIZEN:
+        widersprueche.append({"feld": "notizen", "ziel": "", "quelle": "",
+                              "text": f"Die Notizen werden zusammen länger als {MAX_NOTIZEN} Zeichen; nichts wird gekürzt, "
+                                      "aber beim nächsten Bearbeiten bitte zusammenfassen."})
+    if len(quelle["aliase"]) or quelle["name"]:
+        uebernommen.insert(0, f"Name und {len(quelle['aliase'])} Schreibweisen")
+    return {"felder": felder, "uebernommen": uebernommen, "widersprueche": widersprueche}
+
+
+def zusammenfuehren_vorschau(db, ziel_id: str, quelle_id: str) -> dict:
+    """Vorschau für die Bestätigung: was übernommen wird und welcher Widerspruch wie entschieden wird. Schreibt nichts."""
+    if str(ziel_id) == str(quelle_id):
+        return {"status": "fehler", "text": "Ziel und Quelle sind dieselbe Firma."}
+    ziel, quelle = firma_laden(db, ziel_id), firma_laden(db, quelle_id)
+    if ziel is None or quelle is None:
+        return {"status": "nicht_gefunden", "text": "Eine der beiden Firmen gibt es nicht (mehr)."}
+    plan = zusammenfuehren_plan(ziel, quelle)
+    text = f"„{quelle['name']}“ ginge in „{ziel['name']}“ auf; der Eintrag „{quelle['name']}“ verschwindet. "
+    text += "Übernommen wird: " + ", ".join(plan["uebernommen"]) + ". " if plan["uebernommen"] else ""
+    if plan["widersprueche"]:
+        text += "Widersprüche: " + " ".join(w["text"] for w in plan["widersprueche"]) + " "
+    else:
+        text += "Es gibt keine widersprüchlichen Angaben. "
+    text += "Bewerbungen und Stellen bleiben unverändert."
+    return {"status": "bestaetigung_noetig", "ziel": ziel["name"], "quelle": quelle["name"],
+            "uebernommen": plan["uebernommen"], "widersprueche": plan["widersprueche"], "text": text}
+
+
 def zusammenfuehren(db, ziel_id: str, quelle_id: str) -> dict:
-    """Zwei Einträge sind dieselbe Firma: Namen und Schreibweisen der Quelle gehen an das Ziel, die Quelle verschwindet."""
+    """Zwei Einträge sind dieselbe Firma: Namen und Schreibweisen der Quelle gehen an das Ziel, die Quelle verschwindet.
+
+    Branche, Standorte und Notizen der Quelle gehen nicht verloren (#1341, Regeln in `zusammenfuehren_plan`)."""
     if str(ziel_id) == str(quelle_id):
         return {"status": "fehler", "text": "Ziel und Quelle sind dieselbe Firma."}
     with _LOCK:
         ziel, quelle = firma_laden(db, ziel_id), firma_laden(db, quelle_id)
         if ziel is None or quelle is None:
             return {"status": "nicht_gefunden", "text": "Eine der beiden Firmen gibt es nicht (mehr)."}
+        plan = zusammenfuehren_plan(ziel, quelle)
         conn, pid = db.connect(), _pid(db)
         try:
+            felder = plan["felder"]
+            conn.execute("UPDATE companies SET branche=?, standorte=?, notizen=?, updated_at=? WHERE id=? AND profile_id=?",
+                         (felder["branche"], felder["standorte"], felder["notizen"], _jetzt(), ziel["id"], pid))
             conn.execute("UPDATE company_aliases SET company_id=? WHERE company_id=? AND profile_id=?", (ziel["id"], quelle["id"], pid))
             conn.execute("UPDATE company_contacts SET company_id=? WHERE company_id=? AND profile_id=?", (ziel["id"], quelle["id"], pid))
             conn.execute("DELETE FROM companies WHERE id=? AND profile_id=?", (quelle["id"], pid))
@@ -469,6 +559,7 @@ def zusammenfuehren(db, ziel_id: str, quelle_id: str) -> dict:
             raise
         alias_hinzufuegen(db, ziel["id"], quelle["name"], "schreibweise")
     return {"status": "zusammengefuehrt", "firma": firma_laden(db, ziel["id"]),
+            "uebernommen": plan["uebernommen"], "widersprueche": plan["widersprueche"],
             "text": f"„{quelle['name']}“ und „{ziel['name']}“ sind jetzt eine Firma. Bewerbungen und Stellen bleiben unverändert."}
 
 

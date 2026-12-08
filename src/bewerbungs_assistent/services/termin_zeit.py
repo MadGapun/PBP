@@ -96,6 +96,50 @@ def lesbar(wert) -> str:
     return f"{text} {zeit}" if zeit and zeit != "00:00" else text
 
 
+#: #1339: ohne Ende und ohne Dauer steht ein Termin im Kalender eine Stunde lang (vorher DTEND = DTSTART, null Minuten).
+VORGABE_DAUER_MIN = 60
+#: Status eines Termins, dessen Ausgang noch niemand eingetragen hat.
+OFFENE_STATUS = ("geplant", "bestaetigt", "verschoben")
+
+
+def ende_fuer_kalender(beginn, ende=None, dauer_min=None) -> str:
+    """Das Ende fuer den Kalender (#1339): ein gueltiges Ende, sonst Beginn + Dauer, sonst Beginn + eine Stunde.
+
+    Leer bei einem ganztaegigen oder unlesbaren Beginn (dort regelt der Kalender das Ende selbst)."""
+    if not beginn or ist_ganztaegig(beginn):
+        return ""
+    try:
+        b = datetime.fromisoformat(str(beginn).strip().replace("Z", "+00:00").replace(" ", "T"))
+    except ValueError:
+        return ""
+    if b.tzinfo is not None:
+        b = b.astimezone().replace(tzinfo=None)
+    gueltig, _ = ende_korrigieren(_format(b), normalisieren_oder_lassen(ende)[0] if ende else ende, dauer_min)
+    if gueltig:
+        return gueltig
+    try:
+        dauer = int(dauer_min) if dauer_min not in (None, "") else 0
+    except (TypeError, ValueError):
+        dauer = 0
+    return _format(b + timedelta(minutes=dauer if dauer > 0 else VORGABE_DAUER_MIN))
+
+
+def ausgang_offen(termin: dict, jetzt: str = "") -> bool:
+    """Ist der Termin vorbei, ohne dass sein Ausgang eingetragen ist? (#1339)
+
+    Ein vergangener Termin bleibt sonst „geplant“ stehen. PBP setzt ihn nicht selbst auf „durchgeführt“ — ob er
+    stattfand, weiß nur der Mensch (Unbekannt ist ein eigener Zustand)."""
+    if (termin.get("status") or "geplant") not in OFFENE_STATUS:
+        return False
+    ende = str(termin.get("meeting_end") or termin.get("meeting_date") or "")
+    if not ende:
+        return False
+    jetzt = jetzt or jetzt_lokal()
+    if ist_ganztaegig(ende):
+        return ende < jetzt[:10]
+    return normalisieren_oder_lassen(ende)[0] < jetzt
+
+
 def ende_korrigieren(beginn, ende, dauer_min=None) -> tuple:
     """(gueltiges Ende oder None, geaendert) — v1.7.146, #1140.
 

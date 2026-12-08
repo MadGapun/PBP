@@ -60,7 +60,8 @@ import { kartenFakten as faktenZeile, kartenGrund, kernaussage } from "@/lib/ste
 import MitClaude from "@/components/MitClaude";
 import { grundText, klartext, quelleText } from "@/lib/anzeige";
 import { nichtBelegt } from "@/lib/herkunft";
-import { BEWERBUNG_ANLEGEN, BEWERBUNG_FELDER, BEWORBEN_AM_LABEL, VORGABE_STATUS, angelegtMeldung, bewerbungNutzlast, dublettenHinweis, heuteIso } from "@/lib/bewerbungFormular";
+import { BEWERBUNG_ANLEGEN, BEWERBUNG_FELDER, BEWORBEN_AM_LABEL, VORGABE_STATUS, angelegtMeldung, bewerbungNutzlast, datumRueckfrage, dublettenHinweis, heuteIso } from "@/lib/bewerbungFormular";
+import { bestaetigen } from "@/lib/bestaetigung";
 import { zuBewerbung } from "@/lib/wege";
 import WegLeiste from "@/components/WegLeiste";
 import ListenUebersicht from "@/components/ListenUebersicht";
@@ -1055,10 +1056,11 @@ export default function JobsPage() {
     }
   }
 
-  async function saveApplication(force = false) {
+  async function saveApplication(force = false, datumBestaetigt = false) {
     const entwurf = applicationDialog.draft;
     try {
-      const erg = await postJson("/api/applications", { ...bewerbungNutzlast(entwurf), force: force === true });
+      const erg = await postJson("/api/applications",
+        { ...bewerbungNutzlast(entwurf), force: force === true, datum_bestaetigt: datumBestaetigt === true });
       setApplicationDialog({ open: false, draft: EMPTY_APPLICATION });
       await refreshChrome();
       // D43 (#981): wer sich erst bewerben WILL, braucht als Naechstes
@@ -1086,12 +1088,20 @@ export default function JobsPage() {
       if (neu) navigateTo(neu.seite, neu.intent);
       else navigateTo("bewerbungen");
     } catch (error) {
+      // #1339: ein unplausibles Datum wird nachgefragt, nicht still gespeichert
+      const frage = datumRueckfrage(error);
+      if (frage) {
+        if (await bestaetigen({ titel: "Bewerbungsdatum prüfen", text: frage, ja: "Datum stimmt", gefahr: false })) {
+          await saveApplication(force, true);
+        }
+        return;
+      }
       // #1094: eine vermutete Dublette wird genannt, nicht still angelegt
       const hinweis = dublettenHinweis(error);
       if (hinweis) {
         pushToast(hinweis, "amber", {
           duration: 15000,
-          action: { label: "Trotzdem anlegen", onClick: () => saveApplication(true) },
+          action: { label: "Trotzdem anlegen", onClick: () => saveApplication(true, datumBestaetigt) },
         });
         return;
       }
