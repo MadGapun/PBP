@@ -17,6 +17,7 @@ import StellenRegeln from "@/components/StellenRegeln";
 import HilfeKiKarte from "@/components/HilfeKiKarte";
 import MailQuelleCard from "@/components/MailQuelleCard";
 import ApiWegKarte from "@/components/ApiWegKarte";
+import ErkenntnisBeleg from "@/components/ErkenntnisBeleg";
 import { datenflussApi } from "@/lib/apiWeg";
 import SourceSelectionList from "@/components/SourceSelectionList";
 import { grundText, klartext, zahlDe } from "@/lib/anzeige";
@@ -1793,6 +1794,8 @@ function LernprotokollSection() {
                 {(it.recommendation || it.empfehlung) && (
                   <p className="text-xs text-muted">{it.recommendation || it.empfehlung}</p>
                 )}
+                {/* #792 Punkt 4: worauf die Aussage beruht — Fallzahl, Sicherheit, Belege */}
+                <ErkenntnisBeleg insight={it} />
               </div>
               {it.id != null && it.is_active !== 0 && (
                 <button type="button" onClick={() => stummschalten(it.id)}
