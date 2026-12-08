@@ -770,6 +770,10 @@ async def api_delete_education(education_id: str):
 @app.put("/api/skill/{skill_id}")
 async def api_update_skill(skill_id: str, request: Request):
     data = await request.json()
+    # #1379: eine Aenderung im Dashboard ist eine Einschaetzung des Menschen. Ein mitgeschicktes
+    # `eingeschaetzt: 0` (die Karte schickt den ganzen Skill zurueck) darf das nicht ueberschreiben.
+    if isinstance(data, dict) and not data.get("eingeschaetzt"):
+        data.pop("eingeschaetzt", None)
     profile_id = _get_active_profile_id()
     if not profile_id or not _db.update_skill(skill_id, data, profile_id=profile_id):
         return JSONResponse({"error": "Skill nicht gefunden"}, status_code=404)

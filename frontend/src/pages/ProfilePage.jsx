@@ -27,6 +27,7 @@ import MitClaude from "@/components/MitClaude";
 import StandortKarte from "@/components/StandortKarte";
 import FahrstreckeHaken from "@/components/FahrstreckeHaken";
 import ZuerstProfil from "@/components/ZuerstProfil";
+import { OffeneEinschaetzungenHinweis, StufeOffenMarke } from "@/components/SkillEinschaetzung";
 import { analyzeUploadedDocuments, createFileSignature, uploadDocumentFile } from "@/document-upload";
 import { extractDroppedFiles } from "@/file-drop";
 import {
@@ -1929,6 +1930,7 @@ export default function ProfilePage({ bereich = "profil" }) {
 
           <Card id="profil-skills" className="rounded-2xl">
             <SectionHeading title="Skills" description="Kompetenzen für Matching und Fit-Analyse." action={<Button onClick={() => setSkillDialog({ open: true, draft: buildSkillDraft(EMPTY_SKILL) })}><Plus size={15} />Skill</Button>} />
+            <OffeneEinschaetzungenHinweis skills={profile.skills} />
             {/* v1.7.0-beta.14 (#571 Stufe 1): Live-Filter ueber Skill-Liste —
                 hilfreich wenn man einen bestimmten Skill bearbeiten/loeschen will. */}
             {(profile.skills?.length || 0) > 6 && (
@@ -2034,10 +2036,11 @@ export default function ProfilePage({ bereich = "profil" }) {
                                     onClick={async () => {
                                       const newLevel = dot === peakLevel ? dot - 1 : dot;
                                       try {
-                                        await putJson(`/api/skill/${item.id}`, { ...item, level: newLevel });
+                                        // #1379: wer die Stufe waehlt, hat sie eingeschaetzt
+                                        await putJson(`/api/skill/${item.id}`, { ...item, level: newLevel, eingeschaetzt: 1 });
                                         setProfile((prev) => ({
                                           ...prev,
-                                          skills: prev.skills.map((s) => s.id === item.id ? { ...s, level: newLevel } : s),
+                                          skills: prev.skills.map((s) => s.id === item.id ? { ...s, level: newLevel, eingeschaetzt: 1 } : s),
                                         }));
                                         await refreshChrome({ quiet: true });
                                       } catch (error) {
@@ -2049,6 +2052,17 @@ export default function ProfilePage({ bereich = "profil" }) {
                               </div>
                             </div>
                             <h3 className="mt-2 text-sm font-semibold text-ink">{item.name}</h3>
+                            <StufeOffenMarke skill={item} onBestaetigen={async () => {
+                              try {
+                                await putJson(`/api/skill/${item.id}`, { eingeschaetzt: 1 });
+                                setProfile((prev) => ({
+                                  ...prev,
+                                  skills: prev.skills.map((s) => s.id === item.id ? { ...s, eingeschaetzt: 1 } : s),
+                                }));
+                              } catch (error) {
+                                pushToast(`Einschätzung nicht gespeichert: ${error.message}`, "danger");
+                              }
+                            }} />
                             <p className="mt-1 text-[12px] text-muted">
                               {yearsExp !== null && zeitraum
                                 ? `${yearsExp} Jahre Erfahrung · ${zeitraum}`

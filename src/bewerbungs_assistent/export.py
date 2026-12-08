@@ -12,7 +12,7 @@ from typing import Optional
 
 from .services import dokument_regeln as dr
 from .services import uhr
-from .services.profile_service import stufe_heute
+from .services.profile_service import offene_einschaetzungen, stufe_heute
 
 logger = logging.getLogger("bewerbungs_assistent.export")
 
@@ -1113,10 +1113,16 @@ def _score_ats(profile, skills, positions, education, job_text, job_words,
         empfehlungen.append("Skills besser kategorisieren (fachlich, methodisch, tool, sprache, soft_skill)")
 
     # Skill levels documented — zeigt Selbsteinschaetzung
-    leveled = [s for s in skills if s.get("level") and s["level"] > 0]
+    # #1379: eine Stufe aus dem Import ist keine Selbsteinschaetzung.
+    offen = offene_einschaetzungen(skills)
+    leveled = [s for s in skills if s.get("level") and s["level"] > 0 and s not in offen]
     if len(leveled) >= len(skills) * 0.7 and skills:
         score += 5
         factors.append("Skill-Level dokumentiert")
+    if offen:
+        empfehlungen.append(
+            f"{len(offen)} {'Fähigkeit hat' if len(offen) == 1 else 'Fähigkeiten haben'} noch keine eigene "
+            "Einschätzung (die Stufe stammt aus dem Import) — schätze sie im Profil ein")
 
     # Language skills — besonders für deutsche ATS relevant
     lang_skills = [s for s in skills if s.get("category") == "sprache"]

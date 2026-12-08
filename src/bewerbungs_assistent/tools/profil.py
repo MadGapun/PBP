@@ -85,7 +85,8 @@ _SCHREIBFELDER = {
     # Dinge gleichzeitig, und die neue Meldung "nicht_gefunden" waere in
     # der Haelfte der Faelle die falsche Auskunft.
     "skill": ("name", "category", "level", "years_experience",
-              "last_used_year", "start_year", "end_year", "level_current"),
+              "last_used_year", "start_year", "end_year", "level_current",
+              "eingeschaetzt"),  # #1379
 }
 
 _FELD_ALIASE = {
