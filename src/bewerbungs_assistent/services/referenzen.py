@@ -151,15 +151,9 @@ def liste_docx(zeilen: list[dict], pfad: Path, profil_name: str = "",
 
 
 def _pdf_text(text: str, schrift: str) -> str:
-    """Ohne Unicode-Schrift kann Helvetica nur latin-1 (#619)."""
-    if not text or schrift != "Helvetica":
-        return text or ""
-    ersatz = {"–": "-", "—": "-", "·": "*", "…": "...",
-              "„": '"', "“": '"', "”": '"',
-              "‘": "'", "’": "'"}
-    for alt, neu in ersatz.items():
-        text = text.replace(alt, neu)
-    return text.encode("latin-1", errors="replace").decode("latin-1")
+    """Ohne Unicode-Schrift kann Helvetica nur latin-1 (#619); eine Funktion fuer alle PDFs (#1336)."""
+    from .pdf_schrift import pdf_text
+    return pdf_text(text, schrift)
 
 
 def liste_pdf(zeilen: list[dict], pfad: Path, profil_name: str = "") -> Path:
@@ -169,15 +163,8 @@ def liste_pdf(zeilen: list[dict], pfad: Path, profil_name: str = "") -> Path:
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
-    try:
-        pdf.add_font("DejaVu", "",
-                     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-        pdf.add_font("DejaVu", "B",
-                     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
-        schrift = "DejaVu"
-    except Exception as exc:
-        logger.debug("DejaVu nicht verfuegbar, Helvetica: %s", exc)
-        schrift = "Helvetica"
+    from .pdf_schrift import schrift_einrichten
+    schrift = schrift_einrichten(pdf)  # #1336: DejaVu aus matplotlib, auf jedem System
 
     breite = pdf.epw
     t = lambda s: _pdf_text(s, schrift)  # noqa: E731

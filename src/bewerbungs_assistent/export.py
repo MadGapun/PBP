@@ -12,6 +12,7 @@ from typing import Optional
 
 from .services import dokument_regeln as dr
 from .services import uhr
+from .services import pdf_schrift
 from .services.profile_service import stufe_heute
 
 logger = logging.getLogger("bewerbungs_assistent.export")
@@ -1329,44 +1330,13 @@ def generate_cv_pdf(profile: dict, output_path: Path) -> Path:
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
 
-    # Try Unicode font, fallback to built-in
-    try:
-        pdf.add_font("DejaVu", "", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-        pdf.add_font("DejaVu", "B", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
-        font_name = "DejaVu"
-    except Exception as e:
-        logger.debug("DejaVu-Font nicht verfügbar, nutze Helvetica: %s", e)
-        font_name = "Helvetica"
+    # #1336: dieselbe Schrift wie der Bewerbungsbericht (DejaVu aus matplotlib), auf jedem System.
+    font_name = pdf_schrift.schrift_einrichten(pdf)
 
     epw = pdf.epw  # effective page width
 
     def safe(text):
-        if not text: return ""
-        if font_name == "Helvetica":
-            # v1.7.0-beta.46 (#619): Unicode-Zeichen die Helvetica nicht
-            # unterstuetzt \u2014 ASCII-Fallback. Vorher knallte der PDF-Export
-            # an `\u2192` (Pfeil) den Claude in Projekt-Ergebnissen oft
-            # einsetzt.
-            for k, v in {"\u00e4": "ae", "\u00f6": "oe", "\u00fc": "ue",
-                         "\u00c4": "Ae", "\u00d6": "Oe", "\u00dc": "Ue",
-                         "\u00df": "ss", "\u2013": "-", "\u2014": "-",
-                         # Pfeile
-                         "\u2192": "->", "\u2190": "<-", "\u2194": "<->",
-                         "\u21d2": "=>", "\u21d0": "<=", "\u21d4": "<=>",
-                         # Bullets / Sonstiges
-                         "\u2022": "*", "\u00b7": "*", "\u2026": "...",
-                         "\u201e": "\"", "\u201c": "\"", "\u201d": "\"",
-                         "\u2018": "'", "\u2019": "'",
-                         # Mathe
-                         "\u00b1": "+/-", "\u00d7": "x", "\u00f7": "/",
-                         "\u2264": "<=", "\u2265": ">="}.items():
-                text = text.replace(k, v)
-            # Letzter Fallback: alles was nicht latin-1 ist mit '?' ersetzen
-            try:
-                text.encode("latin-1")
-            except UnicodeEncodeError:
-                text = text.encode("latin-1", errors="replace").decode("latin-1")
-        return text
+        return pdf_schrift.pdf_text(text, font_name)
 
     def next_line():
         """Move cursor to left margin on next line."""
@@ -1421,7 +1391,7 @@ def generate_cv_pdf(profile: dict, output_path: Path) -> Path:
             loc = f" | {_ort}" if _ort else ""
             hint = _overlap_hint(pos_idx, positions, overlaps)
             hint_str = f"  {hint}" if hint else ""
-            pdf.cell(epw, 5, safe(f"{pos.get('start_date', '')} - {end}{loc}{hint_str}"),
+            pdf.cell(epw, 5, safe(dr.zeile(dr.text(pos.get('start_date')), dr.text(end), trenner=" - ") + f"{loc}{hint_str}"),
                      new_x=XPos.LMARGIN, new_y=YPos.NEXT)
             pdf.set_font(font_name, "", 10)
             if pos.get("tasks"):
@@ -1450,14 +1420,13 @@ def generate_cv_pdf(profile: dict, output_path: Path) -> Path:
         section("Ausbildung")
         for edu in education:
             pdf.set_font(font_name, "B", 10)
-            degree = f"{edu.get('degree', '')} {edu.get('field_of_study', '')}".strip()
-            pdf.cell(epw, 5, safe(degree or edu.get("institution", "")),
+            degree = dr.zeile(edu.get("degree"), edu.get("field_of_study"), trenner=" ")
+            pdf.cell(epw, 5, safe(degree or dr.text(edu.get("institution"))),
                      new_x=XPos.LMARGIN, new_y=YPos.NEXT)
             pdf.set_font(font_name, "", 9)
-            line = edu.get("institution", "")
-            if edu.get("start_date") or edu.get("end_date"):
-                line += f" | {edu.get('start_date', '')} - {edu.get('end_date', '')}"
-            if edu.get("grade"): line += f" | Note: {edu['grade']}"
+            line = dr.zeile(edu.get("institution"),
+                            dr.zeile(edu.get("start_date"), edu.get("end_date"), trenner=" - "),
+                            f"Note: {dr.text(edu.get('grade'))}" if dr.text(edu.get("grade")) else "")
             pdf.cell(epw, 5, safe(line), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
             pdf.ln(2)
 
@@ -1546,30 +1515,20 @@ def generate_cover_letter_pdf(
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
 
-    try:
-        pdf.add_font("DejaVu", "", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-        pdf.add_font("DejaVu", "B", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
-        font_name = "DejaVu"
-    except Exception as e:
-        logger.debug("DejaVu-Font nicht verfügbar, nutze Helvetica: %s", e)
-        font_name = "Helvetica"
+    # #1336: dieselbe Schrift wie der Bewerbungsbericht; Gedankenstrich, Euro und Anführungszeichen brechen nichts ab.
+    font_name = pdf_schrift.schrift_einrichten(pdf)
 
     epw = pdf.epw
 
     def safe(t):
-        if not t: return ""
-        if font_name == "Helvetica":
-            for k, v in {"\u00e4": "ae", "\u00f6": "oe", "\u00fc": "ue",
-                         "\u00c4": "Ae", "\u00d6": "Oe", "\u00dc": "Ue", "\u00df": "ss"}.items():
-                t = t.replace(k, v)
-        return t
+        return pdf_schrift.pdf_text(t, font_name)
 
     # Sender
     pdf.set_font(font_name, "", 10)
-    for val in [profile.get("name"), profile.get("address"),
-                f"{profile.get('plz', '')} {profile.get('city', '')}".strip(),
-                profile.get("phone"), profile.get("email")]:
-        if val and val.strip():
+    for val in [dr.text(profile.get("name")), dr.text(profile.get("address")),
+                dr.zeile(dr.text(profile.get("plz")), dr.text(profile.get("city")), trenner=" "),
+                dr.text(profile.get("phone")), dr.text(profile.get("email"))]:
+        if val:
             pdf.cell(epw, 5, safe(val), new_x=XPos.LMARGIN, new_y=YPos.NEXT, align="R")
     pdf.ln(8)
 
@@ -1579,7 +1538,7 @@ def generate_cover_letter_pdf(
 
     # Subject
     pdf.set_font(font_name, "B", 12)
-    pdf.cell(epw, 7, safe(f"Bewerbung als {stelle}"),
+    pdf.cell(epw, 7, safe(f"Bewerbung als {dr.text(stelle)}" if dr.text(stelle) else "Bewerbung"),
              new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(6)
 
