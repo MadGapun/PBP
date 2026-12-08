@@ -32,8 +32,34 @@ DATENFLUSS = {
         "JobSpy (läuft lokal und fragt Indeed und LinkedIn ab)",
         "OpenStreetMap Nominatim (dein Wohnort und die Orte der Stellen, als Koordinaten für die Entfernung)",
         "OpenRouteService (Fahrstrecken, nur mit eigenem Schlüssel)",
-        "GitHub und elwosa.de (Update-Prüfung und Tipps, anonym)",
+        "GitHub und elwosa.de (Update-Prüfung, Hinweise und Tipps, anonym)",
+        "Bundesagentur für Arbeit (andere Bezeichnungen desselben Berufs zu deinen Suchbegriffen; "
+        "es geht nur der Suchbegriff hinaus)",
+        "Verbindungsprüfung (vor einer Suche: antworten GitHub, Arbeitsagentur, Google oder Cloudflare? "
+        "Es geht nichts von dir hinaus)",
     ],
+}
+
+#: #1349: Jedes feste Netzziel, das PBP selbst abruft, und das Stichwort der Zeile in
+#: `DATENFLUSS["external_requests"]` (bzw. der API-Zeile), die es nennt. Ein Test sammelt die
+#: Adressen aus dem Quelltext und verlangt fuer jede einen Eintrag hier. Das Dashboard laedt
+#: nichts von fremden Adressen (Schriften kommen nicht mehr von Google).
+#: Adressen der Jobboersen stehen nicht einzeln hier: sie gehoeren zur Zeile „Jobbörsen“.
+NETZZIELE = {
+    "api.github.com": "GitHub",
+    "github.com": "GitHub",
+    "raw.githubusercontent.com": "GitHub",
+    "elwosa.de": "elwosa.de",
+    "nominatim.openstreetmap.org": "Nominatim",
+    "api.openrouteservice.org": "OpenRouteService",
+    "rest.arbeitsagentur.de": "Bundesagentur für Arbeit",
+    "www.arbeitsagentur.de": "Verbindungsprüfung",
+    "www.google.com": "Verbindungsprüfung",
+    "www.cloudflare.com": "Verbindungsprüfung",
+    "api.adzuna.com": "Jobbörsen",
+    "boards-api.greenhouse.io": "Jobbörsen",
+    # nur mit eingeschaltetem API-Weg (`datenfluss(db)`, Zeile "sent_to_api")
+    "api.anthropic.com": "Anthropic-API",
 }
 
 HINWEIS_SCHLUESSEL = "datenschutz_hinweis_gezeigt"
