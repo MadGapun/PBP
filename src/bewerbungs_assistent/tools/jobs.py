@@ -334,15 +334,16 @@ _SCHWELLE_VERGLEICHT = (
 # 2 KB je Stelle). Den Grossteil trugen Erklaertexte, die je Stelle gleich
 # lauten (Daumen-Gruende, Herkunft, Fahrstrecken-Hinweis) - sie stehen in
 # `fit_analyse` und mit `mit_details=True`. Was eine Entscheidung traegt
-# (Urteil, Empfehlung, Repost, Wiedergaenger, Schwelle), bleibt.
+# (Urteil, Empfehlung, Repost, Wiedergaenger, Schwelle), bleibt - ebenso der
+# Link ins Dashboard (H31), die Herkunft der Werte (#954), der Stellentyp und
+# der Hinweis "unbewertet" (#756): darauf verlassen sich andere Zusagen.
 _KURZFORM_WEG = (
-    "dashboard_link", "typ_label", "veroeffentlicht_am", "fach_maximum",
-    "herkunft", "entfernung_art", "fahrstrecke_hinweis", "fahrstrecke_km_geschaetzt",
-    "anzeigenalter_hinweis", "anker_hinweis", "score_hinweis", "repost_details",
+    "veroeffentlicht_am", "fach_maximum", "entfernung_art", "fahrstrecke_hinweis",
+    "fahrstrecke_km_geschaetzt", "anzeigenalter_hinweis", "anker_hinweis",
 )
 _KURZFORM_HINWEIS = (
-    "Kurzform je Stelle. Alle Felder (Gründe der Daumen, Herkunft der Werte, "
-    "Link ins Dashboard): stellen_anzeigen(..., mit_details=True) oder "
+    "Kurzform je Stelle. Alle Felder (Gründe der Daumen, Fahrstrecke, "
+    "Anzeigenalter): stellen_anzeigen(..., mit_details=True) oder "
     "fit_analyse(hash).")
 
 
@@ -362,7 +363,8 @@ def _stelle_kurz(entry: dict) -> dict:
                     kurz[feld]["grund"] = d["grund"]
                 if d.get("ausschluesse"):
                     kurz[feld]["ausschluesse"] = d["ausschluesse"]
-    for feld in ("datenguete", "muss_tor", "pruefstand"):
+    # pruefstand bleibt ganz: "ueberholt" traegt den Grund (#1051).
+    for feld in ("datenguete", "muss_tor"):
         d = entry.get(feld)
         if isinstance(d, dict) and d.get("text"):
             kurz[feld] = d["text"]
@@ -372,7 +374,7 @@ def _stelle_kurz(entry: dict) -> dict:
         if a.get("begruendung"):
             b = str(a["begruendung"])
             kurz["analyse"]["begruendung"] = b if len(b) <= 200 else b[:197] + "..."
-        for k in ("grundlage", "veraltet", "veraltet_text"):
+        for k in ("grundlage", "veraltet", "veraltet_text", "veraltet_grund"):
             if a.get(k):
                 kurz["analyse"][k] = a[k]
     return kurz

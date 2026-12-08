@@ -23,7 +23,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-GRENZE_50 = 45_000   # Bytes fuer 50 Stellen in der Kurzform (gemessen 38.900 bei 300 Stellen)
+GRENZE_50 = 52_000   # Bytes fuer 50 Stellen in der Kurzform (gemessen 49.811 bei 300 Stellen; vorher 103.166)
 
 
 @pytest.fixture
@@ -104,7 +104,10 @@ def test_die_kurzform_behaelt_was_entscheidet(db):
     for s in kurz["stellen"]:
         for feld in ("hash", "titel", "firma", "punkte", "url", "quelle"):
             assert feld in s, (feld, s)
-        assert "dashboard_link" not in s and "herkunft" not in s
+        # Link ins Dashboard (H31) und Herkunft der Werte (#954) bleiben; der
+        # wiederholte Fahrstrecken-Hinweis faellt weg.
+        assert "dashboard_link" in s and "herkunft" in s
+        assert "fahrstrecke_hinweis" not in s
         assert set(s["fach_daumen"]) <= {"richtung", "farbe"}
     voll = _liste(db, pro_seite=50, mit_details=True)
-    assert all("dashboard_link" in s and "herkunft" in s for s in voll["stellen"])
+    assert any("fahrstrecke_hinweis" in s for s in voll["stellen"])
