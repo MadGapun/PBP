@@ -5,7 +5,12 @@ Quelle: docs/elwosa-character.md (Sektion 8). Bei Aenderungen IMMER
 beide Dateien synchron halten.
 
 Variablen-Konvention: {firma}, {count}, {title}, {score}, {percent},
-{days}, {tool}, {wochentag}.
+{days}, {tool}, {wochentag}; dazu jeder Schluessel aus dem Kontext des
+Anlasses (z. B. {failed}, {aussortiert}, {was}, {neu}).
+
+#1443: Links stehen NICHT im Text. `elwosa.speak()` setzt sie aus Anlass und
+Bezug (`ziel_fuer`), damit jede Variante einer Linie denselben Link traegt.
+Jede Variante einer Status-Wechsel-Linie nennt {firma}.
 """
 
 from __future__ import annotations
@@ -120,14 +125,14 @@ CLUSTER_LINES: dict[str, list[str]] = {
 
 STATUS_LINES: dict[str, list[str]] = {
     "mail_classify": [
-        "Klassifiziere {count} Mails. Bisher 80% Newsletter, der Rest verteilt sich.",
-        "Zwei Eingangsbestätigungen, eine Absage, der Rest Werbung. Standard-Sortierung.",
-        "Diese Mail enthält 'spannende Position' und 'dynamisches Team'. Ich glaube sie hat selbst nicht gelesen was sie geschrieben hat.",
+        "{count} Mails eingeordnet. Was davon zu einer Bewerbung gehört, steht jetzt dort.",
+        "{count} Mails sortiert. Standard-Sortierung, ohne Drama.",
+        "{count} Mails eingeordnet. Mindestens eine enthält 'dynamisches Team'. Ich glaube, sie hat selbst nicht gelesen, was sie geschrieben hat.",
     ],
     "auto_dismiss_ran": [
-        "Auto-Aussortierung läuft. {count} Stellen geprüft, viele verworfen, meistens Werkstudent oder falsches Fachgebiet.",
-        "{count} vom Tisch. Eine markiert. Saubere Quote heute.",
-        "Manchmal frag ich mich ob diese Recruiter ihre eigenen Anzeigen lesen. {count} Stellen heute, viele entkoppelt vom Realitätsmarkt.",
+        "Auto-Aussortierung fertig: {count} Stellen geprüft, {aussortiert} aussortiert.",
+        "{count} neue Stellen durchgesehen, {aussortiert} davon vom Tisch. Die Gründe stehen bei jeder Stelle.",
+        "{aussortiert} von {count} Stellen aussortiert. Manchmal frag ich mich, ob diese Recruiter ihre eigenen Anzeigen lesen.",
     ],
     "extract_skills": [
         "Skill-Extraktion läuft. Falls die Hälfte stimmt, was sie tut, bist du überqualifiziert für 80% des Marktes.",
@@ -157,7 +162,7 @@ STATUS_LINES: dict[str, list[str]] = {
         "{count} Beschreibungen nachgeladen. Bei {failed} hat's nicht geklappt — meistens Login-Wall oder Bot-Block.",
         "Beschreibungen geholt: {count} sauber, {failed} verweigert. Den Rest bleibt manuell.",
         "{count} Stellen jetzt mit Beschreibung. Score wird damit zuverlässiger.",
-        "{failed} Stellen geben ihre Beschreibung nicht her — [link:job_filter:missing_desc|schau sie dir an], evtl. lohnt manuelle Pflege.",
+        "{failed} Stellen geben ihre Beschreibung nicht her. Schau sie dir an, vielleicht lohnt Pflege von Hand.",
     ],
     # v1.7.0-beta.73 (#645): URL-Aging-Check sortiert veraltete Stellen aus
     "auto_url_aging": [
@@ -180,6 +185,50 @@ STATUS_LINES: dict[str, list[str]] = {
         "Du wartest seit {first_days} Tagen auf {first_company}. Diskret nachfragen ist erlaubt.",
         "{count} Faden hat sich verheddert. Bei {first_company} ist ein leichtes Schubsen erlaubt.",
     ],
+    # #1443: Kontakte aus Bewerbungen erkannt (vorher als "Auto-Aussortierung" gemeldet)
+    "kontakte_erkannt": [
+        "{count} Kontakte aus deinen Bewerbungen erkannt. Sie warten auf deine Bestätigung.",
+        "{count} neue Ansprechpartner gefunden. Vorgemerkt, nicht übernommen. Das entscheidest du.",
+    ],
+    # #1443: Dokumente eingeordnet (vorher als "Mails" gemeldet)
+    "dokumente_eingeordnet": [
+        "{count} Dokumente eingeordnet. Die Ablage ist etwas ordentlicher als vorhin.",
+        "{count} Dokumente sortiert. Wo ich unsicher war, steht es dabei.",
+    ],
+    # #1443: "Ich mache gerade ..." - {was} kommt aus ARBEITS_ARTEN, mit Umfang
+    "ki_arbeitet": [
+        "Ich {was}. Melde mich mit dem Ergebnis.",
+        "Gerade dran: ich {was}.",
+        "Ich {was}. Dauert, was es dauert.",
+    ],
+    # #1443: nach einem Lernlauf mit Aenderung - {neu} sagt, was neu ist
+    "ki_gelernt": [
+        "Neu gelernt: {neu}.",
+        "Was ich mitnehme: {neu}.",
+        "Gelernt: {neu}. Der Rest steht im Lernstand.",
+    ],
+    # #1443: ein Lauf ohne Ergebnis wird ehrlich gemeldet
+    "ki_arbeit_ohne_ergebnis": [
+        "Ich wollte {was_kurz}, aber die lokale KI hat nicht geantwortet. Nichts verändert.",
+        "Abgebrochen: {was_kurz} hat nicht geklappt, null Ergebnisse. Die lokale KI war nicht ansprechbar.",
+    ],
+}
+
+# #1443: was die lokale KI gerade tut - Satzteil nach "Ich ...", {count} = Umfang
+ARBEITS_ARTEN: dict[str, str] = {
+    "nachlernen": "vergleiche {count} Stellen mit deinen Entscheidungen",
+    "aussortieren": "sehe die neuen Stellen durch und sortiere aus, was nicht passt",
+    "dokumente": "lese {count} Dokumente genauer",
+    "dokumente_einordnen": "ordne {count} Dokumente ein",
+    "mails": "ordne {count} Mails ein",
+}
+# Kurzform fuer "ohne Ergebnis" (Satzanfang)
+ARBEITS_ARTEN_KURZ: dict[str, str] = {
+    "nachlernen": "Stellen mit deinen Entscheidungen vergleichen",
+    "aussortieren": "neue Stellen vorsortieren",
+    "dokumente": "Dokumente genauer lesen",
+    "dokumente_einordnen": "Dokumente einordnen",
+    "mails": "Mails einordnen",
 }
 
 
@@ -285,35 +334,36 @@ WORLD_LINES: dict[str, list[str]] = {
 STATUS_CHANGE_LINES: dict[str, list[str]] = {
     "bewerbung_angelegt": [
         "Bewerbung bei {firma} angelegt. Vermerkt.",
-        "{firma} kommt auf die Liste. [link:application:{ref}|Markiert].",
+        "{firma} kommt auf die Liste. Markiert.",
         "Neue Bewerbung: {firma}. Auge drauf.",
     ],
     "absage": [
         "Absage von {firma}. Deren Verlust. Ehrlich.",
-        "Sie haben sich für jemand anderen entschieden. Vermutlich jemanden der billiger ist und genauso wenig kann. Weiter.",
-        "Absage von {firma}. [link:application:{ref}|Akte schliessen] und nächste angehen.",
+        "{firma} hat sich für jemand anderen entschieden. Vermutlich jemanden, der billiger ist und genauso wenig kann. Weiter.",
+        "Absage von {firma}. Akte schließen und die nächste angehen.",
     ],
     "eingangsbestaetigung": [
         "{firma} hat empfangen. Beruhigt mich, dass die Post noch funktioniert.",
-        "Eingangsbestätigung. Mehr ist es allerdings nicht.",
-        "Eingangsbestätigung von {firma}. [link:application:{ref}|Status auf wartend].",
+        "Eingangsbestätigung von {firma}. Mehr ist es allerdings nicht.",
+        "Eingangsbestätigung von {firma}. Jetzt heißt es warten.",
     ],
     "interview_einladung": [
         "Interview-Einladung von {firma}. Markiert. Hemd bügeln, Notizen mitnehmen.",
         "{firma} will dich sehen. Statistisch gut, gefühlsmässig auch.",
-        "**Interview** bei {firma}. [link:application:{ref}|Vorbereitung öffnen].",
+        "**Interview** bei {firma}. Zeit für die Vorbereitung.",
     ],
     "angenommen": [
-        "Endlich. Ich war kurz davor denen selbst zu schreiben.",
-        "Angenommen. Glückwunsch. Ich behalte den Rest dieser Stellen-Sammlung trotzdem im Auge, falls du nochmal vorbeikommst. Was du nicht musst.",
-        "Angenommen bei {firma}. [link:application:{ref}|Verlauf ansehen]. Glückwunsch.",
+        "Endlich. Zusage von {firma}. Ich war kurz davor, denen selbst zu schreiben.",
+        "Angenommen bei {firma}. Glückwunsch. Ich behalte den Rest dieser Stellen-Sammlung trotzdem im Auge, falls du nochmal vorbeikommst. Was du nicht musst.",
+        "Angenommen bei {firma}. Glückwunsch, ehrlich gemeint.",
     ],
     "zurueckgezogen": [
-        "Zurückgezogen. Du wirst gewusst haben warum.",
+        "Bewerbung bei {firma} zurückgezogen. Du wirst gewusst haben, warum.",
+        "{firma}: zurückgezogen. Vermerkt, ohne Nachfrage.",
     ],
     "abgelaufen": [
         "Abgelaufen. {firma} hat nicht reagiert. Statistik zeigt: bei vielen endet's so.",
-        "{firma}: abgelaufen. [link:application:{ref}|Schauen ob noch was geht].",
+        "{firma}: abgelaufen. Schau, ob da noch was geht.",
     ],
 }
 

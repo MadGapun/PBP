@@ -1,76 +1,45 @@
 # AGENTS.md — PBP (Persönliches Bewerbungs-Portal)
 
-> **Version:** 1.7.0-beta.100 (Stand: 2026-06-09)
-> **Detaillierte Doku:** `README.md`, `CHANGELOG.md`, [Wiki Master-Plan](https://github.com/MadGapun/PBP/wiki/Master-Plan)
+Hinweise für KI-Assistenten, die an PBP arbeiten. Verbindlich für Claude Code ist `CLAUDE.md`; diese Datei fasst das
+Wichtigste für alle anderen zusammen. Versionen und Zahlen stehen bewusst nicht hier, sondern in `CHANGELOG.md` und
+`pyproject.toml` — eine Zahl, die nicht bei jedem Release neu geschrieben wird, ist nach dem ersten falsch.
+
+- **Aufbau des Codes:** [docs/architecture.md](docs/architecture.md)
+- **Planung:** [Master-Plan im Wiki](https://github.com/MadGapun/PBP/wiki/Master-Plan) — vor jeder Änderung lesen
+- **Mitmachen:** [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Projektübersicht
 
-PBP ist ein MCP-Server für Claude Desktop, der bei der gesamten Jobsuche und Bewerbung
-unterstützt — vom Profil-Aufbau über die Stellensuche bis zum Bewerbungstracking.
+PBP ist ein lokaler MCP-Server für Claude Desktop mit einem eigenen Dashboard im Browser. Er begleitet die Jobsuche
+vom Profil über die Stellensuche bis zum Bewerbungsverlauf — für Menschen ohne Technikwissen. Leitlinie:
+**Benutzerführung zuerst**, jeder Ablauf führt zum nächsten logischen Schritt.
 
-**Sprache:** Deutsch
-**Tech-Stack:** Python 3.11+, FastMCP 3.x, SQLite (WAL Mode), FastAPI, React 19, Playwright
-**Tests:** 1683 Tests (1 bewusst geskippt)
-
-## Architektur
-
-```
-Claude Desktop
-    │ stdio (MCP Protocol)
-    ▼
-server.py (FastMCP, ~140 Zeilen)  ◄── Composition Root, registriert Module
-    │
-    ├── tools/              ◄── die MCP-Werkzeuge, nach Fachgebiet in Module geteilt
-    │   ├── profil.py       — Profilverwaltung, Multi-Profil, Erfassungsfortschritt
-    │   ├── dokumente.py    — Dokumenten-Analyse, Extraktion, Profil-Im/Export
-    │   ├── jobs.py         — Jobsuche, Stellenverwaltung, Fit-Analyse
-    │   ├── bewerbungen.py  — Bewerbungstracking, Status, Statistiken
-    │   ├── analyse.py      — Gehalt, Trends, Skill-Gap, Follow-ups
-    │   ├── export_tools.py — Lebenslauf/Anschreiben als PDF/DOCX
-    │   ├── suche.py        — Suchkriterien und Blacklist
-    │   └── workflows.py    — Geführte Workflows
-    │
-    ├── prompts.py          ◄── 24 MCP-Prompts
-    ├── resources.py        ◄── 6 MCP-Resources
-    │
-    ├── services/           ◄── Service-Layer (profile/search/workspace/email/daily_impulse)
-    ├── database.py         ◄── Schema v46, WAL, CASCADE
-    │
-    ├── dashboard.py        ◄── FastAPI, React-SPA, REST-API
-    │
-    ├── export.py           ◄── Lebenslauf + Anschreiben (PDF/DOCX)
-    │
-    └── job_scraper/        ◄── 34 Quellen (6 produktiv, Rest defekt/zurueckgestellt)
-        ├── __init__.py     — Dispatcher, Scoring, Deduplizierung
-        └── *.py            — Bundesagentur, StepStone, LinkedIn, XING, etc.
-```
+**Sprache:** Deutsch (sichtbare Texte mit echten Umlauten; Werte, Schlüssel und Werkzeugnamen in ASCII-Umschrift)
+**Technik:** Python 3.11+, FastMCP 3.x, FastAPI, SQLite (WAL), React (Vite, Tailwind), Playwright
 
 ## Setup & Tests
 
 ```bash
-# Windows: Doppelklick
-INSTALLIEREN.bat
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -e ".[all,dev]"   # macOS/Linux: .venv/bin/python
+.venv/Scripts/python.exe -m playwright install chromium
 
-# Entwicklung
-pip install -e ".[all,dev]"
-playwright install chromium
+# Tests: immer mit dem Python der .venv (FastMCP 3), nie mit einem System-Python
+.venv/Scripts/python.exe -m pytest -q
 
-# Tests
-python -m pytest tests/ -v
-
-# Dashboard
-python start_dashboard.py  # → http://localhost:8200
+# Node-Tests der Oberfläche (alle)
+cd frontend && pnpm test
 ```
 
-## Wichtige Konventionen
+## Harte Regeln
 
-- **Profil-Isolation** — Jedes Profil hat eigene Daten, Multi-Profil-Support
-- **STAR-Methode** — Projekte im STAR-Format (Situation, Task, Action, Result)
-- **Deutsche UI** — Alle Texte, Logs und Oberflächen auf Deutsch
-- **Keine API-Keys im Code** — Umgebungsvariablen oder .env
-- **Playwright für Scraping** — Headless Browser für Jobportale
-- **SQLite WAL + CASCADE** — Foreign Keys mit ON DELETE CASCADE
-- **Modular** — Tools in fachliche Module aufteilen, server.py bleibt schlank
+- **Datenisolation in Tests:** jede Datenbank in Tests und Prüfskripten liegt unter `BA_DATA_DIR` (nicht
+  `PBP_DATA_DIR`), und der Test prüft das nach dem Öffnen. Auch ein bloßer Import von `server` öffnet eine Datenbank.
+- **Nie direkt in `pbp.db` schreiben.** Änderungen laufen über Werkzeuge oder die REST-Schnittstelle.
+- **Keine echten Firmen- oder Personennamen** in Code, Tests, Issues, Commits (`python scripts/scrub_pii.py --check`).
+- **Schema nur additiv**, neue Tabellen idempotent in `initialize()` und mit Löschbereich.
+- **Absagegründe nur aus der Liste**, Punkte nie als Prozent, „unbekannt“ ist ein eigener Zustand.
+- **Experten-Werkzeuge** nur mit dem Zusatz „im Expertenmodus“ nennen.
 
 ### Dashboard-Regeln (Epic #978, externer Design-Review 05./06.09.2026)
 
@@ -98,12 +67,14 @@ prüfbare Funktionen in `frontend/src/lib/dashboardRegeln.js`.
 
 ## Branches
 
-- `main` — Stabiler Hauptbranch, geschützt
-- Feature-Branches für neue Funktionen, PR gegen `main`
+- `main` — laufende Entwicklung der nächsten Linie; Pull Requests gehen gegen `main`.
+- `hotfix/v1.8.N` — die stabile Linie, abgezweigt vom letzten stabilen Tag. Ein Fehler, der auch die stabile Version
+  betrifft, gehört dorthin UND nach `main`.
 
 ## Dokumentation
 
-1. **`README.md`** — Projektbeschreibung, Installation, Nutzung, vollständige Tool-Referenz
+1. **`README.md`** — Projektbeschreibung und Installation
 2. **`CHANGELOG.md`** — Änderungsprotokoll aller Versionen
 3. **`CONTRIBUTING.md`** — Beitragsrichtlinien
-4. **`SECURITY.md`** — Sicherheitsrichtlinie
+4. **`SECURITY.md`** — Sicherheitsrichtlinie und Datenflüsse
+5. **`docs/architecture.md`** — So ist PBP gebaut

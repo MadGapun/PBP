@@ -47,7 +47,7 @@ ARTEN: dict[str, str] = {
     "kunde": "Kunde / Auftraggeber",
     "kollege": "Projektpartner / Kolleg:in",
     "auftraggeber_freelance": "Auftraggeber (Freelance)",
-    "geschaeftspartner": "Geschaeftspartner",
+    "geschaeftspartner": "Geschäftspartner",
     "akademisch": "Akademisch / Ausbilder:in",
     "sonstiges": "Sonstiges",
 }

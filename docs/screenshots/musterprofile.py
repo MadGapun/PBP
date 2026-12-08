@@ -635,6 +635,12 @@ def seed_bob(db):
         ("Frank Siebert", "Feuerwehr Laatzen", "Ortsbrandmeister", "referenz",
          "Referenz fürs Ehrenamt — Führung unter Druck.", None),
     ]
+    # #1419 B4: wer das Etikett "referenz" traegt, ist auch als Referenz markiert -
+    # sonst bleibt der Bereich Referenzen in Bildern und Vorfuehrungen leer.
+    REFERENZEN = {
+        "Heiko Lindwedel": ("kollege", "2015-2022", "Führung in der Schichtmodell-Umstellung"),
+        "Frank Siebert": ("sonstiges", "seit 2010", "Ehrenamt: Führung unter Druck"),
+    }
     for name, firma, rolle, tag_slug, notiz, app_ref in kontakte:
         cid = db.add_contact({
             "full_name": name, "company": firma, "position": rolle,
@@ -643,6 +649,8 @@ def seed_bob(db):
         })
         if app_ref:
             db.link_contact(cid, "application", app_ids[app_ref], role=rolle)
+        if name in REFERENZEN:
+            db.add_contact_reference(cid, *REFERENZEN[name])
 
     # ── Dokumente ──
     _dokumente(db, [
@@ -1171,6 +1179,11 @@ def seed_anna(db):
         ("Nadja Kirsten", "Gospelchor Leipzig-Süd", "Chorleiterin", "sonstiges",
          "Kennt halb Leipzig — gute Netzwerkquelle für Vereins- und Stiftungs-Jobs.", None),
     ]
+    # #1419 B4: siehe seed_bob.
+    REFERENZEN = {
+        "Maik Odenwald": ("vorgesetzter", "2019-2023", "Azubi-Kampagne und Personio-Einführung"),
+        "Silke Brauner": ("auftraggeber_freelance", "2023", "Freelance-Auftrag Recruiting"),
+    }
     for name, firma, rolle, tag_slug, notiz, app_ref in kontakte:
         cid = db.add_contact({
             "full_name": name, "company": firma, "position": rolle,
@@ -1179,6 +1192,8 @@ def seed_anna(db):
         })
         if app_ref:
             db.link_contact(cid, "application", app_ids[app_ref], role=rolle)
+        if name in REFERENZEN:
+            db.add_contact_reference(cid, *REFERENZEN[name])
 
     # ── Dokumente ──
     _dokumente(db, [

@@ -264,8 +264,10 @@ def _verarbeite_google_alert(db, parsed: dict, label: str) -> dict:
     from . import stellen_hinweise
     from .google_alert import parse_alert, suchanfrage
 
+    from .weiterverbreiter import aktive_namen
     treffer = parse_alert(parsed.get("body_text") or "",
-                          html=parsed.get("body_html") or "")
+                          html=parsed.get("body_html") or "",
+                          weiterverbreiter_namen=aktive_namen(db))  # #1125: die gepflegte Liste
     if not treffer:
         return {
             "status": "keine_stellen", "label": label,

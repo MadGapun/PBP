@@ -9,6 +9,8 @@
  * Grundsatz: PBP installiert nie etwas, ohne dass der Mensch die Stufe gewählt hat. Die Vorgabe ist „aus“.
  */
 
+import { CLAUDE_BEENDEN_WEG } from "./claudeBeenden.js";
+
 /** Die vier Stufen, in der Reihenfolge der Einstellung. */
 export const STUFEN = [
   {
@@ -171,7 +173,7 @@ export function updateHinweis(au, extra = {}) {
       ? {
         id: "update-verbindung", ton: "neutral", dringend: true,
         titel: `Claude arbeitet noch mit Version ${abweichung.claude}`,
-        text: `PBP selbst läuft schon mit Version ${abweichung.dashboard}. Beende Claude Desktop komplett (Rechtsklick auf das Symbol in der Taskleiste → „Beenden“) und starte es neu, damit beides zusammenpasst.`,
+        text: `PBP selbst läuft schon mit Version ${abweichung.dashboard}. Beende Claude Desktop komplett (${CLAUDE_BEENDEN_WEG}) und starte es neu, damit beides zusammenpasst.`,
         aktionen: [OPTIONEN],
       }
       : {
@@ -260,7 +262,7 @@ export function updateHinweis(au, extra = {}) {
  */
 export const NEUSTART_SCHRITTE = [
   "Schließe das schwarze Fenster „PBP Bewerbungs-Portal“, falls es offen ist. Das ist das Dashboard.",
-  "Beende Claude Desktop ganz: Rechtsklick auf das Claude-Symbol unten rechts in der Taskleiste → „Beenden“. Das Fenster zu schließen reicht nicht.",
+  `Beende Claude Desktop ganz: ${CLAUDE_BEENDEN_WEG}. Das Fenster zu schließen reicht nicht.`,
   "Starte Claude Desktop und danach „PBP Bewerbungs-Portal“ vom Desktop neu.",
 ];
 

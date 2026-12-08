@@ -264,7 +264,7 @@ KURZ = {
 _PAREN_HISTORIE = re.compile(
     r"\s*\((?:[^()]*?(?:#\d|\bv\d+\.\d|beta\.\d|seit\s+v|\b[A-J]\d{1,2}\b)[^()]*?)\)")
 _HISTORIE = re.compile(
-    r"#\d{2,4}|\bv\d+\.\d+|beta\.\d+|\bBis v|\bseit v|Gemessen|Hintergrund|"
+    r"#\d{2,4}|\bv\d+\.\d+|beta\.\d+|\bBis v|\bseit v|Gemessen|^Hintergrund\s*:|"
     r"Praxis-Fall|MERKE|Bug\b|\bFix\b|frueher|bisher|Bis hierher|Vorher", re.I)
 _SATZ = re.compile(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ`'\"(])")
 
@@ -289,9 +289,40 @@ def _saetze(text: str):
             yield s.strip()
 
 
+# #1355: "v1.7.12: setzt ..." - die Versionsangabe vor dem Zweck-Satz.
+_VERSIONS_PRAEFIX = re.compile(
+    r"^\s*(?:v\d+\.\d+(?:\.\d+)?(?:-beta\.\d+)?|beta\.\d+)\s*[:,\-–—]?\s*")
+_VERSIONS_MARKE = re.compile(
+    r"\s*\(?#\d{2,4}[^)\s]*\)?|\s*\b(?:seit\s+|ab\s+)?v\d+\.\d+(?:\.\d+)?(?:-beta\.\d+)?\b",
+    re.I)
+
+
+def ohne_versionsangabe(satz: str) -> str:
+    """Den Satz behalten, nur Versions- und Issue-Angaben entfernen (#1355)."""
+    rest = _VERSIONS_PRAEFIX.sub("", satz)
+    rest = _VERSIONS_MARKE.sub("", rest).strip()
+    return rest[:1].upper() + rest[1:] if rest else rest
+
+
 def ohne_historie(text: str) -> str:
-    """Saetze ohne Versions- und Issue-Geschichte, ein Absatz."""
-    teile = [s for s in _saetze(text) if s and not _HISTORIE.search(s)]
+    """Saetze ohne Versions- und Issue-Geschichte, ein Absatz.
+
+    #1355: Der ERSTE Satz traegt den Zweck des Werkzeugs und bleibt immer
+    stehen; aus ihm verschwindet nur die Versionsangabe. Vorher fiel er
+    bei 16 Werkzeugen weg ("Setzt die Hintergrund-Automatik." traf das
+    Wort "Hintergrund"), und Claude sah nur noch Parameter.
+    """
+    teile: list[str] = []
+    for satz in _saetze(text):
+        if not satz:
+            continue
+        if not teile:
+            erster = ohne_versionsangabe(satz)
+            if erster:
+                teile.append(erster)
+            continue
+        if not _HISTORIE.search(satz):
+            teile.append(satz)
     return " ".join(teile)
 
 

@@ -31,6 +31,8 @@
  * Framework-frei, damit der Node-Test die Reihenfolge prüfen kann.
  */
 
+import { CLAUDE_BEENDEN_WEG } from "./claudeBeenden.js";
+
 import { updateHinweis, vorabHinweis } from "./autoUpdate.js";
 
 export const SUCHE_DRINGEND_NACH_TAGEN = 7;
@@ -60,7 +62,7 @@ export function hinweisFuer(lage, jetzt = new Date()) {
       id: "verbindung",
       ton: "amber",
       titel: "Claude Desktop ist nicht verbunden",
-      text: "Dashboard und Claude arbeiten zusammen. Beende Claude Desktop komplett (Rechtsklick auf das Symbol in der Taskleiste → „Beenden“) und starte es neu.",
+      text: `Dashboard und Claude arbeiten zusammen. Beende Claude Desktop komplett (${CLAUDE_BEENDEN_WEG}) und starte es neu.`,
       aktion: { art: "anleitung", label: "Anleitung" },
     };
   }

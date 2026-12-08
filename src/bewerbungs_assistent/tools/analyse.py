@@ -4016,7 +4016,9 @@ def register(mcp, db, logger):
                 damit Belegketten über mehrere Issues lesbar bleiben.
 
         Quellennamen (Jobportale), Job-Hashes und der eigene Klarname
-        lösen bewusst keinen Treffer aus.
+        lösen bewusst keinen Treffer aus. Produktnamen (Claude, Claude
+        Desktop, Ollama, GitHub, PBP ...) ebenso, außer im Satz über eine
+        Bewerbung; ohne erkennbaren Bezug gelten sie als unsicher.
         """
         from ..services import pii_bestand
 
@@ -4072,7 +4074,7 @@ def register(mcp, db, logger):
 
         Ein von Hand gesetzter Wert **überlebt jeden automatischen
         Lauf**: weder `gehalt_extrahieren` noch
-        `gehaelter_neu_auswerten` noch ein erneuter Suchlauf
+        `gehaelter_neu_auswerten` (Expertenmodus) noch ein erneuter Suchlauf
         überschreiben ihn. Er gilt als belegt, weil ein Mensch ihn
         gelesen hat.
 

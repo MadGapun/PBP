@@ -31,6 +31,56 @@ ist_ja() {
         *) return 1 ;;
     esac
 }
+# #1351: Sicherung des Datenordners als .tar.gz auf dem Schreibtisch (sonst im Home-Ordner). Die Datenbank kommt
+# ueber die SQLite-Sicherungsfunktion hinein (auch was nur im WAL steht) und wird zur Probe gelesen; das Archiv
+# wird danach noch einmal geoeffnet. Erfolg heisst: Datei da UND lesbar (DoD 8g).
+PY_SICHERN='
+import os, shutil, sqlite3, sys, tarfile, tempfile
+daten, ziel = sys.argv[1], sys.argv[2]
+roh = {"pbp.db", "pbp.db-wal", "pbp.db-shm"}
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        kopie = os.path.join(tmp, "daten")
+        shutil.copytree(daten, kopie, symlinks=True,
+                        ignore=lambda d, namen: roh if os.path.abspath(d) == os.path.abspath(daten) else set())
+        db = os.path.join(daten, "pbp.db")
+        if os.path.isfile(db):
+            q = sqlite3.connect(db, timeout=30)
+            z = sqlite3.connect(os.path.join(kopie, "pbp.db"))
+            q.backup(z)
+            q.close()
+            urteil = z.execute("PRAGMA integrity_check").fetchone()[0]
+            z.close()
+            if urteil != "ok":
+                print("FEHLER Datenbank: " + str(urteil))
+                sys.exit(4)
+        with tarfile.open(ziel, "w:gz") as t:
+            t.add(kopie, arcname="bewerbungs-assistent-daten")
+    with tarfile.open(ziel, "r:gz") as t:
+        if not t.getnames():
+            print("FEHLER leeres Archiv")
+            sys.exit(4)
+except (OSError, sqlite3.Error, tarfile.TarError) as exc:
+    print("FEHLER " + str(exc))
+    sys.exit(3)
+print("OK " + ziel)
+'
+SICHERUNG_DATEI=""
+sicherung_anlegen() {
+    local ordner="$HOME/Desktop"
+    [ -d "$ordner" ] || ordner="$HOME"
+    SICHERUNG_DATEI="$ordner/PBP-Sicherung-$(date +%Y-%m-%d_%H-%M-%S).tar.gz"
+    local py="python3"
+    if [ -x "$PROJECT_DIR/.venv/bin/python" ]; then
+        py="$PROJECT_DIR/.venv/bin/python"
+    fi
+    if "$py" -c "$PY_SICHERN" "$DATA_DIR" "$SICHERUNG_DATEI" >/dev/null 2>&1 && [ -s "$SICHERUNG_DATEI" ]; then
+        return 0
+    fi
+    rm -f "$SICHERUNG_DATEI" 2>/dev/null || true
+    return 1
+}
+
 # Wird gesetzt, wenn der MCP-Eintrag in der Claude-Konfiguration stehen blieb: der Schluss sagt es dann (kein gruener Kasten).
 MCP_BLIEB=0
 
@@ -150,8 +200,25 @@ if [ -d "$DATA_DIR" ]; then
     echo "  Datenverzeichnis: $DATA_DIR"
     echo "  Enthaelt: Datenbank, Dokumente, Exporte, Logs"
     echo ""
-    read -p "  Datenverzeichnis komplett loeschen? (j/n): " DELETE_DATA
-    if ist_ja "$DELETE_DATA"; then
+    # #1351: wie unter Windows - ERST die Sicherung, DANN eine eigene Frage mit ausgeschriebenem Wort.
+    # Vorher loeschte ein einziges "j" alle Bewerbungen (wer "deinstallieren" fuer "neu installieren" hielt).
+    SICHERUNG_OK=0
+    info "Lege eine Sicherung an..."
+    if sicherung_anlegen; then
+        SICHERUNG_OK=1
+        ok "Sicherung angelegt: $SICHERUNG_DATEI"
+    else
+        warn "Die Sicherung ist NICHT gelungen."
+    fi
+    echo ""
+    echo "  Sollen auch alle Bewerbungsdaten geloescht werden?"
+    echo "  Das laesst sich nicht rueckgaengig machen. Fuer eine neue Installation"
+    echo "  brauchst du das NICHT - die Daten werden dann weiter genutzt."
+    if [ "$SICHERUNG_OK" != "1" ]; then
+        warn "Es gibt KEINE Sicherung. Mit LOESCHEN ist alles endgueltig weg."
+    fi
+    read -p "  Tippe LOESCHEN zum Bestaetigen (alles andere behaelt die Daten): " DELETE_DATA
+    if [ "$DELETE_DATA" = "LOESCHEN" ]; then
         rm -rf "$DATA_DIR"
         ok "Datenverzeichnis geloescht"
     else

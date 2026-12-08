@@ -82,6 +82,7 @@ import {
 } from "@/lib/seitenleiste";
 import { fehlerText, workflowPfad, zerlegePrompt } from "@/lib/promptAufloesung";
 import { initActivityTracking, track } from "@/activity-tracking";
+import { CLAUDE_BEENDEN_WEG } from "@/lib/claudeBeenden";
 
 const DEFAULT_WORKSPACE = {
   has_profile: false,
@@ -1556,9 +1557,15 @@ export default function App() {
                   } else if (linkType === "job_filter") {
                     if (linkId === "missing_desc") {
                       navigateTo("stellen", { missingDescriptionOnly: true });
+                    } else if (linkId === "dismissed") {
+                      // #1443: Aussortierte Stellen (Ergebnis der Auto-Aussortierung)
+                      navigateTo("stellen", { view: "dismissed" });
                     } else {
                       navigateTo("stellen");
                     }
+                  } else if (linkType === "einstellungen") {
+                    // #1443: z. B. der Lernstand der lokalen KI (Reiter "ai")
+                    navigateTo("einstellungen", linkId ? { tab: linkId } : null);
                   } else if (linkType === "page") {
                     navigateTo(linkId);
                   }
@@ -2221,7 +2228,7 @@ export default function App() {
                           </li>
                           <li>
                             <strong className="text-ink">Hilft das nicht: Claude Desktop neu starten</strong>
-                            <span className="block ml-5 mt-0.5">Beende Claude Desktop vollständig (auch unten rechts in der Taskleiste) und starte es neu.</span>
+                            <span className="block ml-5 mt-0.5">Beende Claude Desktop vollständig ({CLAUDE_BEENDEN_WEG}) und starte es neu.</span>
                           </li>
                         </ol>
                       </div>

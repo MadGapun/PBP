@@ -829,17 +829,47 @@ DANN:
 Sprich Deutsch und per Du. Sei proaktiv mit Vorschlägen."""
 
 
+def _ziel_angaben(stelle: str, firma: str, wofuer: str) -> str:
+    """Kopf eines Auftrags mit Stelle und Firma (#1419 B1).
+
+    Fehlen beide, steht statt leerer Felder eine Anweisung: erst fragen, um
+    welche Bewerbung es geht. Sonst uebt Claude ins Blaue oder ruft die
+    Firmen-Recherche mit leerem Namen auf.
+    """
+    stelle, firma = (stelle or "").strip(), (firma or "").strip()
+    if not stelle and not firma:
+        return ("ZUERST KLÄREN, WORUM ES GEHT:\n"
+                f"Es ist noch keine Stelle und keine Firma angegeben. Frage, für welche Bewerbung "
+                f"{wofuer} sein soll. Rufe dazu bewerbungen_anzeigen(status_filter='interview') und "
+                f"bewerbungen_anzeigen(status_filter='zweitgespraech') auf und biete diese Bewerbungen "
+                f"zur Auswahl an; der Mensch kann auch eine andere Stelle nennen. Übernimm danach Stelle "
+                f"und Firma aus der gewählten Bewerbung.")
+    zeilen = []
+    if stelle:
+        zeilen.append(f"Stelle: {stelle}")
+    if firma:
+        zeilen.append(f"Firma: {firma}")
+    return "\n".join(zeilen)
+
+
+def _firmen_recherche_schritt(nr: int, firma: str) -> str:
+    """Der Recherche-Schritt nur mit Namen; ohne Namen nach der Klaerung (#1419 B1)."""
+    firma = (firma or "").strip()
+    if firma:
+        return f"{nr}. Rufe firmen_recherche('{firma}') auf, falls Firmendaten vorhanden"
+    return f"{nr}. Sobald die Firma feststeht: firmen_recherche mit ihrem Namen aufrufen, falls Firmendaten vorhanden"
+
+
 def build_interview_simulation_prompt(db, stelle: str = '', firma: str = '') -> str:
     """Text des Prompts `interview_simulation` — eine Quelle fuer Slash-Befehl und Dashboard (H22)."""
-    return f"""Du bist jetzt der Interviewer für folgende Position:
-Stelle: {stelle}
-Firma: {firma}
+    return f"""Du bist jetzt der Interviewer in einem Übungsgespräch.
+{_ziel_angaben(stelle, firma, "das Übungsgespräch")}
 
 VORBEREITUNG (still, nicht anzeigen):
 1. Rufe profil_zusammenfassung() auf — lerne den Bewerber kennen
-   → Plus projekte_anzeigen() für die vollen STAR-Projektbeschreibungen (#741)
+   → Plus projekte_anzeigen() für die vollen STAR-Projektbeschreibungen
 2. Falls eine Stelle angegeben: Rufe fit_analyse() oder stellen_anzeigen() auf
-3. Rufe firmen_recherche('{firma}') auf falls Firmendaten vorhanden
+{_firmen_recherche_schritt(3, firma)}
 
 ABLAUF DES INTERVIEWS:
 Führe ein realistisches Bewerbungsgespräch in 3 Phasen:
@@ -871,20 +901,20 @@ WICHTIGE REGELN:
 ABSCHLUSS:
 → Gib eine Gesamtbewertung (1-10)
 → Liste die 3 stärksten und 3 verbesserungswürdigsten Punkte
-→ Biete an: "Soll ich den Bewerbungsstatus auf 'interview' setzen?"
-→ bewerbung_status_aendern(id, 'interview')"""
+→ Biete an, die verbesserte Fassung der schwächsten Antwort als Notiz an der
+  Bewerbung festzuhalten (bewerbung_notiz), damit sie vor dem echten Gespräch
+  griffbereit ist. Den Status der Bewerbung änderst du nach einer Übung nicht."""
 
 
 def build_gehaltsverhandlung_prompt(db, stelle: str = '', firma: str = '') -> str:
     """Text des Prompts `gehaltsverhandlung` — eine Quelle fuer Slash-Befehl und Dashboard (H22)."""
-    return f"""Bereite eine Gehaltsverhandlung vor für:
-Stelle: {stelle}
-Firma: {firma}
+    return f"""Bereite eine Gehaltsverhandlung vor.
+{_ziel_angaben(stelle, firma, "die Verhandlung")}
 
 DATENSAMMLUNG (zuerst ausführen):
 1. Rufe profil_zusammenfassung() auf — zeige Erfahrung und Gehaltsvorstellungen
 2. Rufe gehalt_marktanalyse() auf — zeige Marktdaten
-3. Falls Firma angegeben: Rufe firmen_recherche('{firma}') auf
+{_firmen_recherche_schritt(3, firma)}
 4. Falls Stelle angegeben: Rufe gehalt_extrahieren() für die Stelle auf
 
 ANALYSE & STRATEGIE:

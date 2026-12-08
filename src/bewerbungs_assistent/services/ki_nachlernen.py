@@ -136,6 +136,8 @@ def portion(db, svc=None, max_stellen: int = PORTION_STELLEN,
             svc.warmup()
         except Exception as exc:  # nicht fatal: ein warmes Modell antwortet auch so
             logger.debug("Warmup (Nachlernen): %s", exc)
+        from . import elwosa
+        elwosa.arbeit_beginnt(db, "nachlernen", len(todo))  # #1443: Art und Umfang
         kontext = aa.profil_kontext(db.get_profile() or {})
         top = aa.gruende_top(db)
         pool = ki_beispiele.pool_laden(db)
@@ -222,10 +224,17 @@ def tick(db, log: logging.Logger = logger) -> dict:
     def _run():
         job_id = None
         try:
+            from . import elwosa, ki_lernen
+            vorher = ki_lernen.lernstand(db)
             ergebnis = portion(db)
             if ergebnis["status"] in ("ki_nicht_erreichbar", "ki_aus", "nichts_zu_tun",
                                       "wochenbudget"):
                 return  # nichts getan: auch keine Zeile im Protokoll der Hintergrundarbeit
+            # #1443: was gelernt wurde - nur bei einer Aenderung; ein Lauf ohne Vergleich ehrlich als solcher
+            if ergebnis.get("geprueft"):
+                elwosa.gelernt_melden(db, vorher, ki_lernen.lernstand(db))
+            else:
+                elwosa.arbeit_ohne_ergebnis(db, "nachlernen")
             job_id = db.create_background_job("ki_nachlernen", {"quelle": "automatik"})
             db.update_background_job(
                 job_id, "fehler" if ergebnis["status"] in ("fehler", "abgebrochen") else "fertig",

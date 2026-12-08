@@ -3402,7 +3402,7 @@ def _neigung_beleg(job: dict, criteria: dict, w: dict) -> dict:
     return {
         "punkte": punkte,
         "label": (f"Ähnelt {s['aehnliche']} deiner Bewerbungen "
-                  f"({', '.join(s['begriffe'])}) — hebt nur (#1052)"),
+                  f"({', '.join(s['begriffe'])}) — hebt nur"),
     }
 
 
@@ -3946,7 +3946,7 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
                     "vor — harter K.o. wie in der Stellenliste. Falls der "
                     "Treffer aus einer redaktionellen Notiz stammt: Notizen "
                     "gehören in die Notizen der Stelle (stelle_bearbeiten mit "
-                    "notiz), dann zählen sie nicht (#1316)."
+                    "notiz), dann zählen sie nicht."
                 ],
                 "ko_ausschluss": _ko_kw,
                 "beschreibung_vorhanden": len(_raw_desc.strip()) >= 50,
@@ -4275,7 +4275,7 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
         risks.insert(0,
             "KEIN MUSS-KEYWORD GETROFFEN — die Stelle erfüllt keine "
             "deiner Pflichtanforderungen. PLUS-Keywords allein tragen "
-            "keinen Score (#940)."
+            "keinen Score."
             if not _tor_gewichtet else
             "KEIN MUSS-KEYWORD GETROFFEN — die Stelle erfüllt keine "
             "deiner Pflichtanforderungen. Sie ist nicht verworfen, "
@@ -4309,7 +4309,7 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
         if _minus_begriffe > _minus_deckel:
             _entlastet = _minus_begriffe - _minus_deckel
             _minus_begriffe = _minus_deckel
-            factors["Abzüge über Deckel begrenzt (#1045)"] = round(_entlastet, 1)
+            factors["Abzüge über Deckel begrenzt"] = round(_entlastet, 1)
         # Und derselbe Deckel auf die Wunschbegriffe wie in
         # `calculate_score`. Er ist nicht ganz entfallen: gegen die
         # Entfernung wirkt er nicht mehr, gegen PLUS sehr wohl — die
@@ -4318,7 +4318,7 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
         if _fach_plus > _plus_deckel:
             _gekuerzt = _fach_plus - _plus_deckel
             _fach_plus = _plus_deckel
-            factors["Wunschbegriffe über Deckel gekürzt (#942)"] =                 -round(_gekuerzt, 1)
+            factors["Wunschbegriffe über Deckel gekürzt"] =                 -round(_gekuerzt, 1)
     # Das Signal aus dem eigenen Verhalten, als eigener Faktor mit
     # Beleg — Nutzervorgabe: nachvollziehbar, und wer sieht, dass die
     # Aehnlichkeit an einem unerwuenschten Wort haengt, kann
@@ -4337,7 +4337,7 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
         _fach = 0
         factors = {
             f"Kein MUSS-Keyword getroffen — höchstens "
-            f"{_tor.obergrenze(w['muss']):g} Punkte aus PLUS (#968)":
+            f"{_tor.obergrenze(w['muss']):g} Punkte aus PLUS":
                 round(total - _neigung_signal.get("punkte", 0.0), 1),
         }
         if _neigung_signal.get("punkte"):
@@ -4416,11 +4416,11 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
             "kurz": "Keine Pflichtanforderung erfüllt.",
             "begruendung": (
                 "Von deinen MUSS-Keywords trifft keines zu. Ein hoher "
-                "PLUS-Anteil ändert daran nichts (#940)."
+                "PLUS-Anteil ändert daran nichts."
                 if not _tor_gewichtet else
                 "Von deinen MUSS-Keywords trifft keines zu. Die Stelle "
                 "bleibt sichtbar, steht aber hinter jeder Stelle mit "
-                "Pflichttreffer (#968)."),
+                "Pflichttreffer."),
         }
     return _ergebnis
 

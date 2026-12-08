@@ -47,6 +47,7 @@ def register(mcp, db, logger):
     def dokument_profil_extrahieren(document_id: str) -> dict:
         """Liest den extrahierten Text eines hochgeladenen Dokuments und gibt ihn
         zur Analyse zurück. Claude soll daraus Profildaten ableiten.
+        Nur EIN Dokument, ohne Profil; mehrere samt Profil: extraktion_starten.
 
         WORKFLOW:
         1. Rufe dieses Tool mit der document_id auf
@@ -181,6 +182,7 @@ def register(mcp, db, logger):
         Lädt den extrahierten Text aller angegebenen (oder aller noch nicht
         analysierten) Dokumente und gibt ihn zusammen mit dem aktuellen Profil
         zurück, damit Claude die Daten vergleichen und extrahieren kann.
+        EIN Dokument ohne Profil: dokument_profil_extrahieren.
 
         TIPP: Für viele Dokumente nutze stattdessen analyse_plan_erstellen()
         und dokumente_batch_analysieren() — das ist effizienter.
@@ -2220,7 +2222,7 @@ def register(mcp, db, logger):
         Der Typ entscheidet, wohin PBP ein Dokument einordnet und ob es in der Historie einer Firma oder bei einer
         Bewerbung auftaucht. Wurde er falsch erkannt (z. B. „sonstiges“ statt „absage“), korrigiert dieses Werkzeug ihn.
         Nur die Einordnung wechselt: die Verknüpfung mit einer Bewerbung, der Text und der Analysestand bleiben.
-        Es ist derselbe Dienst wie „Typ ändern“ im Dashboard. Mehrere Dokumente nach Regeln: `dokument_typen_nachziehen`.
+        Es ist derselbe Dienst wie „Typ ändern“ im Dashboard. Mehrere Dokumente nach Regeln: `dokument_typen_nachziehen` (im Expertenmodus).
 
         Args:
             dokument_id: ID des Dokuments
@@ -2666,7 +2668,7 @@ def register(mcp, db, logger):
         Wertet pro noch-nicht-vollständig-verarbeitetes Doku den
         `doc_type` aus und liefert die passende PBP-Aktion (Profil-
         Extraktion, Termin-Anlage, Status-Wechsel, ...). Aufbauend auf
-        `services/document_handlers.handle_doc()` aus E14 (beta.77).
+        dem Dokument-Dienst von PBP.
 
         Nutzung: Claude ruft das Tool VOR `dokumente_batch_analysieren`
         (im Routing-Modus) auf, um zu wissen welche Aktionen pro Typ
