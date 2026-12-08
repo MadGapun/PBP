@@ -42,19 +42,89 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
-## Unveröffentlicht (main, nach 1.8.8) — weitere Funde aus dem Videodreh Folge 5 und 6
+## [1.9.0-beta.1] - 2026-12-08 — Vorabversion: PBP misst, wie viel es Claude bei jeder Nachricht schickt
 
-> #1382, #1383, #1384, #1387 und #1388 sind mit 1.8.7 ausgeliefert, #1389 mit 1.8.8 (Einträge darunter).
+> **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
+> Beta 1 ist die erste Welle der Linie 1.9 (Epic #1463: schlanke, einstellbare KI-Anbindung).
 
-### Für dich als Anwender
+<!-- anwender -->
+PBP misst jetzt, wie viel Text es bei jeder Nachricht als Werkzeugliste an Claude schickt, und nennt die Zahl in der Übersicht für Claude und im Wiki.
+Schaltest du den Expertenmodus um, meldet PBP der verbundenen KI sofort, dass sich die Werkzeugliste geändert hat; das gilt jetzt auch für den Schalter im Dashboard.
+Dazu kommen drei Korrekturen aus dem Videodreh: Lücken-Analyse, Lebenslauf-Bewertung und die Reihenfolge im Verlauf einer Bewerbung.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts, wenn du bei der stabilen Version bleibst. Zum Ausprobieren die Vorabversion drüberinstallieren (Anleitung unten); deine Daten bleiben erhalten.
+
+### Added
+
+- **Grundlast der Werkzeugliste gemessen (#1453, H48):** bei jeder Nachricht geht im Normalbetrieb die Liste der 261 sichtbaren Werkzeugbeschreibungen mit **242.090 Zeichen** an die KI (Expertenmodus mit allen 284: 263.768). Davon Beschreibungen 80.647, Eingabefelder 113.537 (darin Feldtexte 47.737), Antwortformate 11.745. Gemessen wird in Zeichen, so wie die Liste über die Leitung geht; Tokens stehen nur als grobe, gekennzeichnete Schätzung daneben. `pbp_capabilities` nennt die Zahl im Feld `grundlast`, `scripts/werkzeug_inventar.py --groesse` gibt Tabelle und Zerlegung aus, die Wiki-Seite MCP-Tools trägt einen daraus erzeugten Abschnitt. Ein Messtest hält die Alltagsliste unter 254.200 Zeichen (Stand plus 5 %). *Abweichung zur Messung in #1453 (252.358):* die Issue zählte JSON mit lesbaren Trennzeichen; über die Leitung geht kompaktes JSON. Beschreibungen und Parametertexte stimmen auf das Zeichen.
+
+### Fixed
+
+- **Umschalten des Expertenmodus wird der KI gemeldet (#1454, H49, automatischer Teil):** PBP kündigte `tools.listChanged` an, schickte die Meldung aber nie; der Schalter im Dashboard stellte die Sichtbarkeit im laufenden Server nicht einmal um. Jetzt bekommt jede verbundene Sitzung `notifications/tools/list_changed`, über das Werkzeug wie über das Dashboard. Ob Claude Desktop und Claude Code die Meldung sofort übernehmen, misst die Client-Probe in #1454; bis dahin bleibt der Hinweis auf den Neustart stehen.
 - **Die Lücken-Analyse meldet keine Fähigkeiten mehr als fehlend, die in deinem Profil stehen** (Stationen, Aufgaben, Projekte, Abkürzungen wie AV) (#1390).
 - **Die Lebenslauf-Bewertung widerspricht sich nicht mehr:** messbare Ergebnisse aus Stationen und Projekten, Führung auch aus den Aufgaben, keine Füllwörter und Firmennamen unter den fehlenden Begriffen (#1385).
 - **Der Verlauf einer Bewerbung steht in der richtigen Reihenfolge,** „Letzte Notiz“ zeigt die neueste (#1386).
 
 ### Technik
-- `services/unterlagen.py` (eine Funktion für das Registrieren, Altbestand im Safety-Net), `services/profil_begriffe.py` (Profil-Vokabular und Abkürzungen für `skill_gap_analyse` und `lebenslauf_bewerten`), `services/uhr.py` (`jetzt()`, `zeitpunkt()`, `nach_zeit()`), `bewerbung_stand.erledigtes_streichen`, Dekorator `_stempelt_profil` mit Spalte `profile.stand_nr` (additiv, kein Schema-Bump).
-- Prüfskript `ui_texte_pruefen.py` liest jetzt auch `export.py`.
-- Wächter: `test_v187_zeitstempel_1386.py` (keine neue Stelle mit Ortszeit ohne Zone), `test_v187_profilstand_1389.py` (jede Profil-Schreibmethode stempelt).
+
+- `services/grundlast.py` (eine Rechnung, zwei Leser: Skript und `pbp_capabilities`), `GRENZWERT_ALLTAG`, `grenzwert_pruefen()`. `werkzeug_katalog`: `server_anmelden(mcp)` (Middleware merkt sich die Sitzungen), `liste_geaendert_melden()`, `sichtbarkeit_umschalten()`; `expertenmodus_setzen(db, an, mcp=None)` meldet ein Feld `gemeldet`.
+- Tests `test_v190_grundlast_1453.py` (Messung gleich Client, Grenzwert mit Gegenprobe, Skript gleich Werkzeug, Wiki-Abschnitt), `test_v190_liste_geaendert_1454.py` (Werkzeug- und Dashboard-Weg, Gegenprobe: ohne Meldung werden zwei Tests rot).
+- Aus `main` (seit 1.8.8 unveröffentlicht): `services/unterlagen.py`, `services/profil_begriffe.py`, `services/uhr.py` (`jetzt()`, `zeitpunkt()`, `nach_zeit()`), `bewerbung_stand.erledigtes_streichen`, Dekorator `_stempelt_profil` mit Spalte `profile.stand_nr` (additiv, kein Schema-Bump); `ui_texte_pruefen.py` liest auch `export.py`; Wächter `test_v187_zeitstempel_1386.py`, `test_v187_profilstand_1389.py`.
+
+*Schema v52 (unverändert), 284 MCP-Werkzeuge, 11138 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.9.0-beta.1.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.9.0-beta.1.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.9.0-beta.1 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.9.0-beta.1` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
 
 ## [1.8.14] - 2026-11-29 — Linux/macOS: ein Datenordner für alle Startwege
 
