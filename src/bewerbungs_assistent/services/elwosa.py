@@ -367,6 +367,8 @@ ZIEL_JE_ANLASS: dict[str, tuple[str, str]] = {
     "kontakte_erkannt": ("pbp://tab/kontakte", "Kontakte ansehen"),
     "ki_gelernt": ("pbp://einstellungen/ai", "Lernstand ansehen"),
     "ki_arbeit_ohne_ergebnis": ("pbp://einstellungen/ai", "Einstellungen der lokalen KI"),
+    # #1370: ein Schritt des Hauptwegs ist geschafft - die Startseite zeigt den naechsten
+    "schritt_gewechselt": ("pbp://tab/dashboard", "Zum nächsten Schritt"),
 }
 ZIEL_JE_ARBEIT: dict[str, tuple[str, str]] = {
     "nachlernen": ("pbp://einstellungen/ai", "Lernstand ansehen"),
