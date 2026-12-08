@@ -5685,20 +5685,17 @@ def register(mcp, db, logger):
             firma: Neuer Firmenname
             ort: Neuer Arbeitsort
             beschreibung: Neuer Anzeigentext. Eigene Gedanken in `notiz`.
-            url: Neue Stellen-URL. Wird auch genutzt um nach #645 leere
-                URL-Felder bei XING/Stepstone/Email-Stellen nachzupflegen.
-            entfernung_km: Entfernung von Hand setzen (#1077), auch 0 für
-                "am Wohnort antretbar". Gilt ab dann dauerhaft — kein
-                Suchlauf überschreibt sie. Für den Fall, dass die Anzeige
-                einen anderen Ort nennt als den, an dem man antritt.
+            url: Neue Stellen-URL (auch zum Nachpflegen leerer URLs).
+            entfernung_km: Entfernung von Hand (auch 0 = am Wohnort),
+                gilt dauerhaft; kein Suchlauf überschreibt sie.
             entfernung_zuruecksetzen: True = Entfernung auf "unbekannt"
                 setzen und für die Automatik freigeben.
-            anstellungsart: festanstellung | freelance | zeitarbeit | praktikum | werkstudent | ausbildung. Von Hand gesetzt gilt dauerhaft; bestimmt Entfernungsgrenze und Gehaltsvergleich.
-            umfang: vollzeit | teilzeit | beides | unbekannt. Von Hand gesetzt gilt dauerhaft; unbekannt gibt ihn an die Automatik zurück.
+            anstellungsart: festanstellung | freelance | zeitarbeit | praktikum | werkstudent | ausbildung (gilt dauerhaft).
+            umfang: vollzeit | teilzeit | beides | unbekannt (= an die Automatik zurück).
             remote: remote | hybrid | vor_ort | unbekannt. Von Hand gesetzt gilt dauerhaft; remote hebt die Entfernungsgrenze auf, unbekannt gibt ihn an die Automatik zurück.
             notiz: Eigene Notiz anhängen, getrennt vom Anzeigentext, nie in den Punkten. Ohne Beschreibung möglich.
-            notiz_aus_beschreibung: True = Notizteil hinter '---' aus der Beschreibung in die Notizen verschieben. Nur auf Wunsch. Mit job_hash='alle': Vorschau aller Stellen, mit bestaetigt=True verschieben.
-            bestaetigt: Nur für job_hash='alle'.
+            notiz_aus_beschreibung: True = Notizteil hinter '---' in die Notizen (nur auf Wunsch; job_hash='alle': Vorschau).
+            bestaetigt: job_hash='alle' ausführen.
         """
         # 1.9.0 (#1324): Sammel-Uebernahme der alten '---'-Notizen, zwei Schritte (Vorschau, dann bestaetigt).
         if str(job_hash or "").strip().lower() == "alle":
