@@ -407,6 +407,66 @@ def _regeln_nach_uebernahme(db, ergebnis: dict, hashes: list) -> None:
     gespeicherte_filter.nach_uebernahme(db, ergebnis, hashes)
 
 
+def _ausweg_bei_dublette(db, block_hash: str, beschreibung: str, vorhanden: dict | None,
+                         force_hilft: bool) -> dict:
+    """#1343: was mit dem eingefuegten Anzeigentext geschieht, wenn die Anlage als Dublette endet.
+
+    Bis 1.8 ging der Text still verloren, und die Antwort nannte keinen Ausweg. Jetzt:
+    * Gleiche Kennung (dieselbe Stelle, sicher) und die vorhandene hat keinen Anzeigentext:
+      PBP uebernimmt ihn dorthin - es ueberschreibt nie einen vorhandenen.
+    * Sonst nennt die Antwort beide Wege: dieselbe Stelle -> Text dorthin uebernehmen;
+      eine andere Stelle -> trotzdem anlegen (force=True, nur wo es hilft).
+    """
+    from ..services import datenguete as _dg
+    text = (beschreibung or "").strip()
+    felder: dict = {}
+    vorhanden_hat_text = bool(vorhanden) and _dg.hat_beschreibung(vorhanden)
+    if text and vorhanden and not vorhanden_hat_text and not force_hilft:
+        try:
+            db.update_job(vorhanden["hash"], {"description": text})
+            felder["beschreibung_uebernommen"] = True
+            felder["beschreibung_hinweis"] = (
+                "Die vorhandene Stelle hatte noch keinen Anzeigentext - dein "
+                "eingefügter Text steht jetzt dort.")
+            return felder
+        except Exception as exc:  # pragma: no cover - dann wenigstens die Wege nennen
+            logger.warning("Anzeigentext nicht übernommen (#1343): %s", exc)
+    wege = {
+        "dieselbe_stelle": (
+            f"Es ist dieselbe Stelle: den Text dorthin übernehmen mit "
+            f"stelle_bearbeiten('{block_hash}', beschreibung=<eingefügter Text>)"
+            + (" - sie hat schon einen Anzeigentext, der dann ersetzt wird."
+               if vorhanden_hat_text else ".")),
+        "andere_stelle": (
+            "Es ist eine andere Stelle: trotzdem anlegen mit "
+            "stelle_manuell_anlegen(..., force=True)." if force_hilft else
+            "Es ist eine andere Stelle mit gleichem Titel: den Titel eindeutig "
+            "ergänzen (z. B. Standort oder Team) und erneut anlegen."),
+    }
+    felder["auswege"] = wege
+    if text:
+        felder["beschreibung_hinweis"] = (
+            "Dein eingefügter Anzeigentext ist NICHT gespeichert. Wähle einen der "
+            "beiden Wege, sonst geht er verloren.")
+    return felder
+
+
+def _herkunft_text(dismissed_by) -> str:
+    """#1362: wer eine Stelle aussortiert hat, in Worten (`jobs.dismissed_by`).
+
+    Seit 1.9.0 schreibt Claude ueber MCP `claude`; davor stand auch dort `ich`.
+    Ein altes `ich` ist deshalb nicht trennscharf - das sagt der Text.
+    """
+    wer = str(dismissed_by or "").strip()
+    if wer == "claude":
+        return "Claude"
+    if wer == "automatik":
+        return "Automatik"
+    if wer == "ich":
+        return "du (oder vor Version 1.9.0 auch Claude, damals nicht getrennt)"
+    return "unbekannt"
+
+
 def register(mcp, db, logger):
     """Registriert Jobsuche-Tools."""
     from . import ki_gate, time_tool
@@ -2962,6 +3022,9 @@ def register(mcp, db, logger):
                 "nachricht": _zustand.nachricht(_block),
                 "existing_hash": _block["hash"],
                 "vorhandene_stelle": _block,
+                # #1343: der eingefuegte Text geht nicht verloren.
+                **_ausweg_bei_dublette(db, _block["hash"], beschreibung,
+                                       existing_job, force_hilft=False),
             }
 
         # Duplikat-Pruefung (#317 + #471 + v1.6.9 #567: zweistufig)
@@ -3030,6 +3093,10 @@ def register(mcp, db, logger):
                 "existing_application_id": app["id"][:8],
                 "shared_tokens": app_hit.get("shared_tokens"),
                 "trotzdem_anlegen": False,
+                **({"beschreibung_hinweis": (
+                    "Dein eingefügter Anzeigentext ist NICHT gespeichert. Ist es eine "
+                    "andere Stelle: stelle_manuell_anlegen(..., force=True).")}
+                   if (beschreibung or "").strip() else {}),
             }
 
         # Stufe B — identische AKTIVE Stelle (is_active=1) → idempotent
@@ -3062,15 +3129,18 @@ def register(mcp, db, logger):
                 "status": "bereits_vorhanden",
                 "grund": active_hit["grund"],
                 "nachricht": (
-                    f"Identische aktive Stelle existiert bereits: "
+                    f"Eine sehr ähnliche aktive Stelle existiert bereits: "
                     f"'{existing.get('title')}' bei {existing.get('company')} "
                     f"(Quelle: {existing.get('source', 'unbekannt')}, "
-                    f"Hash: {existing['hash']}). Es wird der vorhandene Hash "
-                    "zurückgegeben — kein Duplikat in der DB."
+                    f"Hash: {existing['hash']}). Die neue Stelle wurde NICHT "
+                    "angelegt; ob es dieselbe ist, entscheidest du (auswege)."
                 ),
                 "hash": existing["hash"],
                 "existing_hash": existing["hash"],
                 "shared_tokens": active_hit.get("shared_tokens"),
+                # #1343: aehnlich ist nicht sicher dieselbe - beide Wege.
+                **_ausweg_bei_dublette(db, _block["hash"], beschreibung,
+                                       existing, force_hilft=True),
             }
         # Stufe A2 — ABGESCHLOSSENE Bewerbung auf dieselbe Stelle (#1065).
         #
