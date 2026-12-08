@@ -212,6 +212,14 @@ STATUS_LINES: dict[str, list[str]] = {
         "Ich wollte {was_kurz}, aber die lokale KI hat nicht geantwortet. Nichts verändert.",
         "Abgebrochen: {was_kurz} hat nicht geklappt, null Ergebnisse. Die lokale KI war nicht ansprechbar.",
     ],
+    # #1370: ein Schritt des Hauptwegs ist abgeschlossen (Fuehrung aus #1364).
+    # {title} ist der Name des naechsten Schritts. Selten: Sperrfrist je Art.
+    "schritt_gewechselt": [
+        "Ein Schritt weniger. Als Nächstes: {title}.",
+        "Erledigt, ohne großes Aufhebens. Der nächste Punkt heißt {title}.",
+        "Abgehakt. {title} steht jetzt oben. Kein Drama, nur Reihenfolge.",
+        "Das wäre geschafft. {title} läuft nicht weg, wartet aber durchaus.",
+    ],
 }
 
 # #1443: was die lokale KI gerade tut - Satzteil nach "Ich ...", {count} = Umfang

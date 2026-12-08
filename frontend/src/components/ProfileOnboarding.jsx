@@ -452,7 +452,9 @@ export default function ProfileOnboarding({ open, profile, workspace, onDismiss,
   // G71 (#1087 H2): die Einrichtung ist ein Dialog — Fokus hinein und drin.
   const overlayRef = useRef(null);
   const overlayTitelId = useId();
-  useDialogFokus(overlayRef, Boolean(open && profile), null);
+  // #1376: Escape schliesst die Einrichtung wie der Knopf "Schliessen" (onDismiss); ob sie danach zu bleibt, entscheidet
+  // dieselbe Stelle wie beim Klick, hier wird nichts Neues festgelegt.
+  useDialogFokus(overlayRef, Boolean(open && profile), onDismiss);
 
   if (!open || !profile) return null;
 

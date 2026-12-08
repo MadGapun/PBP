@@ -574,8 +574,83 @@ def satz_fuer_claude(frage: str) -> str:
     return f"Ich habe eine Frage zu PBP, die ich in der Hilfe nicht finde: {frage}"
 
 
-def antwort(frage: str, vorherige: str = "", wissen: Wissen | None = None) -> dict:
-    """Die Antwort der Hilfe auf eine Frage: Status, Karten, Hinweis und, wenn nichts Sicheres passt, der Satz fuer Claude."""
+# ── #1370: die Frage nach dem naechsten Schritt ─────────────────────────────
+#
+# "Was jetzt?" beantwortet nicht das Hilfe-Wissen, sondern die gemeinsame
+# Fuehrung (services/workspace_service.py, #1364). Dieses Modul rechnet keine
+# Stufe: es ERKENNT die Frage und baut aus der fertigen Antwort eine Karte.
+# Die Muster laufen ueber die Umschrift (ae/oe/ue) und vertragen die
+# haeufigsten Tippfehler; eine Wissensfrage ("Was soll ich tun, wenn der
+# Import scheitert?") bleibt eine Wissensfrage.
+_NAECHST = r"n(?:ae|a|e)e?chste[nrs]?"
+_JETZT = r"(?:jetzt|jetz|jezt|jettz|nun)"
+_SCHRITT_MUSTER = tuple(re.compile(m) for m in (
+    rf"^(?:und\s+)?was\s+{_JETZT}\b",
+    rf"^(?:und\s+)?wie\s+(?:geht\s*(?:es|s)?\s+|gehts\s+|gehts\s*)?weiter\b",
+    rf"^(?:und\s+)?was\s+(?:soll|sollte|kann)\s+ich\s+(?:(?:{_JETZT}|heute|als\s+{_NAECHST}|denn)\s+)*(?:tun|machen)\s*$",
+    rf"^(?:und\s+)?was\s+(?:mache|mach)\s+ich\s+(?:{_JETZT}|heute|als\s+{_NAECHST})\b",
+    rf"\b{_NAECHST}\s+schritt",
+    rf"^(?:und\s+)?was\s+(?:kommt|ist)\s+(?:{_JETZT}\s+|als\s+)?{_NAECHST}",
+    rf"^(?:und\s+)?was\s+ist\s+(?:{_JETZT}\s+)?dran\b",
+    r"^wo\s+(?:fange|fang)\s+ich\s+an\b",
+))
+
+
+def ist_schrittfrage(frage: Any) -> bool:
+    """Fragt der Mensch nach seinem naechsten Schritt (nicht nach der Bedienung)?"""
+    t = umschrift(bereinige_frage(frage)).lower()
+    t = re.sub(r"[^\w\s]", " ", t)          # "geht's" -> "geht s", Satzzeichen weg
+    t = re.sub(r"\s+", " ", t).strip()
+    return bool(t) and any(m.search(t) for m in _SCHRITT_MUSTER)
+
+
+def schritt_karte(fuehrung: dict) -> dict:
+    """Die Karte zur Frage "was jetzt?" aus der gemeinsamen Fuehrung — Stufe, Begruendung, Knopf.
+
+    Der Hauptweg der Fuehrung wird zum Knopf (eine Ansicht samt Filter, oder
+    die Seite, auf der die Suche startet); ein Weg mit Claude zum Prompt.
+    """
+    f = fuehrung or {}
+    oeffnen = None
+    prompt = None
+    for weg in f.get("wege") or []:
+        if weg.get("art") == "seite" and not oeffnen:
+            oeffnen = {"art": "seite", "id": weg.get("ziel"), "label": weg.get("label") or "Öffnen"}
+            if isinstance(weg.get("intent"), dict):
+                oeffnen["intent"] = dict(weg["intent"])
+        elif weg.get("art") == "jobsuche" and not oeffnen:
+            oeffnen = {"art": "seite", "id": "dashboard", "label": "Zur Jobsuche auf der Startseite"}
+        elif weg.get("art") == "prompt" and str(weg.get("prompt") or "").startswith("/") and not prompt:
+            prompt = {"id": str(weg["prompt"]).lstrip("/"), "titel": weg.get("label") or "Mit Claude",
+                      "kopieren": weg["prompt"]}
+    neben = f.get("nebenhinweis") or {}
+    kurz = (f.get("begruendung") or f.get("description") or "").strip()
+    if neben.get("text"):
+        kurz = (kurz + " " if kurz else "") + f"Außerdem: {neben['text']}."
+    return {
+        "id": "naechster_schritt",
+        "titel": "Dein nächster Schritt: " + (f.get("headline") or f.get("label") or "unbekannt"),
+        "kurz": kurz,
+        "quelle": "Dein Stand in PBP (dieselbe Antwort wie die Startseite)",
+        "oeffnen": oeffnen,
+        "wiki": None,
+        "prompt": prompt,
+        "sicher": True,
+        "stufe": f.get("stage") or "",
+    }
+
+
+def antwort(frage: str, vorherige: str = "", wissen: Wissen | None = None,
+            fuehrung: dict | None = None) -> dict:
+    """Die Antwort der Hilfe auf eine Frage: Status, Karten, Hinweis und, wenn nichts Sicheres passt, der Satz fuer Claude.
+
+    #1370: mit `fuehrung` (workspace.readiness) beantwortet sie die Frage nach
+    dem naechsten Schritt aus dem Stand des Menschen statt aus dem Hilfe-Wissen.
+    """
+    if fuehrung and ist_schrittfrage(frage):
+        frage = bereinige_frage(frage)
+        return {"status": "gefunden", "frage": frage, "karten": [schritt_karte(fuehrung)],
+                "hinweis": "", "schritt": True, "claude": {"satz": satz_fuer_claude(frage)}}
     w = wissen or laden()
     frage = bereinige_frage(frage)
     erg = suche(frage, vorherige, w)

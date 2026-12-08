@@ -43,7 +43,11 @@ export function kannFragen(text) {
  */
 export function navigationFuer(oeffnen, seiten = [], reiter = []) {
   if (!oeffnen || typeof oeffnen !== "object") return null;
-  if (oeffnen.art === "seite" && seiten.includes(oeffnen.id)) return { page: oeffnen.id, intent: null };
+  // #1370: die Karte "Dein nächster Schritt" öffnet eine Ansicht samt Filter (z. B. nur ungeprüfte Stellen).
+  if (oeffnen.art === "seite" && seiten.includes(oeffnen.id)) {
+    const intent = oeffnen.intent && typeof oeffnen.intent === "object" && !Array.isArray(oeffnen.intent) ? oeffnen.intent : null;
+    return { page: oeffnen.id, intent };
+  }
   if (oeffnen.art === "einstellung" && reiter.includes(oeffnen.id)) return { page: "einstellungen", intent: { tab: oeffnen.id } };
   return null;
 }

@@ -33,12 +33,12 @@ def test_die_prompt_karte_heisst_jobsuche_mit_claude():
 
 
 def test_der_workspace_hinweis_auf_den_prompt_heisst_ebenso():
+    # #1364: die Stufe nennt ihre Wege (selbst / mit Claude); der Weg mit Claude heisst wie der Katalog-Eintrag.
     from bewerbungs_assistent.services import workspace_service
-    quelle = Path(workspace_service.__file__).read_text(encoding="utf-8")
-    block = quelle[quelle.index('"jobsuche_erneuern"'):]
-    block = block[:block.index("},")]
-    assert '"action_type": "prompt"' in block
-    assert '"action_label": "Jobsuche mit Claude"' in block
+    wege = workspace_service.readiness_stufe("jobsuche_erneuern")["wege"]
+    claude = [w for w in wege if w["weg"] == "claude"]
+    assert claude == [{"art": "prompt", "weg": "claude", "label": "Jobsuche mit Claude", "prompt": "/jobsuche_workflow"}]
+    assert wege[0]["label"] == "Jobsuche in PBP starten"
 
 
 def test_jeder_interne_start_knopf_sagt_intern():

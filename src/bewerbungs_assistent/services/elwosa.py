@@ -845,6 +845,42 @@ def speak(db, trigger_kind: str, ctx: Optional[dict] = None,
     return msg_id
 
 
+# ── #1370: "Schritt gewechselt" ─────────────────────────────────────────
+#
+# Elwosa kennt den naechsten Schritt aus der gemeinsamen Fuehrung
+# (services/workspace_service.py, #1364) und meldet, wenn der Mensch einen
+# Schritt abgeschlossen hat. Keine eigene Stufenlogik: gelesen wird die
+# fertige Antwort (Stufe, Kette). Hoechstens einmal je Wechsel (Merker im
+# Profil); kein Hard-Trigger, also mit Sperrfrist je Art und im
+# Frequenz-Regler.
+SCHRITT_MERKER = "elwosa_letzte_stufe"
+
+
+def schritt_melden(db, fuehrung: Optional[dict]) -> Optional[int]:
+    """Meldet einen abgeschlossenen Schritt. Rueckgabe: message_id oder None."""
+    f = fuehrung or {}
+    stufe = f.get("stage")
+    if not stufe:
+        return None
+    try:
+        alt = db.get_profile_setting(SCHRITT_MERKER, "") or ""
+    except Exception:
+        return None
+    if alt == stufe:
+        return None
+    db.set_profile_setting(SCHRITT_MERKER, stufe)
+    from .workspace_service import READINESS_STUFEN
+    # Ohne vorigen Stand (erster Aufruf) gibt es keinen alten Schritt und damit keine Zeile.
+    alter_schritt = (READINESS_STUFEN.get(alt) or {}).get("schritt")
+    kette = {k.get("id"): k for k in (f.get("kette") or [])}
+    # Nur ein abgeschlossener Schritt zaehlt — ein Rueckschritt (neue
+    # Stellen, faellige Nachfassung) ist kein Anlass fuer eine Zeile.
+    if not alter_schritt or (kette.get(alter_schritt) or {}).get("zustand") != "erledigt":
+        return None
+    naechster = next((k.get("name") for k in kette.values() if k.get("zustand") == "aktuell"), "")
+    return speak(db, "schritt_gewechselt", ctx={"title": naechster or "nichts Dringendes", "ref": stufe})
+
+
 def post_candidate(db, cand) -> Optional[int]:
     """v1.7.12 (#823, F37): postet einen Provider-Kandidaten regelkonform.
 

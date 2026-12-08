@@ -334,6 +334,17 @@ def ueberholt(job: dict, profil=None, kriterien=None) -> dict | None:
             "gruende_text": [GRUND_TEXT[g] for g in gruende]}
 
 
+def zustand_art(job: dict) -> str:
+    """Nur die Art des Zustands, ohne die Pruefung auf "ueberholt" (#1366:
+    die Fuehrung zaehlt ungesichtete Stellen und braucht keine Fingerabdruecke)."""
+    job = job or {}
+    if (job.get("analyse_urteil") or "").strip():
+        return BEURTEILT
+    if (job.get("gesichtet_am") or "").strip():
+        return GESICHTET
+    return UNGEPRUEFT
+
+
 def zustand(job: dict, profil=None, kriterien=None) -> dict:
     """In welchem der drei Zustaende steht diese Stelle (#948)?
 
@@ -341,14 +352,8 @@ def zustand(job: dict, profil=None, kriterien=None) -> dict:
     und keine fehlende Auskunft.
     """
     job = job or {}
-    urteil_wert = (job.get("analyse_urteil") or "").strip()
     gesichtet = (job.get("gesichtet_am") or "").strip()
-    if urteil_wert:
-        art = BEURTEILT
-    elif gesichtet:
-        art = GESICHTET
-    else:
-        art = UNGEPRUEFT
+    art = zustand_art(job)
     antwort = {"art": art, "text": ZUSTAND_TEXT[art]}
     if art == UNGEPRUEFT:
         return antwort

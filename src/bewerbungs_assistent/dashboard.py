@@ -229,6 +229,12 @@ def _build_workspace_summary() -> dict:
     # seinen naechsten Schritt liest.
     from .services.workspace_service import workspace_aus_db
     summary = workspace_aus_db(_db)
+    # #1370: Elwosa liest dieselbe Fuehrung und meldet einen abgeschlossenen Schritt (einmal je Wechsel).
+    try:
+        from .services import elwosa as _elwosa
+        _elwosa.schritt_melden(_db, summary.get("readiness"))
+    except Exception as exc:  # pragma: no cover - die Zusammenfassung darf daran nie scheitern
+        logger.debug("Elwosa-Schrittmeldung: %s", exc)
     # #683: ueberfaellige offene Aufgaben fuer die Dashboard-Warnung
     try:
         summary["ueberfaellige_aufgaben"] = _db.get_overdue_tasks()
@@ -7435,10 +7441,42 @@ def api_jobsuche_browser_quellen():
     from .services.search_service import aktive_quellen
     auswahl = aktive_quellen(_db) or []
     eintraege = browser_handoff.browser_quellen(_db, auswahl=auswahl)
+    # #1367: der Weg ohne Claude — je Quelle die Suche der Boerse mit dem
+    # ersten eigenen Suchbegriff (dieselbe Adresse wie im Auftrag an Claude).
+    from .job_scraper.handoff import build_handoff
+    ersatz = browser_handoff._suchkriterien_begriffe(_db)
+    for e in eintraege:
+        begriff = ((e.get("suchbegriffe") or ersatz or [""])[0])
+        try:
+            paket = build_handoff(e["key"], begriff)
+        except Exception:  # pragma: no cover - ein fehlender Link stoppt die Karte nicht
+            paket = {}
+        e["such_link"] = paket.get("url", "") if paket.get("status") == "handoff" else ""
+    # #1367: ausstehend seit dem letzten Suchlauf, und ob der Mensch den Teil uebersprungen hat
+    from .services.workspace_service import browser_stand
+    stand = browser_stand(_db, _db.get_profile_setting("last_search_at"), auswahl=auswahl)
     # #1436: Einklapp-Zustand der Karte und der Auftrag "Suche pflegen mit Claude".
     return {"quellen": eintraege, "prompt": browser_handoff.prompt(eintraege),
+            "ausstehend": stand["keys"], "uebersprungen": stand["uebersprungen"],
             "offen": browser_handoff.karte_offen(_db),
             "pflege_prompt": browser_handoff.pflege_prompt(browser_handoff.pflegbare_quellen(_db, auswahl=auswahl))}
+
+
+@app.put("/api/jobsuche/browser-quellen/ueberspringen")
+async def api_jobsuche_browser_quellen_ueberspringen(request: Request):
+    """Den Browser-Teil der Suche fuer den aktuellen Suchlauf ueberspringen (#1367).
+
+    Gilt bis zum naechsten Suchlauf; `ueberspringen: false` nimmt es zurueck.
+    """
+    from .services.workspace_service import browser_ueberspringen
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("ueberspringen"), bool):
+        return JSONResponse({"error": "ueberspringen muss true oder false sein"}, status_code=400)
+    stand = browser_ueberspringen(_db, body["ueberspringen"])
+    return {"status": "ok", "uebersprungen": stand["uebersprungen"], "offen": stand["offen"]}
 
 
 @app.put("/api/jobsuche/browser-quellen/offen")
@@ -7676,9 +7714,15 @@ def api_salary_stats():
 
 @app.get("/api/next-steps")
 def api_next_steps():
-    """Get personalized next action recommendations."""
-    steps = _db.get_next_steps()
-    return {"steps": steps}
+    """Der naechste Schritt aus der EINEN Rechnung (#1364).
+
+    Bis 1.8 lieferte der Endpunkt eine dritte, eigene Liste
+    (`database.get_next_steps`), die keine Oberflaeche aufrief. Jetzt liefert
+    er die Fuehrung aus `services/workspace_service.py` — dieselbe wie Karte,
+    Schritt-Leiste und `profil_status`.
+    """
+    from .services.workspace_service import fuehrung_aus_db
+    return {"readiness": fuehrung_aus_db(_db)}
 
 
 @app.get("/api/rejection-patterns")
@@ -11856,8 +11900,18 @@ async def api_hilfe_frage(request: Request):
 
     def _antworten():
         wissen = hilfe_suche.laden()
-        erg = hilfe_suche.antwort(data.get("frage", ""), vorherige, wissen)
-        erg["ki"] = hilfe_ki.anstossen(_db, erg, wissen, mit_ki=bool(data.get("mit_ki")))
+        # #1370: "Was jetzt?" beantwortet die gemeinsame Fuehrung (#1364); mit der
+        # lokalen KI geht die Lage (Stufe und Zahlen) als Kontext mit.
+        fuehrung = None
+        if hilfe_suche.ist_schrittfrage(data.get("frage", "")) or data.get("mit_ki"):
+            try:
+                from .services.workspace_service import fuehrung_aus_db
+                fuehrung = fuehrung_aus_db(_db)
+            except Exception:  # pragma: no cover - ohne Lage bleibt die Hilfe die Hilfe
+                fuehrung = None
+        erg = hilfe_suche.antwort(data.get("frage", ""), vorherige, wissen, fuehrung=fuehrung)
+        erg["ki"] = hilfe_ki.anstossen(_db, erg, wissen, mit_ki=bool(data.get("mit_ki")),
+                                       lage=hilfe_ki.lage_text(fuehrung))
         return erg
 
     return await run_in_threadpool(_antworten)

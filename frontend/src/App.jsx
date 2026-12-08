@@ -1266,20 +1266,14 @@ export default function App() {
     : profileOptions.find((item) => item.is_active)?.id || profileOptions[0]?.id || "";
   const currentProfile = profileOptions.find((p) => p.id === selectedProfileId);
   const currentProfileName = currentProfile?.display_name || "Kein Profil";
-  const showWizard =
-    !chrome.loading && !chrome.status?.has_profile && !chrome.wizardCompleted && wizardOpen;
+  // #1369: `showWizard` wurde hier berechnet und nirgends gelesen (ein nie angeschlossener Einrichtungs-Ablauf). Der Weg
+  // der Einrichtung steht jetzt in der Schritt-Leiste (#1365) und auf der Profilseite ("Was noch fehlt").
   const showProfileOnboarding =
     !chrome.loading &&
     chrome.status?.has_profile &&
     chrome.profileOnboarding?.started &&
     !chrome.profileOnboarding?.completed &&
     profileOnboardingOpen;
-  const showProfileOnboardingCta =
-    !chrome.loading &&
-    chrome.status?.has_profile &&
-    chrome.profileOnboarding?.started &&
-    !chrome.profileOnboarding?.completed &&
-    !showProfileOnboarding;
   const profileIsComplete = (chrome.workspace?.profile?.completeness || 0) >= 100;
   // G60 (#1087 B1): die Kopfleiste nur noch auf dem Dashboard — auf dem
   // Aufgaben-Tab standen vorher drei Bloecke, die nichts mit Aufgaben zu
@@ -1807,18 +1801,7 @@ export default function App() {
               </div>
             </div>
 
-            {showProfileOnboardingCta ? (
-              <div className="workspace-actions flex shrink-0 gap-2">
-                {/* G60 (#1087 B5): keine zweite Aktion fuer dieselbe Sache —
-                    der naechste Schritt steht in der Hinweiszone bzw. in der
-                    Karte "Naechster Schritt" darunter. */}
-                {showProfileOnboardingCta ? (
-                  <Button size="sm" variant="ghost" onClick={reopenProfileOnboarding}>
-                    Setup fortsetzen
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
+            {/* #1365: "Setup fortsetzen" ist in der Schritt-Leiste aufgegangen (Punkt "Einrichten"). */}
           </Card>
           </div>
         ) : null}

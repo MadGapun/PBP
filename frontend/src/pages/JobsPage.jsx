@@ -22,11 +22,13 @@ import {
   TextArea,
   TextInput,
 } from "@/components/ui";
-import { cn, formatCurrency, formatDateTime, textExcerpt } from "@/utils";
+import { cn, formatCurrency, formatDateTime, readinessTone, textExcerpt } from "@/utils";
 import { jobLinkInfo } from "@/lib/jobLink";
 import { kurzmarke as datenguetMarke } from "@/lib/datenguete";
 import AdaptiveHintBanner from "@/components/AdaptiveHintBanner";
 import BrowserHandoffKarte from "@/components/BrowserHandoffKarte";
+import SchrittLeiste from "@/components/SchrittLeiste";
+import { anschlussNachSichten } from "@/lib/schrittLeiste";
 import StellenHinweise from "@/components/StellenHinweise";
 import ZuerstProfil, { ZUERST_PROFIL_STATUS } from "@/components/ZuerstProfil";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
@@ -1152,8 +1154,14 @@ export default function JobsPage() {
       // fuer den Fall, dass der Toast schon weg ist.
       // #1095: ein ausgeloester Lerneffekt wird genannt, nicht verschwiegen
       const gelernt = (antwort?.lerneffekt || []).join(" ");
-      pushToast(gelernt ? `Stelle aussortiert. ${gelernt}` : "Stelle aussortiert.", "success", {
-        duration: gelernt ? 14000 : 9000,
+      // #1368 E7: nach der letzten noch nicht angesehenen Stelle sagt die Meldung, was jetzt dran ist (gemeinsame
+      // Fuehrung, #1364). Scheitert die Abfrage, bleibt es bei der kurzen Meldung.
+      let anschluss = "";
+      try {
+        anschluss = anschlussNachSichten((await optionalApi("/api/next-steps"))?.readiness);
+      } catch (_) { /* ohne Anschluss */ }
+      pushToast(["Stelle aussortiert.", gelernt, anschluss].filter(Boolean).join(" "), "success", {
+        duration: gelernt || anschluss ? 14000 : 9000,
         action: {
           label: "Rückgängig",
           onClick: () => holeZurueck(dismissed || { hash }),
@@ -1365,7 +1373,6 @@ export default function JobsPage() {
   // G62: "Filter (n)" — die Suche ist kein Filter im Klappfeld.
   const filterAnzahl = aktiveFilter.filter((f) => f.schluessel !== "query").length;
   const visibleDescriptionGaps = filteredJobs.filter(jobNeedsDescriptionAttention).length;
-  const searchNeedsRefresh = !chrome.searchStatus?.last_search || Number(chrome.searchStatus?.days_ago || 0) > 0;
   const jobsGuidance = (() => {
     // G63 (#1087 A6, C4): ohne Profil ist der naechste Schritt das Profil.
     if (!chrome.status?.has_profile) return ZUERST_PROFIL_STATUS;
@@ -1417,18 +1424,6 @@ export default function JobsPage() {
         })),
       };
     }
-    if (filters.view === "active" && listenTreffer === 0 && searchNeedsRefresh) {
-      return {
-        badge: "Suche",
-        tone: "danger",
-        title: "Erst die Jobsuche erneuern, dann wieder aussortieren",
-        description: "Die Suche ist veraltet oder noch nie gelaufen. Neue Treffer bringen jetzt mehr als noch feinere Filter.",
-        // #1049: der interne Lauf — "Jobsuche starten" hiess auch die
-        // Prompt-Karte, die Claude beauftragt.
-        actionLabel: "Jobsuche in PBP starten",
-        action: () => startJobsuche(),
-      };
-    }
     if (filters.view === "dismissed" && dismissedJobs.length > 0) {
       return {
         badge: "Review",
@@ -1437,20 +1432,14 @@ export default function JobsPage() {
         description: "Hier solltest du nur bewusst wiederherstellen, nicht wahllos zurückholen. Nutze die Gründe als Lernsignal für bessere Filter.",
       };
     }
-    // G63 (#1087 C4): "Auf Kurs" nur, wenn es auch etwas zu sichten gibt.
-    if (!aktivMeta.total) {
-      return {
-        badge: "Noch leer",
-        tone: "neutral",
-        title: "Noch keine Stellen",
-        description: "Die erste Jobsuche füllt die Liste. Sie startet über die Hinweiszone auf dem Dashboard oder hier unten.",
-      };
-    }
+    // #1365: ohne Besonderheit der Liste (Filter, Beschreibungen, Lauf) sagt die Zeile, was die gemeinsame Fuehrung
+    // sagt (#1364) - keine eigene Stufe mehr ("Noch leer", "Auf Kurs", "Suche veraltet").
+    const fuehrung = chrome.workspace?.readiness || {};
     return {
-      badge: "Auf Kurs",
-      tone: "success",
-      title: "Die Stellenliste ist arbeitsfähig",
-      description: "Prüfe jetzt die besten Treffer, bevor du neue Suchrunden startest. Erst sichten, dann bewerben, dann nachschärfen.",
+      badge: fuehrung.label || "Weiter",
+      tone: readinessTone(fuehrung.tone),
+      title: fuehrung.headline || "Deine Stellenliste",
+      description: fuehrung.begruendung || "",
     };
   })();
 
@@ -1514,6 +1503,9 @@ export default function JobsPage() {
       {/* #1049 (G50): was der interne Lauf ueberspringt, und der Weg zu
           Claude. `anlass` laedt neu, sobald eine Suche startet oder endet. */}
       <BrowserHandoffKarte anlass={searchJob.running ? 1 : 0} />
+
+      {/* #1365: der ganze Weg und der aktuelle Schritt - dieselbe Leiste wie auf der Startseite. */}
+      <SchrittLeiste ort="stellen" satz={false} />
 
       {/* #1184 (d): Treffer aus Google-Benachrichtigungen sind noch keine Stellen - eingeklappt, mit der Suche nach dem Original. */}
       <StellenHinweise anlass={reloadKey} />
@@ -2348,14 +2340,23 @@ export default function JobsPage() {
               title={filters.view === "active" ? "Keine aktiven Stellen" : "Keine aussortierten Stellen"}
               description={filters.view === "active" ? "Starte eine Jobsuche oder prüfe deine Suchbegriffe, um neue Stellen zu finden." : "Aussortierte Stellen kannst du hier wiederherstellen."}
               action={filters.view === "active" ? (
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <Button onClick={() => navigateTo("suche")}>Suchbegriffe öffnen</Button>
                   <Button variant="secondary" onClick={() => startJobsuche()}>
                     <Search size={15} />
                     Jobsuche in PBP starten
                   </Button>
+                  {/* #1368 E3: der zweite Weg - die Suche mit Claude (Browser-Quellen stehen in der Karte darueber) */}
+                  <Button variant="ghost" onClick={() => copyPrompt("/jobsuche_workflow")} data-leer-claude>
+                    <MitClaude>Jobsuche</MitClaude>
+                  </Button>
                 </div>
-              ) : null}
+              ) : (
+                // #1368 E5: auch die leere Ansicht "Aussortiert" fuehrt zurueck
+                <Button variant="secondary" onClick={() => setFilters((current) => ({ ...current, view: "active" }))} data-leer-zurueck>
+                  Zurück zur Liste
+                </Button>
+              )}
             />
           )}
 
