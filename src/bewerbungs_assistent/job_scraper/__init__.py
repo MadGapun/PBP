@@ -1720,6 +1720,13 @@ def run_search(db, job_id: str, params: dict):
     if duplicates_merged:
         logger.info("Cross-Source Duplikate entfernt: %d", duplicates_merged)
 
+    # #1334: jede Stufe, die Treffer aus der Liste nimmt, zaehlt sie hier.
+    # Die Bilanz am Ende muss aufgehen: geliefert = uebergeben + Verluste.
+    # Ein neuer Filter ohne Eintrag macht sie (und den Test) rot.
+    verluste: dict[str, int] = {}
+    alter_grenze_tage = None
+    verluste["im_lauf_doppelt"] = len(all_jobs) - len(unique)
+
     # v1.7.148 (#1141): Ohne Netz gaben ALLE Adapter bei einem Verbindungs-
     # fehler eine leere Liste zurueck (24 von 24 getestet) — der Lauf sah aus
     # wie „8 von 8 Quellen ok, keine neuen Stellen“, zaehlte als stiller
@@ -1844,6 +1851,8 @@ def run_search(db, job_id: str, params: dict):
             j for j in unique
             if (j.get("found_at") or j.get("veroeffentlicht_am") or "9999")[:10] >= cutoff_date
         ]
+        alter_grenze_tage = max_age_days
+        verluste["zu_alt"] = before_age - len(unique)
         if before_age > len(unique):
             logger.info(
                 "Stellenalter-Filter: %d von %d Stellen aelter als %d Tage entfernt (%s)",
@@ -2031,6 +2040,10 @@ def run_search(db, job_id: str, params: dict):
             filterstufen["kein_muss_keyword"] = ohne_muss
             filterstufen["unter_schwelle"] = max(
                 0, verworfen_schwelle - ohne_muss)
+    verluste["punkte_filter"] = before - len(unique)
+    if verluste.get("zu_alt"):
+        # #1334: auch im Trichter und in der Leer-Diagnose sichtbar.
+        filterstufen["zu_alt"] = verluste["zu_alt"]
     if before > len(unique):
         logger.info("Score-Filter: %d von %d Stellen verworfen (Score < %d, "
                     "davon %d ohne MUSS-Keyword)",
@@ -2039,6 +2052,8 @@ def run_search(db, job_id: str, params: dict):
     # === Post-Search Cleanup (#153, #154) ===
     cleanup = _post_search_cleanup(db, unique)
     unique = cleanup["jobs"]
+    for _k in ("duplikate_db", "blacklist", "bereits_bewertet"):
+        verluste[_k] = cleanup["stats"].get(_k, 0)
 
     # v1.7.22 (#941): Stufe 1 der Kaskade — erkannte Wiedergaenger
     # bekommen endlich eine Konsequenz. Vorher wurden sie erkannt, als
@@ -2053,8 +2068,10 @@ def run_search(db, job_id: str, params: dict):
                     _beworben.add(_a["job_hash"])
         except Exception:
             pass
+        _vor_automatik = len(unique)
         _erg = _automatik(db, unique, beworbene_hashes=_beworben)
         unique = _erg["jobs"]
+        verluste["wiedergaenger_ignoriert"] = _vor_automatik - len(unique)
         for _k, _v in _erg["zaehler"].items():
             if _v:
                 filterstufen[_k] = _v
@@ -2093,6 +2110,10 @@ def run_search(db, job_id: str, params: dict):
                         bewerten=lambda _z: calculate_score(_z, criteria))
     except Exception as _exc:  # pragma: no cover — nie den Lauf stoppen
         logger.warning("Kartenleser-Heilung uebersprungen (#1041): %s", _exc)
+
+    bilanz = laufbilanz(len(all_jobs), len(unique), verluste)
+    if bilanz["offen"]:
+        logger.warning("Suchlauf-Bilanz geht nicht auf (#1334): %s", bilanz)
 
     save_stats = db.save_jobs(unique) or {}
     new_per_source = save_stats.get("new_per_source", {}) if isinstance(save_stats, dict) else {}
@@ -2191,6 +2212,10 @@ def run_search(db, job_id: str, params: dict):
         pass
     if cleanup["stats"]:
         result_data["bereinigung"] = cleanup["stats"]
+    # #1334: wo die gelieferten Treffer geblieben sind - je Grund eine Zahl.
+    result_data["bilanz"] = bilanz
+    if alter_grenze_tage is not None:
+        result_data["alter_grenze_tage"] = alter_grenze_tage
     if any(filterstufen.values()):
         result_data["filterstufen"] = dict(filterstufen)
         # #813 AK 3: die knapp Gescheiterten als Stichprobe. Wer sieht,
@@ -2257,12 +2282,17 @@ def run_search(db, job_id: str, params: dict):
             details.append(f"{stats['bereits_beworben']} bereits beworben")
         msg_parts.append(f"Bereinigt: {', '.join(details)}")
 
+    _verlust_satz = bilanz_satz(bilanz, alter_grenze_tage)
+    if _verlust_satz:
+        msg_parts.append(_verlust_satz)
+
     # G17 (#744, v1.7.4): 0-Treffer-Diagnostik — sagen WARUM nichts kam,
     # statt einen Einsteiger mit "0 Stellen gefunden" raten zu lassen.
     if not unique:
         diagnose = zero_treffer_diagnose(
             stats, source_status, ok_count, error_count, timeout_count,
-            filterstufen=filterstufen, quellen_konfiguriert=len(quellen))
+            filterstufen=filterstufen, quellen_konfiguriert=len(quellen),
+            alter_grenze_tage=alter_grenze_tage)
         result_data["diagnose"] = diagnose
         msg_parts.append(diagnose)
 
@@ -2324,7 +2354,55 @@ _STUFEN_TEXT = {
     # #1250: ohne Anzeigentext sortiert die Automatik nicht aus.
     "wiedergaenger_ohne_text": (
         "wie frühere Wiedergänger, aber ohne Anzeigentext behalten"),
+    # #1334: der Altersfilter zaehlt mit.
+    "zu_alt": "älter als die Altersgrenze",
 }
+
+
+#: #1334: die Verlustgruende der Laufbilanz, in Klartext. Jeder Schluessel,
+#: den `run_search` in `verluste` schreibt, steht hier.
+VERLUST_TEXT = {
+    "im_lauf_doppelt": "im Lauf doppelt (dieselbe Anzeige aus mehreren Quellen)",
+    "zu_alt": "älter als die Altersgrenze",
+    "punkte_filter": "an Pflichtbegriffen oder Punkteschwelle gescheitert",
+    "duplikate_db": "schon in deiner Liste",
+    "blacklist": "auf deiner Sperrliste",
+    "bereits_bewertet": "früher schon aussortiert",
+    "wiedergaenger_ignoriert": "wie früher aussortierte Stellen (Wiedergänger)",
+}
+
+#: Diese Gruende nennt die Abschlussmeldung schon unter "Bereinigt".
+_VERLUST_SCHON_GEMELDET = ("duplikate_db", "blacklist", "bereits_bewertet")
+
+
+def laufbilanz(geliefert: int, uebergeben: int, verluste: dict) -> dict:
+    """Wo sind die gelieferten Treffer geblieben? (#1334)
+
+    `geliefert` sind alle Treffer der Quellen, `uebergeben` die, die zum
+    Speichern gehen. Die Differenz muss in `verluste` stehen, je Grund eine
+    Zahl. `offen` ist der Rest, den keine Stufe gezaehlt hat - er muss 0
+    sein; alles andere ist ein stiller Verlust.
+    """
+    gezaehlt = {k: int(v) for k, v in (verluste or {}).items() if v}
+    return {
+        "geliefert": int(geliefert),
+        "uebergeben": int(uebergeben),
+        "verluste": gezaehlt,
+        "offen": int(geliefert) - int(uebergeben) - sum(gezaehlt.values()),
+    }
+
+
+def bilanz_satz(bilanz: dict, alter_grenze_tage=None) -> str:
+    """Ein Satz fuer die Abschlussmeldung: was nicht uebernommen wurde (#1334)."""
+    teile = []
+    for k, n in sorted((bilanz or {}).get("verluste", {}).items(), key=lambda p: -p[1]):
+        if not n or k in _VERLUST_SCHON_GEMELDET:
+            continue
+        text = VERLUST_TEXT.get(k, k)
+        if k == "zu_alt" and alter_grenze_tage:
+            text = f"älter als {alter_grenze_tage} Tage"
+        teile.append(f"{n} {text}")
+    return ("Nicht übernommen: " + ", ".join(teile)) if teile else ""
 
 
 def _trichter_belege(stellen, schwelle, stichprobe=5):
@@ -2400,7 +2478,7 @@ def _trichter_belege(stellen, schwelle, stichprobe=5):
 
 def zero_treffer_diagnose(stats, source_status, ok_count, error_count,
                           timeout_count, filterstufen=None,
-                          quellen_konfiguriert=0) -> str:
+                          quellen_konfiguriert=0, alter_grenze_tage=None) -> str:
     """G17 (#744, v1.7.4): Erklaert, warum eine Suche 0 NEUE Stellen brachte.
 
     Prioritaet: (0) der Filter hat den Grossteil verworfen, (1) alles
@@ -2438,6 +2516,19 @@ def zero_treffer_diagnose(stats, source_status, ok_count, error_count,
                    "der Rest ist deaktiviert, defekt oder übersprungen. "
                    "scraper_diagnose() zeigt, welche.")
 
+    # #1334: hat (fast) alles der Altersfilter genommen, ist das keine Frage
+    # der Kriterien - die Meldung nennt die Grenze und den naechsten Schritt.
+    zu_alt = stufen.get("zu_alt", 0)
+    if zu_alt and zu_alt >= sum(stufen.values()) - zu_alt + entfernt:
+        grenze = f"{alter_grenze_tage} Tage" if alter_grenze_tage else "die Altersgrenze"
+        return (
+            f"Die Quellen lieferten Treffer, aber {zu_alt} davon waren älter "
+            f"als {grenze} und wurden deshalb nicht übernommen. Die Grenze "
+            "richtet sich nach dem Abstand zur letzten Suche (mindestens "
+            "7 Tage, beim ersten Lauf 21). Nächster Schritt: weitere Quellen "
+            "oder breitere Suchbegriffe bringen frischere Anzeigen; ein "
+            "späterer Lauf schaut entsprechend weiter zurück." + warnung
+        )
     if stufen and sum(stufen.values()) >= max(1, entfernt):
         teile = ", ".join(f"{v} {_STUFEN_TEXT.get(k, k)}"
                           for k, v in sorted(stufen.items(),
