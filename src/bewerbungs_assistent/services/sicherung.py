@@ -52,6 +52,9 @@ TAGE_BEHALTEN = 7
 WOCHEN_BEHALTEN = 4
 #: Ereignis-Sicherungen (vor dem Leeren, manuell ...) je Tag hoechstens so viele
 EREIGNISSE_JE_TAG = 5
+#: #1348: Sicherungen VOR einem Eingriff schuetzen einen Stand, den es danach nicht mehr gibt. Sie werden getrennt
+#: gezaehlt (je Tag hoechstens EREIGNISSE_JE_TAG), damit noch so viele manuelle Sicherungen sie nicht verdraengen.
+SCHUTZ_ANLAESSE = frozenset({"vor_leeren", "vor_zusammenfuehren", "vor_wiederherstellen", "vor_update"})
 #: Sicherheitsabstand zum Plattenende
 RESERVE_BYTES = 200 * 1024 * 1024
 
@@ -321,7 +324,7 @@ def rotieren(db, jetzt: datetime | None = None) -> list[str]:
     behalten: set[str] = set()
     grenze_tage = jetzt - timedelta(days=TAGE_BEHALTEN)
     taeglich_gesehen: set[str] = set()
-    ereignisse_je_tag: dict[str, int] = {}
+    ereignisse_je_tag: dict[tuple, int] = {}
     wochen: dict[tuple, str] = {}
     for e in alle:  # neueste zuerst
         t = datetime.fromisoformat(e["zeit"])
@@ -332,9 +335,11 @@ def rotieren(db, jetzt: datetime | None = None) -> list[str]:
                     taeglich_gesehen.add(tag)
                     behalten.add(e["name"])
             else:
-                n = ereignisse_je_tag.get(tag, 0)
+                # #1348: Schutz-Sicherungen und die uebrigen Ereignisse haben je eine eigene Grenze.
+                topf = (tag, e["anlass"] in SCHUTZ_ANLAESSE)
+                n = ereignisse_je_tag.get(topf, 0)
                 if n < EREIGNISSE_JE_TAG:
-                    ereignisse_je_tag[tag] = n + 1
+                    ereignisse_je_tag[topf] = n + 1
                     behalten.add(e["name"])
         else:
             woche = tuple(t.isocalendar())[:2]
