@@ -1497,7 +1497,7 @@ export default function JobsPage() {
       <BrowserHandoffKarte anlass={searchJob.running ? 1 : 0} />
 
       {/* #1365: der ganze Weg und der aktuelle Schritt - dieselbe Leiste wie auf der Startseite. */}
-      <SchrittLeiste ort="stellen" />
+      <SchrittLeiste ort="stellen" satz={false} />
 
       {/* #1184 (d): Treffer aus Google-Benachrichtigungen sind noch keine Stellen - eingeklappt, mit der Suche nach dem Original. */}
       <StellenHinweise anlass={reloadKey} />

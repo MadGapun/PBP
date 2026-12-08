@@ -193,10 +193,10 @@ READINESS_STUFEN: dict[str, dict] = {
         "schritt": "bewerten",
         "label": "Bewerten",
         "tone": "green",
-        "headline": "{gesichtet_n} angesehen, aber noch ohne Urteil.",
+        "headline": "{gesichtet_n} angesehen, aber noch nicht bewertet.",
         "description": "Halte fest, ob die Stelle passt: dann weißt du später, wo sich eine Bewerbung lohnt.",
-        "claude": ("{gesichtet_n} angesehen, aber noch ohne Urteil. Nach dem Lesen von Anzeige "
-                   "und Profil das Urteil mit stelle_urteil_speichern() festhalten."),
+        "claude": ("{gesichtet_n} angesehen, aber noch nicht bewertet. Nach dem Lesen von Anzeige "
+                   "und Profil die Bewertung mit stelle_urteil_speichern() festhalten."),
         "next_page": "stellen",
         "wege": [
             {"art": "seite", "weg": "selbst", "label": "Angesehene Stellen öffnen", "ziel": "stellen",
@@ -210,7 +210,7 @@ READINESS_STUFEN: dict[str, dict] = {
         "label": "Jetzt bewerben",
         "tone": "green",
         "headline": "{zu_bewerben_n} {zu_bewerben_passen} und {zu_bewerben_haben} noch keine Bewerbung.",
-        "description": "Vorgemerkt oder mit dem Urteil „passt“: hier lohnt sich jetzt die Bewerbung.",
+        "description": "Vorgemerkt oder als „passt“ bewertet: hier lohnt sich jetzt die Bewerbung.",
         "claude": ("{zu_bewerben_n} {zu_bewerben_passen} und {zu_bewerben_haben} noch keine Bewerbung: "
                    "stellen_anzeigen(); die Unterlagen mit workflow_starten(name='bewerbung_schreiben')."),
         "next_page": "stellen",
@@ -401,7 +401,7 @@ def _kette(f: dict, stufe: dict, bausteine: dict) -> list[dict]:
                    else f"{bausteine['such_titel']}, neue Stellen könnten da sein" if such_status == "veraltet"
                    else "Heute gesucht" if such_status == "aktuell" else "Stand der Suche unbekannt"),
         "sichten": f"{bausteine['ungesichtet_n']} noch nicht angesehen" if f.get("ungesichtet") else "Nichts Neues",
-        "bewerten": f"{_n(f.get('gesichtet'), 'Stelle', 'Stellen')} ohne Urteil" if f.get("gesichtet") else "Nichts offen",
+        "bewerten": f"{_n(f.get('gesichtet'), 'Stelle', 'Stellen')} noch nicht bewertet" if f.get("gesichtet") else "Nichts offen",
         "bewerben": f"{bausteine['zu_bewerben_n']} ohne Bewerbung" if f.get("zu_bewerben") else "Nichts offen",
         "nachfassen": f"{bausteine['faellig_n']} fällig" if f.get("faellig") else "Nichts fällig",
     }

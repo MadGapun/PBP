@@ -590,7 +590,7 @@ export default function DashboardPage() {
             ohne Zahl ist immer noch eine. */}
         {/* #1365: der aktuelle Schritt steht in der Schritt-Leiste (ganzer Weg, Hauptknopf, Weg mit Claude). Die Karte
             darunter traegt nur noch die Empfehlungen; sie entfaellt weiter, wenn der Block "Offen" ihre Aussage traegt. */}
-        <SchrittLeiste ort="start" />
+        <SchrittLeiste ort="start" satz={!readinessWirdVomBlockGetragen(workspaceReadiness.stage, offenAnzahl)} />
         {zeigeVollstaendigkeit || jobsWithoutDescription > 0 ? (
           <p className="mt-2 flex flex-wrap gap-3 px-1 text-xs" data-schritt-zusatz>
             {zeigeVollstaendigkeit ? <span className="text-muted">{profileCompleteness}% Profil vollständig</span> : null}

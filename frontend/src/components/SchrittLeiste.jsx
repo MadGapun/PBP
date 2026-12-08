@@ -25,7 +25,7 @@ function eingeklapptGemerkt() {
   try { return localStorage.getItem(SCHRITT_LEISTE_SCHLUESSEL) === "1"; } catch { return false; }
 }
 
-function WegKnopf({ weg, haupt, onKlick }) {
+function WegKnopf({ weg, haupt, onKlick, knapp = false }) {
   if (!weg) return null;
   return (
     <button
@@ -34,7 +34,8 @@ function WegKnopf({ weg, haupt, onKlick }) {
       data-weg-art={weg.art}
       onClick={() => onKlick(weg)}
       className={cn(
-        "inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-[13px] font-medium transition-colors",
+        "inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-[13px] font-medium transition-colors",
+        knapp ? "h-7" : "h-9",
         haupt ? "bg-teal/85 font-semibold text-shell hover:bg-teal/95" : "text-ink hover:bg-white/[0.06]"
       )}
     >
@@ -44,7 +45,8 @@ function WegKnopf({ weg, haupt, onKlick }) {
   );
 }
 
-export default function SchrittLeiste({ ort }) {
+// `satz=false`: der Satz steht schon daneben (Stellenseite: Zeile über der Liste; Startseite: Block "Offen" trägt ihn).
+export default function SchrittLeiste({ ort, satz = true }) {
   const { chrome, navigateTo, copyPrompt, startJobsuche, refreshChrome, pushToast, openProfileOnboarding } = useApp();
   const [eingeklappt, setEingeklappt] = useState(eingeklapptGemerkt);
   const mcp = chrome.status?.mcp_connection?.status;
@@ -93,7 +95,7 @@ export default function SchrittLeiste({ ort }) {
       data-schritt-leiste={ort}
       data-stufe={modell.stufe}
       data-eingeklappt={eingeklappt ? "ja" : "nein"}
-      className="glass-card rounded-2xl px-4 py-3"
+      className={cn("glass-card rounded-2xl px-4", satz ? "py-3" : "py-0.5")}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <ol className="flex min-w-0 flex-wrap items-center gap-1">
@@ -123,8 +125,8 @@ export default function SchrittLeiste({ ort }) {
             ))}
         </ol>
         <div className="ml-auto flex flex-wrap items-center gap-1">
-          <WegKnopf weg={modell.haupt} haupt onKlick={ausfuehren} />
-          {eingeklappt ? null : <WegKnopf weg={modell.neben} onKlick={ausfuehren} />}
+          <WegKnopf weg={modell.haupt} haupt knapp={!satz} onKlick={ausfuehren} />
+          {eingeklappt ? null : <WegKnopf weg={modell.neben} knapp={!satz} onKlick={ausfuehren} />}
           <button
             type="button"
             onClick={umschalten}
@@ -132,13 +134,13 @@ export default function SchrittLeiste({ ort }) {
             data-schritt-umschalten
             title={eingeklappt ? "Weg ganz zeigen" : "Weg einklappen"}
             aria-label={eingeklappt ? "Weg ganz zeigen" : "Weg einklappen"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-white/[0.06] hover:text-ink"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-xl text-muted hover:bg-white/[0.06] hover:text-ink"
           >
             {eingeklappt ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
           </button>
         </div>
       </div>
-      {eingeklappt ? null : (
+      {eingeklappt || !satz ? null : (
         <p className="mt-2 text-sm text-ink" data-schritt-satz>
           <span className="font-medium">{modell.titel}</span>
           {modell.begruendung && modell.begruendung !== modell.titel ? (
