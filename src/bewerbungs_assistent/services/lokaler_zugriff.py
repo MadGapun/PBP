@@ -151,7 +151,7 @@ def get_mit_nebenwirkung(pfad: str) -> bool:
 
 
 def _herkunft_aus_referer(referer: str) -> str:
-    """'http://localhost:8200/#x' -> 'http://localhost:8200'."""
+    """'http://localhost:PORT/#x' -> 'http://localhost:PORT'."""
     r = referer.strip().lower()
     schema, _, rest = r.partition("://")
     return f"{schema}://{rest.split('/', 1)[0].split('?', 1)[0].split('#', 1)[0]}" if rest else r
