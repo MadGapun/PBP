@@ -395,13 +395,27 @@ def beim_start_sichtbar(db) -> bool:
     return os.environ.get("BA_EXPERTENMODUS") == "1" or expertenmodus(db)
 
 
-def expertenmodus_setzen(db, an: bool) -> dict:
+def expertenmodus_setzen(db, an: bool, mcp=None) -> dict:
+    """Speichert die Einstellung und stellt, wenn ein Server angemeldet ist, die Sichtbarkeit sofort um.
+
+    Beide Wege (Werkzeug und Dashboard, #1454) landen hier: der Server bekommt die neue Liste und meldet sie jeder
+    verbundenen KI-Sitzung (`notifications/tools/list_changed`). Ob ein Programm die Meldung sofort uebernimmt, misst
+    die Client-Probe (#1454); bis dahin bleibt der Hinweis auf den Neustart stehen.
+    """
     db.set_setting("expertenmodus", bool(an))
     ausgeblendet_ = sorted(WARTUNG | ENTWICKLER)
+    gemeldet = None
+    ziel = mcp if mcp is not None else _SERVER["mcp"]
+    if ziel is not None:
+        try:
+            gemeldet = sichtbarkeit_umschalten(ziel, bool(an))
+        except Exception:  # noqa: BLE001 - die Einstellung ist gespeichert, der Neustart wirkt in jedem Fall
+            gemeldet = None
     return {
         "expertenmodus": bool(an),
         "werkzeuge": ausgeblendet_,
         "anzahl": len(ausgeblendet_),
+        "gemeldet": gemeldet,
         "wirkung": (
             f"{len(ausgeblendet_)} Wartungs- und Entwicklerwerkzeuge sind "
             + ("jetzt sichtbar." if an else "jetzt ausgeblendet.")
@@ -415,3 +429,92 @@ def sichtbarkeit_anwenden(mcp, an: bool) -> None:
         mcp.enable(tags=set(EXPERTEN_TAGS))
     else:
         mcp.disable(tags=set(EXPERTEN_TAGS))
+
+
+# ── Aenderungsmeldung an die KI (#1454, H49) ──────────────────────────────────────────────────────────────────────
+#
+# FastMCP blendet Werkzeuge mit `mcp.enable/disable` global um, meldet das aber keinem Client. Ohne Meldung fragt ein
+# Client die Liste erst bei der naechsten Gelegenheit neu ab (oft erst nach einem Neustart). Der Server kuendigt
+# `tools.listChanged` an; hier wird die Meldung tatsaechlich verschickt, an JEDE verbundene Sitzung, auch wenn das
+# Dashboard (eigener Thread) umschaltet.
+
+import asyncio as _asyncio
+import weakref as _weakref
+
+_SERVER: dict = {"mcp": None}
+_SITZUNGEN: "_weakref.WeakKeyDictionary" = _weakref.WeakKeyDictionary()
+
+
+def sitzung_merken(session, loop=None) -> None:
+    """Merkt sich eine MCP-Sitzung mit ihrer Ereignisschleife (schwach: eine geschlossene Sitzung faellt heraus)."""
+    if session is None:
+        return
+    try:
+        _SITZUNGEN[session] = loop or _asyncio.get_running_loop()
+    except (RuntimeError, TypeError):
+        pass
+
+
+def sitzung_bekannt(session) -> bool:
+    try:
+        return session in _SITZUNGEN
+    except TypeError:
+        return False
+
+
+def _sitzungs_middleware():
+    from fastmcp.server.middleware import Middleware
+
+    class SitzungMerken(Middleware):
+        """Merkt sich bei jeder Nachricht die Sitzung, damit eine Aenderung der Liste gemeldet werden kann."""
+
+        async def on_message(self, context, call_next):
+            ctx = getattr(context, "fastmcp_context", None)
+            try:
+                sitzung_merken(ctx.session if ctx is not None else None)
+            except Exception:  # noqa: BLE001 - ausserhalb einer Anfrage gibt es keine Sitzung
+                pass
+            return await call_next(context)
+
+    return SitzungMerken()
+
+
+def server_anmelden(mcp) -> None:
+    """Meldet den laufenden Server an: Umschalten wirkt dann auf ihn und wird den Sitzungen gemeldet."""
+    if getattr(mcp, "_pbp_sitzungen_gemerkt", False) is not True:
+        mcp.add_middleware(_sitzungs_middleware())
+        mcp._pbp_sitzungen_gemerkt = True
+    _SERVER["mcp"] = mcp
+
+
+def liste_geaendert_melden(warten_s: float = 2.0) -> int:
+    """Schickt `notifications/tools/list_changed` an alle bekannten Sitzungen. Gibt die Zahl der zugestellten Meldungen.
+
+    Laeuft der Aufruf in der Schleife einer Sitzung selbst, wird die Meldung dort eingeplant (und gezaehlt, sobald sie
+    eingeplant ist); aus einem anderen Thread wird auf die Zustellung gewartet.
+    """
+    try:
+        eigene = _asyncio.get_running_loop()
+    except RuntimeError:
+        eigene = None
+    zugestellt = 0
+    for session, loop in list(_SITZUNGEN.items()):
+        if loop is None or loop.is_closed():
+            continue
+        try:
+            if loop is eigene:
+                loop.create_task(session.send_tool_list_changed())
+                zugestellt += 1
+                continue
+            fut = _asyncio.run_coroutine_threadsafe(session.send_tool_list_changed(), loop)
+            fut.result(timeout=warten_s)
+            zugestellt += 1
+        except Exception:  # noqa: BLE001 - eine geschlossene Verbindung ist kein Fehler des Umschaltens
+            continue
+    return zugestellt
+
+
+def sichtbarkeit_umschalten(mcp, an: bool) -> int:
+    """Sichtbarkeit umstellen UND melden. Gibt die Zahl der benachrichtigten Sitzungen."""
+    sichtbarkeit_anwenden(mcp, an)
+    return liste_geaendert_melden()

@@ -307,6 +307,8 @@ register_prompts(mcp, db, logger)
 # H21 (#1087 G1): Wartungs- und Entwicklerwerkzeuge nur im Expertenmodus.
 from .services import werkzeug_katalog as _werkzeug_katalog
 _werkzeug_katalog.sichtbarkeit_anwenden(mcp, _werkzeug_katalog.beim_start_sichtbar(db))
+# #1454 (H49): Umschalten (auch aus dem Dashboard) wirkt auf diesen Server und wird jeder KI-Sitzung gemeldet.
+_werkzeug_katalog.server_anmelden(mcp)
 
 
 # ============================================================

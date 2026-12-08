@@ -2816,11 +2816,18 @@ def register(mcp, db, logger):
         Args:
             an: True zeigt die Werkzeuge, False blendet sie aus.
         """
-        ergebnis = _werkzeug_katalog.expertenmodus_setzen(db, bool(an))
+        ergebnis = _werkzeug_katalog.expertenmodus_setzen(db, bool(an), mcp=mcp)
+        # #1454: die eigene Sitzung bekommt die Meldung auch dann, wenn der Server sie noch nicht kennt
+        # (das Werkzeug laeuft in einem Worker-Thread von anyio; `from_thread` erreicht die Schleife der Sitzung).
         try:
-            _werkzeug_katalog.sichtbarkeit_anwenden(mcp, bool(an))
-        except Exception as exc:
-            logger.debug("Sichtbarkeit nicht sofort umgestellt: %s", exc)
+            from fastmcp.server.dependencies import get_context
+            import anyio.from_thread
+            sitzung = get_context().session
+            if not _werkzeug_katalog.sitzung_bekannt(sitzung):
+                anyio.from_thread.run(sitzung.send_tool_list_changed)
+                ergebnis["gemeldet"] = (ergebnis.get("gemeldet") or 0) + 1
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Aenderung der Werkzeugliste nicht gemeldet: %s", exc)
         return ergebnis
 
     @mcp.tool()
@@ -3065,6 +3072,24 @@ def register(mcp, db, logger):
             tools_gesamt, tools_sichtbar = _werkzeugzahlen(mcp)
         except Exception:
             tools_gesamt = tools_sichtbar = None
+        # #1453 (H48): die Grundlast, die bei jeder Nachricht mitgeht (eine Rechnung: services/grundlast.py)
+        grundlast_info = None
+        try:
+            from ..services import grundlast as _grundlast
+            _m = _grundlast.messen_sync(mcp)
+            grundlast_info = {
+                "zeichen_sichtbar": _m["sichtbar"]["zeichen"],
+                "zeichen_alle": _m["alle"]["zeichen"],
+                "werkzeuge_sichtbar": _m["sichtbar"]["werkzeuge"],
+                "tokens_geschaetzt": _m["sichtbar"]["tokens_geschaetzt"],
+                "einheit": "Zeichen",
+                "bedeutung": (
+                    "So viel Text schickt PBP bei jeder Nachricht als Werkzeugliste an die KI, bevor etwas gefragt "
+                    "wurde. Ob ein Programm die Liste vollständig mitschickt oder Werkzeuge erst bei Bedarf "
+                    "nachlädt, hängt vom Programm ab."),
+            }
+        except Exception:
+            grundlast_info = None
 
         if not kategorie:
             if tools_gesamt:
@@ -3089,6 +3114,7 @@ def register(mcp, db, logger):
                 "tools_gesamt": tools_gesamt,
                 "tools_sichtbar": tools_sichtbar,
                 "tools_kuratiert": tools_kuratiert,
+                "grundlast": grundlast_info,
                 "tools_hinweis": (
                     f"{tools_kuratiert} kuratierte Haupt-Tools sind in den "
                     f"Kategorien gelistet. Die restlichen "
