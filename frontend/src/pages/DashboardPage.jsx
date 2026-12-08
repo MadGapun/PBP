@@ -19,6 +19,7 @@ import { useApp } from "@/app-context";
 import { berlinDayDiff, berlinTimeOfDay } from "@/lib/relativeDate";
 import { buildAnnualSalaryMetrics, gehaltsKacheln, grundlagenText } from "@/lib/gehaltsKennzahl";
 import { readinessWirdVomBlockGetragen, zeigeProfilKpi } from "@/lib/dashboardRegeln";
+import SchrittLeiste from "@/components/SchrittLeiste";
 import { punkteText, punkteWert, scoreText } from "@/lib/score";
 import { bewerbungenProWoche, KEIN_GEHALT, topStellen, WOCHEN_ANSICHTEN } from "@/lib/kennzahlen";
 import { FILTER_TOP_STELLEN, listenParameter } from "@/pages/JobsPage";
@@ -40,7 +41,6 @@ import {
   cn,
   extractEmailAddress,
   formatDate,
-  readinessTone,
 } from "@/utils";
 import AdaptiveHintBanner from "@/components/AdaptiveHintBanner";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
@@ -588,49 +588,18 @@ export default function DashboardPage() {
             Nachfassaktionen". #976 verlangte, keine ZAEHLUNGEN zu
             wiederholen; das war zu eng gelesen. Eine Wiederholung
             ohne Zahl ist immer noch eine. */}
-        {readinessWirdVomBlockGetragen(workspaceReadiness.stage, offenAnzahl) ? null : (
+        {/* #1365: der aktuelle Schritt steht in der Schritt-Leiste (ganzer Weg, Hauptknopf, Weg mit Claude). Die Karte
+            darunter traegt nur noch die Empfehlungen; sie entfaellt weiter, wenn der Block "Offen" ihre Aussage traegt. */}
+        <SchrittLeiste ort="start" />
+        {zeigeVollstaendigkeit || jobsWithoutDescription > 0 ? (
+          <p className="mt-2 flex flex-wrap gap-3 px-1 text-xs" data-schritt-zusatz>
+            {zeigeVollstaendigkeit ? <span className="text-muted">{profileCompleteness}% Profil vollständig</span> : null}
+            {jobsWithoutDescription > 0 ? <span className="text-amber">{jobsWithoutDescription} Treffer mit unsicherem Score</span> : null}
+          </p>
+        ) : null}
+        {readinessWirdVomBlockGetragen(workspaceReadiness.stage, offenAnzahl) || !(todoItems.length > 0 || workspaceTodos.length > 0) ? null : (
         <Card className="rounded-2xl">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={readinessTone(workspaceReadiness.tone)}>{workspaceReadiness.label || "Nächster Schritt"}</Badge>
-                {zeigeVollstaendigkeit ? (
-                  <span className="text-xs text-muted">{profileCompleteness}% Profil vollständig</span>
-                ) : null}
-                {jobsWithoutDescription > 0 ? (
-                  <span className="text-xs text-amber">{jobsWithoutDescription} Treffer mit unsicherem Score</span>
-                ) : null}
-              </div>
-              {/* #976 Befund 1 / #984: vier Etiketten fuer eine Aussage
-                  (Badge, Kicker, Headline, Beschreibung). Der Kicker
-                  erklaerte die Karte, das Badge wiederholte das Thema,
-                  die Beschreibung sagte die Headline in anderen Worten.
-                  Uebrig bleibt, was Information traegt: die Aussage und
-                  die Aktion daneben. */}
-              <h2 className="mt-3 text-base font-semibold text-ink">{workspaceReadiness.headline || "Weiter im Prozess"}</h2>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              {/* #1371: bei "Jobsuche erneuern" dieselbe Hauptaktion wie der Banner
-                  (Suche in PBP); der Weg über Claude steht daneben. */}
-              {workspaceReadiness.stage === "jobsuche_erneuern" ? (
-                <>
-                  <Button size="sm" variant="secondary" onClick={() => startJobsuche()}>
-                    Jobsuche in PBP starten
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => runWorkspaceAction(workspaceReadiness)}>
-                    {workspaceReadiness.action_label}
-                  </Button>
-                </>
-              ) : workspaceReadiness.action_label && workspaceReadiness.action_target !== "dashboard" ? (
-                <Button size="sm" variant="secondary" onClick={() => runWorkspaceAction(workspaceReadiness)}>
-                  {workspaceReadiness.action_label}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
-          {(todoItems.length > 0 || workspaceTodos.length > 0) && (
-            <div className="mt-4 grid gap-2">
+            <div className="grid gap-2">
               {todoItems.map((todo) => (
                 <div
                   key={todo.id}
@@ -674,7 +643,6 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
-          )}
         </Card>
         )}
       </>

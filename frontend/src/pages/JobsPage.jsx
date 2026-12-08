@@ -21,11 +21,12 @@ import {
   TextArea,
   TextInput,
 } from "@/components/ui";
-import { cn, formatCurrency, formatDateTime, textExcerpt } from "@/utils";
+import { cn, formatCurrency, formatDateTime, readinessTone, textExcerpt } from "@/utils";
 import { jobLinkInfo } from "@/lib/jobLink";
 import { kurzmarke as datenguetMarke } from "@/lib/datenguete";
 import AdaptiveHintBanner from "@/components/AdaptiveHintBanner";
 import BrowserHandoffKarte from "@/components/BrowserHandoffKarte";
+import SchrittLeiste from "@/components/SchrittLeiste";
 import StellenHinweise from "@/components/StellenHinweise";
 import ZuerstProfil, { ZUERST_PROFIL_STATUS } from "@/components/ZuerstProfil";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
@@ -1364,7 +1365,6 @@ export default function JobsPage() {
   // G62: "Filter (n)" — die Suche ist kein Filter im Klappfeld.
   const filterAnzahl = aktiveFilter.filter((f) => f.schluessel !== "query").length;
   const visibleDescriptionGaps = filteredJobs.filter(jobNeedsDescriptionAttention).length;
-  const searchNeedsRefresh = !chrome.searchStatus?.last_search || Number(chrome.searchStatus?.days_ago || 0) > 0;
   const jobsGuidance = (() => {
     // G63 (#1087 A6, C4): ohne Profil ist der naechste Schritt das Profil.
     if (!chrome.status?.has_profile) return ZUERST_PROFIL_STATUS;
@@ -1416,18 +1416,6 @@ export default function JobsPage() {
         })),
       };
     }
-    if (filters.view === "active" && listenTreffer === 0 && searchNeedsRefresh) {
-      return {
-        badge: "Suche",
-        tone: "danger",
-        title: "Erst die Jobsuche erneuern, dann wieder aussortieren",
-        description: "Die Suche ist veraltet oder noch nie gelaufen. Neue Treffer bringen jetzt mehr als noch feinere Filter.",
-        // #1049: der interne Lauf — "Jobsuche starten" hiess auch die
-        // Prompt-Karte, die Claude beauftragt.
-        actionLabel: "Jobsuche in PBP starten",
-        action: () => startJobsuche(),
-      };
-    }
     if (filters.view === "dismissed" && dismissedJobs.length > 0) {
       return {
         badge: "Review",
@@ -1436,20 +1424,14 @@ export default function JobsPage() {
         description: "Hier solltest du nur bewusst wiederherstellen, nicht wahllos zurückholen. Nutze die Gründe als Lernsignal für bessere Filter.",
       };
     }
-    // G63 (#1087 C4): "Auf Kurs" nur, wenn es auch etwas zu sichten gibt.
-    if (!aktivMeta.total) {
-      return {
-        badge: "Noch leer",
-        tone: "neutral",
-        title: "Noch keine Stellen",
-        description: "Die erste Jobsuche füllt die Liste. Sie startet über die Hinweiszone auf dem Dashboard oder hier unten.",
-      };
-    }
+    // #1365: ohne Besonderheit der Liste (Filter, Beschreibungen, Lauf) sagt die Zeile, was die gemeinsame Fuehrung
+    // sagt (#1364) - keine eigene Stufe mehr ("Noch leer", "Auf Kurs", "Suche veraltet").
+    const fuehrung = chrome.workspace?.readiness || {};
     return {
-      badge: "Auf Kurs",
-      tone: "success",
-      title: "Die Stellenliste ist arbeitsfähig",
-      description: "Prüfe jetzt die besten Treffer, bevor du neue Suchrunden startest. Erst sichten, dann bewerben, dann nachschärfen.",
+      badge: fuehrung.label || "Weiter",
+      tone: readinessTone(fuehrung.tone),
+      title: fuehrung.headline || "Deine Stellenliste",
+      description: fuehrung.begruendung || "",
     };
   })();
 
@@ -1513,6 +1495,9 @@ export default function JobsPage() {
       {/* #1049 (G50): was der interne Lauf ueberspringt, und der Weg zu
           Claude. `anlass` laedt neu, sobald eine Suche startet oder endet. */}
       <BrowserHandoffKarte anlass={searchJob.running ? 1 : 0} />
+
+      {/* #1365: der ganze Weg und der aktuelle Schritt - dieselbe Leiste wie auf der Startseite. */}
+      <SchrittLeiste ort="stellen" />
 
       {/* #1184 (d): Treffer aus Google-Benachrichtigungen sind noch keine Stellen - eingeklappt, mit der Suche nach dem Original. */}
       <StellenHinweise anlass={reloadKey} />
