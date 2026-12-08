@@ -8,7 +8,7 @@
     "dev": "pnpm exec vite",
     "build": "pnpm exec vite build",
     "preview": "pnpm exec vite preview",
-    "test": "node src/lib/relativeDate.test.mjs && node src/lib/jobLink.test.mjs"
+    "test": "node node-tests.mjs"
   },
   "keywords": [],
   "author": "",

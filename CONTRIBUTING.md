@@ -15,7 +15,7 @@ source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[all,dev]"
 playwright install chromium
 
-# Tests ausführen
+# Tests ausführen (immer mit dem Python der .venv: FastMCP 3 ist Pflicht)
 python -m pytest tests/ -q
 
 # Dashboard starten
@@ -25,7 +25,11 @@ python start_dashboard.py   # → http://localhost:8200
 cd frontend
 pnpm install
 pnpm run dev                # → http://localhost:5173
+pnpm test                   # alle Node-Tests der Oberfläche
 ```
+
+Gebaut wird die Oberfläche mit pnpm (`pnpm exec vite build`); die gebauten Dateien unter
+`src/bewerbungs_assistent/static/dashboard/assets/` entstehen beim Release, nicht in jedem Pull Request.
 
 ## Wie du beitragen kannst
 
@@ -45,23 +49,23 @@ Nutze das [Feature-Template](https://github.com/MadGapun/PBP/issues/new?template
 2. Erstelle einen **Branch** von `main`: `git checkout main && git checkout -b feature/mein-feature`
    (betrifft der Fehler auch die stabile Version, siehe unten)
 3. Entwickle und teste lokal
-4. Stelle sicher, dass alle Tests grün sind: `python -m pytest tests/ -q`
+4. Stelle sicher, dass alle Tests grün sind: `python -m pytest tests/ -q` und `cd frontend && pnpm test`
 5. Erstelle einen **Pull Request** gegen `main`
 
 ### Branch-Strategie
 
 ```
-main            → Laufende Entwicklung = die Beta-Linie (1.8.0-beta.N, "Pre-release" auf GitHub)
-hotfix/v1.7.N   → Die stabile Linie (1.7.x, "Latest" auf GitHub)
+main            → Laufende Entwicklung der nächsten Linie (Vorabversionen als "Pre-release" auf GitHub)
+hotfix/v1.8.N   → Die stabile Linie (1.8.x, "Latest" auf GitHub)
 feature/*       → Einzelne Features/Bugfixes, werden nach main gemergt
 ```
 
-- **Stabile Releases** (z.B. `v1.7.148`) entstehen auf einem Zweig `hotfix/v1.7.N`, der vom Tag
-  der vorigen stabilen Version abzweigt, und werden dort getaggt → GitHub "Latest Release"
-- **Beta-Releases** (z.B. `v1.8.0-beta.15`) werden auf `main` getaggt → GitHub "Pre-release". Solange ein großer Pull Request
-  noch nicht gemergt ist, wird auf dessen Zweig getaggt (so `v1.8.0-beta.16` auf `feature/v18-firmen-1080`).
-- **Ein Fehler, der auch die stabile Version betrifft**, gehört zuerst in die 1.7-Linie
-  (`hotfix/…`) und danach per Rückführung nach `main` — nicht nur in die Beta, die kaum jemand
+- **Stabile Releases** (z.B. `v1.8.14`) entstehen auf einem Zweig `hotfix/v1.8.N`, der vom Tag
+  der vorigen stabilen Version abzweigt, und werden dort getaggt → GitHub "Latest Release".
+  Die Linie 1.7 endet mit v1.7.159 (Zweige `hotfix/v1.7.N`).
+- **Vorabversionen** (z.B. `v1.9.0-beta.1`) werden auf `main` getaggt → GitHub "Pre-release".
+- **Ein Fehler, der auch die stabile Version betrifft**, gehört zuerst in die stabile Linie
+  (`hotfix/…`) und danach per Rückführung nach `main` — nicht nur in die Vorabversion, die kaum jemand
   nutzt. Gib im Pull Request an, ob der Fehler die stabile Version betrifft.
 
 ### Tipp für die Zusammenarbeit mit Claude/Codex
@@ -89,7 +93,9 @@ refactor: Kurze Beschreibung # Refactoring ohne Funktionsänderung
 
 - Neue Features sollten Tests haben
 - Tests liegen in `tests/`
-- Ausführen: `python -m pytest tests/ -q`
+- Ausführen: `python -m pytest tests/ -q` (Python der `.venv`), Node-Tests mit `cd frontend && pnpm test`
+- Jede Datenbank in einem Test liegt unter `BA_DATA_DIR` (die Fixture `tmp_db` in `tests/conftest.py` macht das);
+  ein Test darf nie die echte Datenbank öffnen
 - Browser-Tests brauchen Playwright: `playwright install chromium`
 
 ### Projektstruktur
@@ -103,9 +109,11 @@ src/bewerbungs_assistent/
 ├── dashboard.py    ← FastAPI + REST-API
 └── server.py       ← MCP-Server (Composition Root)
 
-frontend/           ← React 19 + Vite + Tailwind
+frontend/           ← React + Vite + Tailwind
 tests/              ← pytest Test-Suite
 ```
+
+Mehr dazu: [So ist PBP gebaut](docs/architecture.md).
 
 ## Fragen?
 
