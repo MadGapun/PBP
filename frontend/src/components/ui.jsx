@@ -615,6 +615,8 @@ export function useDialogFokus(ref, aktiv, beiEscape) {
     function taste(event) {
       if (offeneDialoge[offeneDialoge.length - 1] !== kennung || !ref.current) return;
       if (event.key === "Escape") {
+        // #1376: hat ein Feld im Dialog Escape schon verbraucht (Bearbeiten abbrechen), bleibt der Dialog offen.
+        if (event.defaultPrevented) return;
         event.preventDefault();
         escapeRef.current?.();
         return;
