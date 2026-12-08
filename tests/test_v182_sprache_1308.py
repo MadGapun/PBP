@@ -194,7 +194,8 @@ def test_bulk_trifft_englisch_aber_nie_unbekannt(umgebung):
     assert erg["vorschau"][0]["hash"].startswith("s1308en") and erg["vorschau"][0]["sprache"] == "en"
     assert erg["sprache_unbekannt_im_bestand"] == 1
     echt = _call(mcp, "stellen_bulk_bewerten", {"bewertung": "passt_nicht", "gruende": ["sonstiges"],
-                                                "sprache": ["en"], "dry_run": False})
+                                                "sprache": ["en"], "dry_run": False,
+                                                "begruendung": "Englische Anzeige."})
     assert echt["bearbeitet"] == 1
     aktiv = {j["hash"] for j in db.get_active_jobs()}
     assert aktiv == {"s1308de", "s1308kurz", "s1308fr"}

@@ -101,6 +101,9 @@ def test_bulk_mit_begruendung_und_pflicht_bei_sonstiges(db):
     ohne = w["stellen_bulk_bewerten"]("passt_nicht", gruende=["sonstiges"], firma="Beispiel",
                                       dry_run=False)
     assert ohne["feld"] == "begruendung"
+    # Die Vorschau zeigt die Treffer auch ohne Begruendung; die Pflicht gilt beim Anwenden.
+    vorschau = w["stellen_bulk_bewerten"]("passt_nicht", gruende=["sonstiges"], firma="Beispiel")
+    assert vorschau.get("anzahl_treffer") == 3, vorschau
     mit = w["stellen_bulk_bewerten"]("passt_nicht", gruende=["sonstiges"], firma="Beispiel",
                                      dry_run=False, begruendung="Firma zieht um, Standort offen.")
     assert mit.get("bearbeitet") == 3, mit

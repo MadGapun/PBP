@@ -770,7 +770,7 @@ def register(mcp, db, logger):
             grund: Einzelner Grund bei passt_nicht (Legacy, nutze besser gruende)
             gruende: Gründe bei passt_nicht. Nur eingeschaltete Gründe, maßgeblich
                 ist verfuegbare_gruende der Antwort (ablehnungsgruende_anzeigen).
-            begruendung: Freitext, warum (Pflicht bei 'sonstiges'). Kein Grund-Ersatz.
+            begruendung: Freitext, warum (Pflicht bei 'sonstiges').
         """
         # #695: Existenz-Guard — vorher meldete das Tool bei unbekanntem Hash
         # "aussortiert"/"als_passend_markiert" und zaehlte sogar die
@@ -1240,7 +1240,7 @@ def register(mcp, db, logger):
             bewertung: 'passt' oder 'passt_nicht'
             grund / gruende: wie bei stelle_einordnen. ABLEHNUNGSGRUENDE-Liste
                 gilt analog. KI darf KEINE eigenen Gruende erfinden.
-            begruendung: Freitext für alle Treffer (Pflicht bei 'sonstiges').
+            begruendung: Freitext (Pflicht bei 'sonstiges').
             dry_run: bei True (Default) wird NICHTS verändert, nur Preview.
                 Bei False: alle Treffer werden tatsächlich bewertet.
             min_score / max_score: Score-Bereich (None = unbegrenzt)
@@ -1308,7 +1308,8 @@ def register(mcp, db, logger):
             if "fehler" in geprueft:
                 return geprueft
             reason_list = geprueft["gruende"]
-            fehlt = _begruendung_fehlt(reason_list, begruendung)
+            # Die Vorschau zeigt erst, was getroffen wird; die Pflicht gilt beim Anwenden.
+            fehlt = None if dry_run else _begruendung_fehlt(reason_list, begruendung)
             if fehlt:
                 return fehlt
 
