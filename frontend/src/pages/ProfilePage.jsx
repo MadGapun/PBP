@@ -49,6 +49,7 @@ import {
 import { cn, docTypeLabel, formatDateTime, normalizeMonthDate } from "@/utils";
 import { SCORE_BEDEUTUNG } from "@/lib/score";
 import { zahlOderVorgabe } from "@/lib/zahl";
+import { zahlDe } from "@/lib/anzeige";
 import { ANSTELLUNGSFORM_TEXT } from "@/lib/stellenAngaben";
 
 const EMPTY_PROFILE = {
@@ -1260,7 +1261,7 @@ export default function ProfilePage({ bereich = "profil" }) {
     return Math.max(0, Math.min(10, numeric));
   };
 
-  const formatWeightValue = (value) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
+  const formatWeightValue = (value) => zahlDe(value);
 
   const nudgeWeight = (key, delta) => {
     setCriteriaDraft((current) => ({

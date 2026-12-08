@@ -54,6 +54,18 @@ GRUND_TEXT = {
     "sonstiges": "Sonstiges",
 }
 
+# #1344: Eintraege im Verlauf einer Bewerbung, die kein Bewerbungsstatus sind
+# (Notiz, Dokument, Mail, Termin). Sonst stand der Schluessel als Wort da.
+EREIGNIS_TEXT = {
+    "notiz": "Notiz",
+    "bearbeitet": "Bearbeitet",
+    "dokument": "Dokument",
+    "stil_tracking": "Anschreiben-Stil",
+    "email_eingang": "E-Mail erhalten",
+    "email_ausgang": "E-Mail gesendet",
+    "termin_erstellt": "Termin angelegt",
+}
+
 BEWERBUNGSART_TEXT = {
     "mit_dokumenten": "mit Unterlagen",
     "elektronisch": "per E-Mail",
@@ -66,8 +78,15 @@ def _schluessel(wert) -> str:
 
 
 def status_text(wert) -> str:
+    """Ein Status oder ein Eintrag des Verlaufs als Wort; Unbekanntes lesbar, nie mit Unterstrich."""
     roh = str(wert or "").strip()
-    return STATUS_TEXT.get(_schluessel(roh), roh.replace("_", " "))
+    schluessel = _schluessel(roh)
+    if schluessel in STATUS_TEXT:
+        return STATUS_TEXT[schluessel]
+    if schluessel in EREIGNIS_TEXT:
+        return EREIGNIS_TEXT[schluessel]
+    text = roh.replace("_", " ")
+    return text[:1].upper() + text[1:]
 
 
 def grund_text(wert, katalog=()) -> str:

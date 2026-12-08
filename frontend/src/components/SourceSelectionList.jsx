@@ -4,11 +4,12 @@ import { AlertTriangle, Ban, CheckCircle2, Clock, ExternalLink, LoaderCircle, Vo
 
 import { Badge, Button, Card, CheckboxInput } from "@/components/ui";
 import { WEG_BROWSER, quellenBadges } from "@/lib/quellenBadges";
+import { zahlDe } from "@/lib/anzeige";
 
 function healthBadge(health) {
   if (!health || !health.last_run) return null;
   const count = health.last_count ?? 0;
-  const time = health.avg_time_s ? ` / ${health.avg_time_s.toFixed(1)}s` : "";
+  const time = health.avg_time_s ? ` / ${zahlDe(health.avg_time_s)} s` : "";
   switch (health.badge) {
     case "ok":
       return (

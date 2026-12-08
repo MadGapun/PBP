@@ -24,6 +24,36 @@ export const GRUND_TEXT = {
   sonstiges: "Sonstiges",
 };
 
+// #1344: Eintraege im Verlauf, die kein Bewerbungsstatus sind. Gegenstueck
+// `EREIGNIS_TEXT` in services/anzeigenamen.py; ein Test haelt beide gleich.
+export const EREIGNIS_TEXT = {
+  notiz: "Notiz",
+  bearbeitet: "Bearbeitet",
+  dokument: "Dokument",
+  stil_tracking: "Anschreiben-Stil",
+  email_eingang: "E-Mail erhalten",
+  email_ausgang: "E-Mail gesendet",
+  termin_erstellt: "Termin angelegt",
+};
+
+/** Ein Schluessel ohne Eintrag lesbar: "neuer_wert" -> "Neuer wert" (nie mit Unterstrich). */
+export function lesbar(wert) {
+  const text = String(wert ?? "").trim().replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Eine Zahl im deutschen Format: 1234.5 -> "1.234,5"; hoechstens `stellen` Nachkommastellen. */
+export function zahlDe(wert, stellen = 1) {
+  const n = Number(wert);
+  if (wert == null || wert === "" || !Number.isFinite(n)) return "–";
+  return new Intl.NumberFormat("de-DE", { maximumFractionDigits: stellen }).format(n);
+}
+
+/** "1 Tag" / "2 Tage" — Einzahl und Mehrzahl. */
+export function anzahlText(n, einzahl, mehrzahl) {
+  return `${zahlDe(n, 0)} ${Number(n) === 1 ? einzahl : mehrzahl}`;
+}
+
 export const BEWERBUNGSART_TEXT = {
   mit_dokumenten: "mit Unterlagen",
   elektronisch: "per E-Mail",

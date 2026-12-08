@@ -19,7 +19,7 @@ import MailQuelleCard from "@/components/MailQuelleCard";
 import ApiWegKarte from "@/components/ApiWegKarte";
 import { datenflussApi } from "@/lib/apiWeg";
 import SourceSelectionList from "@/components/SourceSelectionList";
-import { grundText, klartext } from "@/lib/anzeige";
+import { grundText, klartext, zahlDe } from "@/lib/anzeige";
 import { SETTINGS_REITER } from "@/lib/einstellungenReiter";
 import SuchbegriffeJeQuelle from "@/components/SuchbegriffeJeQuelle";
 import { schluesselHinweis } from "@/lib/quellenBadges";
@@ -3084,8 +3084,8 @@ function TestConnectionBlock() {
 function formatBytes(bytes) {
   if (!bytes) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024) return `${zahlDe(bytes / 1024)} KB`;
+  return `${zahlDe(bytes / (1024 * 1024))} MB`;
 }
 
 // v1.8.0-beta.0 (#751 I10): Erweiterungen-Tab — optionale Komponenten
