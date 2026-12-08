@@ -60,8 +60,23 @@ def skill_stand(skill: dict | None) -> dict:
 
     `level_aktuell` ist None, wenn der Skill ruht und kein heutiges Niveau
     eingetragen ist: dann steht nichts fest, und es ist nachzufragen.
+
+    #1379: eine Stufe aus einem Import (`eingeschaetzt` = 0) ist ein Platzhalter,
+    keine Angabe des Menschen. Sie gilt als unbekannt: `level_aktuell` und
+    `level_spitze` sind None, `eingeschaetzt` ist False, `stand` sagt es.
     """
     s = skill or {}
+    if not ist_eingeschaetzt(s):
+        return {
+            "level_aktuell": None,
+            "level_spitze": None,
+            "ruht": _jahr_oder_stufe(s.get("end_year")) is not None,
+            "seit": _jahr_oder_stufe(s.get("start_year")),
+            "bis": _jahr_oder_stufe(s.get("end_year")),
+            "zuletzt_genutzt": _jahr_oder_stufe(s.get("last_used_year")),
+            "stand": STUFE_OFFEN,
+            "eingeschaetzt": False,
+        }
     spitze = _jahr_oder_stufe(s.get("level"))
     aktuell = _jahr_oder_stufe(s.get("level_current"))
     start = _jahr_oder_stufe(s.get("start_year"))
@@ -92,7 +107,23 @@ def skill_stand(skill: dict | None) -> dict:
         "bis": ende,
         "zuletzt_genutzt": zuletzt,
         "stand": ", ".join(teile),
+        "eingeschaetzt": True,
     }
+
+
+STUFE_OFFEN = "Stufe noch nicht eingeschätzt"
+
+
+def ist_eingeschaetzt(skill: dict | None) -> bool:
+    """Stammt die Stufe vom Menschen? (#1379) Nur `eingeschaetzt` = 0 heisst nein (Import, Platzhalter); NULL ist
+    Bestand von vor 1.9 und gilt wie bisher als Angabe."""
+    wert = (skill or {}).get("eingeschaetzt")
+    return not (wert is not None and not wert)
+
+
+def offene_einschaetzungen(skills) -> list:
+    """Die Skills, deren Stufe noch niemand eingeschaetzt hat (#1379) — fuer Profilseite, Fit-Analyse und Bewertung."""
+    return [s for s in (skills or []) if not ist_eingeschaetzt(s)]
 
 
 def stufe_heute(skill: dict | None) -> int:

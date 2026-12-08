@@ -89,7 +89,7 @@ EINTRAEGE: tuple[dict, ...] = (
      "icon": "plus", "standard": True},
     {"id": "profil_sync", "prompt": "profil_sync",
      "kategorie": "Profil", "titel": "Profil-Sync",
-     "beschreibung": "Profil mit hochgeladenen Dokumenten abgleichen",
+     "beschreibung": "Profil mit LinkedIn, XING, Jobbörsen und freelance.de abgleichen",
      "icon": "refresh", "standard": False},
     {"id": "bewerbungs_uebersicht", "prompt": "bewerbungs_uebersicht",
      "kategorie": "Profil", "titel": "Übersicht",

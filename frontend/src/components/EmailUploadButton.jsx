@@ -19,12 +19,7 @@ export default function EmailUploadButton({ pushToast }) {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch("/api/emails/upload", { method: "POST", body: formData });
-      const data = await res.json();
-      if (!res.ok) {
-        pushToast(data.error || "E-Mail-Upload fehlgeschlagen", "danger");
-        return;
-      }
+      const data = await api("/api/emails/upload", { method: "POST", body: formData });
       const matchInfo = data.match?.application
         ? ` → ${data.match.application.company} (${Math.round(data.match.confidence * 100)}%)`
         : " (nicht zugeordnet)";
@@ -39,7 +34,7 @@ export default function EmailUploadButton({ pushToast }) {
         : "";
       pushToast(`E-Mail importiert${matchInfo}${statusInfo}${meetingInfo}${docInfo}`, "success");
     } catch (err) {
-      pushToast(`Upload fehlgeschlagen: ${err.message}`, "danger");
+      pushToast(`E-Mail nicht importiert: ${err.message}`, "danger");
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";

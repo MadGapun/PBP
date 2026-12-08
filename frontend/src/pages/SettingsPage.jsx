@@ -18,9 +18,10 @@ import HilfeKiKarte from "@/components/HilfeKiKarte";
 import MailQuelleCard from "@/components/MailQuelleCard";
 import WeiterverbreiterKarte from "@/components/WeiterverbreiterKarte";
 import ApiWegKarte from "@/components/ApiWegKarte";
+import ErkenntnisBeleg from "@/components/ErkenntnisBeleg";
 import { datenflussApi } from "@/lib/apiWeg";
 import SourceSelectionList from "@/components/SourceSelectionList";
-import { grundText, klartext } from "@/lib/anzeige";
+import { grundText, klartext, zahlDe } from "@/lib/anzeige";
 import { SETTINGS_REITER } from "@/lib/einstellungenReiter";
 import SuchbegriffeJeQuelle from "@/components/SuchbegriffeJeQuelle";
 import { schluesselHinweis } from "@/lib/quellenBadges";
@@ -35,6 +36,7 @@ import {
   Badge,
   Button,
   Card,
+  DatumFeld,
   Field,
   LoadingPanel,
   Modal,
@@ -1135,10 +1137,9 @@ function PbpStartDateField({ pushToast }) {
         Default: Auto-Detect aus dem ersten Bewerbungs-Ereignis (<strong className="text-ink">{data.auto_detect || "noch keine Daten"}</strong>).
       </p>
       <div className="flex items-center gap-2 flex-wrap">
-        <input
-          type="date"
+        <DatumFeld
           value={editing}
-          onChange={(e) => setEditing(e.target.value)}
+          onChange={(iso) => setEditing(iso)}
           disabled={saving}
           className="rounded-lg border border-white/8 bg-white/[0.03] px-3 py-1.5 text-[13px] text-ink"
         />
@@ -1794,6 +1795,8 @@ function LernprotokollSection() {
                 {(it.recommendation || it.empfehlung) && (
                   <p className="text-xs text-muted">{it.recommendation || it.empfehlung}</p>
                 )}
+                {/* #792 Punkt 4: worauf die Aussage beruht — Fallzahl, Sicherheit, Belege */}
+                <ErkenntnisBeleg insight={it} />
               </div>
               {it.id != null && it.is_active !== 0 && (
                 <button type="button" onClick={() => stummschalten(it.id)}
@@ -3085,8 +3088,8 @@ function TestConnectionBlock() {
 function formatBytes(bytes) {
   if (!bytes) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024) return `${zahlDe(bytes / 1024)} KB`;
+  return `${zahlDe(bytes / (1024 * 1024))} MB`;
 }
 
 // v1.8.0-beta.0 (#751 I10): Erweiterungen-Tab — optionale Komponenten

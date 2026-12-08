@@ -811,7 +811,7 @@ export default function StatsPage() {
                       // v1.6.5: items-start statt items-center + break-words statt truncate,
                       // damit lange Begruendungen umbrechen statt zu ueberlaufen.
                       <div key={grund} className="flex items-start justify-between gap-3 rounded-lg border border-white/[0.04] px-3 py-1.5 text-sm">
-                        <span className="flex-1 min-w-0 break-words text-ink leading-snug">{grund}</span>
+                        <span className="flex-1 min-w-0 break-words text-ink leading-snug">{grundText(grund)}</span>
                         <Badge tone="neutral" className="shrink-0 mt-0.5">{count}</Badge>
                       </div>
                     ))}

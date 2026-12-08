@@ -5442,6 +5442,23 @@ def register(mcp, db, logger):
         if _gespeichert:
             result["gespeicherte_analyse"] = _gespeichert
 
+        # #1379: eine Stufe aus dem Import ist unbekannt, keine Angabe. Nennt die
+        # Anzeige einen solchen Skill, ist nachzufragen statt die Stufe zu nehmen.
+        try:
+            from ..services.profile_service import STUFE_OFFEN, offene_einschaetzungen
+            _offen = offene_einschaetzungen((profile or {}).get("skills"))
+            if _offen:
+                _text = f"{job_dict.get('title') or ''} {job_dict.get('description') or ''}".lower()
+                _hier = [s["name"] for s in _offen if s.get("name") and s["name"].lower() in _text]
+                result["stufen_offen"] = {
+                    "anzahl": len(_offen),
+                    "in_dieser_anzeige": _hier,
+                    "hinweis": (f"{STUFE_OFFEN}: die Stufe stammt aus dem Import. Frag nach, "
+                                "statt sie als Angabe zu nehmen."),
+                }
+        except Exception as _e:  # noqa: BLE001 -- ein Zusatz, die Analyse steht auch ohne
+            logger.debug("stufen_offen in fit_analyse: %s", _e)
+
         return result
 
     @mcp.tool()

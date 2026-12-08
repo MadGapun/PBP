@@ -4,4 +4,4 @@ page_route: global
 title: 33+ Jobportale
 wiki_page: Jobportale
 ---
-PBP zieht Stellen von ueber 30 Quellen — Bundesagentur, Hays, Workday, Personio, plus Branchen-Portale. Kannst du in Settings ein- und ausschalten. [link:wiki:Jobportale|Liste]
+PBP holt Stellen aus über 30 Quellen — Bundesagentur, Hays, Workday, Personio, dazu Branchenportale. Ein- und ausschalten kannst du sie in den Einstellungen. [link:wiki:Jobportale|Liste]

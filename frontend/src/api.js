@@ -1,3 +1,5 @@
+import { fehlerSatz, textAusAntwort } from "./lib/serverFehler.js";
+
 function withJsonHeaders(options = {}) {
   const headers = new Headers(options.headers || {});
   if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
@@ -9,11 +11,11 @@ function withJsonHeaders(options = {}) {
   return { ...options, headers };
 }
 
-function getErrorMessage(data, fallback) {
-  if (!data) return fallback;
-  if (typeof data === "string") return data;
+// #1347: der Satz fuer den Menschen — Text des Servers, wenn er lesbar ist,
+// sonst ein Satz zum Statuscode (nie "HTTP 503").
+function getErrorMessage(data, status) {
   // #1096: manche Endpunkte antworten mit `nachricht` (sonst stand nur "HTTP 400" da)
-  return data.error || data.fehler || data.message || data.nachricht || fallback;
+  return fehlerSatz(status, textAusAntwort(data));
 }
 
 function normalizeBaseUrl(baseUrl = "") {
@@ -53,7 +55,7 @@ export async function api(path, options = {}) {
     }
     // #1094: Status und Antwort mitgeben — ein 409 (z.B. vermutete
     // Dublette) braucht die Angaben aus der Antwort, nicht nur den Text.
-    const fehler = new Error(getErrorMessage(payload, `HTTP ${response.status}`));
+    const fehler = new Error(getErrorMessage(payload, response.status));
     fehler.status = response.status;
     fehler.payload = payload;
     throw fehler;
@@ -89,7 +91,10 @@ export async function optionalApi(path, options = {}) {
     } catch (error) {
       payload = null;
     }
-    throw new Error(getErrorMessage(payload, `HTTP ${response.status}`));
+    const fehler = new Error(getErrorMessage(payload, response.status));
+    fehler.status = response.status;
+    fehler.payload = payload;
+    throw fehler;
   }
 
   return contentType.includes("application/json") ? response.json() : response;

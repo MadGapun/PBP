@@ -1337,6 +1337,21 @@ class Database:
         except Exception as e:
             logger.warning("learning_insights-Kuratier-Spalte (#799): %s", e)
 
+        # #1379: ob die Stufe eines Skills vom Menschen stammt. 0 = noch nicht
+        # eingeschaetzt (aus einem Import, die Stufe ist ein Platzhalter),
+        # 1 = eingeschaetzt, NULL = Bestand von vor 1.9 (unbekannt; gilt wie
+        # bisher als Angabe — rueckwirkend raten waere eine Datenmigration).
+        # Additiv, ohne Versionssprung.
+        try:
+            cols = {r["name"] for r in conn.execute(
+                "PRAGMA table_info(skills)").fetchall()}
+            if cols and "eingeschaetzt" not in cols:
+                conn.execute("ALTER TABLE skills ADD COLUMN eingeschaetzt INTEGER")
+                conn.commit()
+                logger.info("Safety-Net: skills.eingeschaetzt nachgezogen (#1379)")
+        except Exception as e:
+            logger.warning("skills.eingeschaetzt (#1379): %s", e)
+
         # Bestand aus der Fehl-Tabelle uebernehmen und sie danach entfernen.
         # Idempotent: existiert `learned_insights` nicht (mehr), passiert
         # nichts. Doppelte Aussagen werden dabei nicht erneut angelegt.
@@ -3829,7 +3844,12 @@ class Database:
         conn = self.connect()
         # #511: start_year, end_year, level_current dazu
         fields = ["name", "category", "level", "years_experience", "last_used_year",
-                  "start_year", "end_year", "level_current"]
+                  "start_year", "end_year", "level_current", "eingeschaetzt"]
+        # #1379: wer die Stufe setzt, hat sie eingeschaetzt (ausser es steht ausdruecklich anders da).
+        if ("level" in data or "level_current" in data) and "eingeschaetzt" not in data:
+            data = {**data, "eingeschaetzt": 1}
+        if "eingeschaetzt" in data and data["eingeschaetzt"] is not None:
+            data = {**data, "eingeschaetzt": 1 if data["eingeschaetzt"] else 0}
         sets, vals = [], []
         for f in fields:
             if f in data:
@@ -4119,16 +4139,23 @@ class Database:
         if end_year is None and last_used_year:
             # nur als Hinweis — bleibt offen, wenn Skill aktiv ist
             pass
+        # #1379: eine Stufe aus einem Import (Lebenslauf, Extraktion) ist ein
+        # Platzhalter, keine Angabe des Menschen. Eingeschaetzt ist sie nur bei
+        # einer ausdruecklichen Eingabe mit Stufe — oder wenn es dasteht.
+        if "eingeschaetzt" in data:
+            eingeschaetzt = None if data["eingeschaetzt"] is None else (1 if data["eingeschaetzt"] else 0)
+        else:
+            eingeschaetzt = 1 if (quelle == "eingabe" and data.get("level") is not None) else 0
         conn.execute("""
             INSERT INTO skills (id, name, category, level, years_experience,
                                 last_used_year, profile_id,
-                                start_year, end_year, level_current)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                start_year, end_year, level_current, eingeschaetzt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             sid, name, category,
             data.get("level", 3), years_experience,
             last_used_year, profile_id,
-            start_year, end_year, level_current
+            start_year, end_year, level_current, eingeschaetzt
         ))
         conn.commit()
         return sid, None
@@ -5781,7 +5808,7 @@ class Database:
         conn.execute("""
             INSERT INTO application_events (application_id, status, event_date, notes)
             VALUES (?, 'dokument', ?, ?)
-        """, (str(application_id), _now(), f"Dokument verknuepft: {filename}"))
+        """, (str(application_id), _now(), f"Dokument verknüpft: {filename}"))
         conn.commit()
         return True
 
@@ -12946,6 +12973,9 @@ class Database:
         for skill in skills:
             skill.pop("id", None)
             skill["profile_id"] = pid
+            # #1379: eine PBP-Sicherung bringt ihren Stand mit; eine aeltere ohne
+            # das Feld ist Altbestand (NULL), kein frischer Import.
+            skill.setdefault("eingeschaetzt", None)
             self.add_skill(skill)
 
         # Import document metadata. #1099: der Pfad aus der Exportdatei
@@ -13811,7 +13841,8 @@ CREATE TABLE IF NOT EXISTS skills (
     profile_id TEXT,
     start_year INTEGER,                 -- v28 (#511): Anfang der Skill-Nutzung
     end_year INTEGER,                   -- v28: Ende; NULL = laeuft noch
-    level_current INTEGER               -- v28: aktuelles Niveau (NULL = wie peak)
+    level_current INTEGER,              -- v28: aktuelles Niveau (NULL = wie peak)
+    eingeschaetzt INTEGER               -- #1379: 0 = Stufe aus Import (Platzhalter), 1 = vom Menschen, NULL = Altbestand
 );
 
 CREATE TABLE IF NOT EXISTS suggested_job_titles (

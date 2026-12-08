@@ -187,6 +187,9 @@ def _als_wort(begriff: str):
     return re.compile(r"(?<![\wäöüß])" + re.escape(begriff) + r"(?![\wäöüß])")
 
 
+_KUERZEL_PAAR = re.compile(r"\b([A-Z][A-Z0-9]{1,5})/([A-Z][A-Z0-9]{1,5})\b")
+
+
 def _kandidaten(text: str, gelernt: Optional[set] = None) -> Iterable[str]:
     klein = text.lower()
 
@@ -210,6 +213,12 @@ def _kandidaten(text: str, gelernt: Optional[set] = None) -> Iterable[str]:
         bereinigt = wort.strip(".")
         if bereinigt in _FACHWORT:
             yield bereinigt
+
+    # 3b) #1417 T5: eine Aufzaehlung von Kuerzeln mit Schraegstrich ("SAP PP/DS")
+    #     ist EIN Begriff. Sonst kamen "pp" und "ds" als zwei Bruchstuecke.
+    for a, b in _KUERZEL_PAAR.findall(text):
+        if a.lower() not in _STOPP_KUERZEL and b.lower() not in _STOPP_KUERZEL:
+            yield f"{a}/{b}".lower()
 
     # 4) Grossbuchstaben-Kuerzel (2-6 Zeichen), die kein Stoppwort sind.
     #    Fangen das ab, was die kuratierten Listen noch nicht kennen —
@@ -254,6 +263,10 @@ def extrahiere_skills(text: str, vokabular: Optional[set] = None) -> list[str]:
               g.split()[0].isupper()}
     gesehen = [g for g in gesehen if g not in normen]
 
+    # #1417 T5: die Teile eines Kuerzel-Paars ("pp/ds") sind keine eigenen Begriffe.
+    teile = {t for g in gesehen if "/" in g for t in g.split("/")}
+    gesehen = [g for g in gesehen if g not in teile]
+
     # Teilphrasen entfernen: "engineering change management" macht
     # "change management" als eigenen Eintrag ueberfluessig und blaeht
     # den Nenner der Quote auf.
@@ -261,6 +274,19 @@ def extrahiere_skills(text: str, vokabular: Optional[set] = None) -> list[str]:
     gesehen = [g for g in gesehen
                if not any(g != m and g in m for m in mehrwort)]
     return gesehen
+
+
+def ist_stellentitel_wort(begriff: str, titel: str) -> bool:
+    """#1417 T5: Ist der Begriff ein Wort des eigenen Stellentitels ("Produktionsplaner")?
+
+    Der Titel nennt die Rolle, keine Kompetenz, die dem Menschen fehlen kann.
+    Kuratierte Fachbegriffe und Kuerzel bleiben (ein "SAP" im Titel ist eine Anforderung).
+    """
+    b = (begriff or "").strip().lower()
+    if not b or " " in b or b in _FACHWORT or len(b) < MIN_LAENGE:
+        return False
+    worte = {grundform(w) for w in re.findall(r"[a-zäöüß]{4,}", (titel or "").lower())}
+    return grundform(b) in worte
 
 
 def grundform(begriff: str) -> str:

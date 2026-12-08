@@ -9,6 +9,7 @@ import {
   Badge,
   Button,
   Card,
+  DatumFeld,
   EmptyState,
   Field,
   LinkButton,
@@ -2657,7 +2658,7 @@ export default function JobsPage() {
           </Field>
           {applicationDialog.draft.status === "beworben" ? (
             <Field label={BEWORBEN_AM_LABEL}>
-              <TextInput type="date" value={applicationDialog.draft.applied_at || ""} onChange={(event) => setApplicationDialog((current) => ({ ...current, draft: { ...current.draft, applied_at: event.target.value } }))} />
+              <DatumFeld value={applicationDialog.draft.applied_at || ""} onChange={(iso) => setApplicationDialog((current) => ({ ...current, draft: { ...current.draft, applied_at: iso } }))} />
             </Field>
           ) : null}
           <Field label="Notizen">

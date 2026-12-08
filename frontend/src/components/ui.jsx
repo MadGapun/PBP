@@ -178,7 +178,10 @@ export function TextInput({ className, ...props }) {
 }
 
 /** #1412 D8: deutsches Datumsfeld (TT.MM.JJJJ), gibt ISO (JJJJ-MM-TT) weiter. */
-export function DatumFeld({ value, onChange, className, ...props }) {
+// #1417 T1: `beimVerlassen` fuer Felder, deren Aenderung sofort etwas tut
+// (Verschieben, Speichern): `onChange` kommt erst beim Verlassen oder mit
+// Enter, nicht schon nach "1.12." mitten im Tippen.
+export function DatumFeld({ value, onChange, className, beimVerlassen = false, onBlur, onKeyDown, ...props }) {
   const [text, setText] = useState(isoZuDe(value));
   const [ungueltig, setUngueltig] = useState(false);
   useEffect(() => {
@@ -189,12 +192,21 @@ export function DatumFeld({ value, onChange, className, ...props }) {
     setText(neu);
     if (!neu.trim()) {
       setUngueltig(false);
-      onChange("");
+      if (!beimVerlassen) onChange("");
       return;
     }
     const iso = deZuIso(neu);
     setUngueltig(iso === null && /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(neu.trim()));
-    if (iso) onChange(iso);
+    if (iso && !beimVerlassen) onChange(iso);
+  }
+  function uebernehmen() {
+    const roh = text.trim();
+    if (!roh) {
+      if (value) onChange("");
+      return;
+    }
+    const iso = deZuIso(roh);
+    if (iso && iso !== (value || "")) onChange(iso);
   }
   return (
     <input
@@ -203,6 +215,14 @@ export function DatumFeld({ value, onChange, className, ...props }) {
       placeholder="TT.MM.JJJJ"
       value={text}
       onChange={aendern}
+      onBlur={(ereignis) => {
+        if (beimVerlassen) uebernehmen();
+        onBlur?.(ereignis);
+      }}
+      onKeyDown={(ereignis) => {
+        if (beimVerlassen && ereignis.key === "Enter") uebernehmen();
+        onKeyDown?.(ereignis);
+      }}
       aria-invalid={ungueltig || undefined}
       className={cn(INPUT_BASE, ungueltig && "border-coral/60", className)}
       {...props}

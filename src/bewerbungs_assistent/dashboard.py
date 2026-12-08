@@ -770,6 +770,10 @@ async def api_delete_education(education_id: str):
 @app.put("/api/skill/{skill_id}")
 async def api_update_skill(skill_id: str, request: Request):
     data = await request.json()
+    # #1379: eine Aenderung im Dashboard ist eine Einschaetzung des Menschen. Ein mitgeschicktes
+    # `eingeschaetzt: 0` (die Karte schickt den ganzen Skill zurueck) darf das nicht ueberschreiben.
+    if isinstance(data, dict) and not data.get("eingeschaetzt"):
+        data.pop("eingeschaetzt", None)
     profile_id = _get_active_profile_id()
     if not profile_id or not _db.update_skill(skill_id, data, profile_id=profile_id):
         return JSONResponse({"error": "Skill nicht gefunden"}, status_code=404)
@@ -1996,12 +2000,24 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     notes = [e for e in events if e.get("status") == "notiz" or (e.get("notes") and not e.get("status"))]
 
     # Build unified chronological entries (kompletter Zeitstrahl)
+    # #1417 T2: das Blatt geht in die Mappe zum Gespraech — Woerter statt
+    # Schluessel, deutsches Datum, Gehalt mit Tausenderpunkt und Waehrung.
+    from .services.anzeigenamen import (
+        bewerbungsart_text, datum_text, gehalt_text, quelle_text, status_text, tage_text,
+    )
+
+    def _notiz(e):
+        # Aeltere Eintraege tragen die Umschrift aus der Datenbank.
+        import re as _re
+        return _re.sub(r"^Dokument verkn(?:ue|ü)pft", "Dokument verknüpft",
+                       e.get("notes") or e.get("description") or "")
+
     entries = []
     for e in events:
         entries.append({
             "date": e.get("event_date", ""),
             "type": "Status" if e.get("status") and e.get("status") != "notiz" else "Notiz",
-            "text": (f"{e.get('status', '')}: " if e.get("status") and e.get("status") != "notiz" else "") + (e.get("notes") or e.get("description") or ""),
+            "text": (f"{status_text(e.get('status'))}: " if e.get("status") and e.get("status") != "notiz" else "") + _notiz(e),
         })
     for em in emails:
         direction = "Eingehend" if em.get("direction") == "eingang" else "Ausgehend"
@@ -2021,7 +2037,7 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     # ── HTML rendern ────────────────────────────────────────────────
     title = _esc(str(app_data.get("title", "Bewerbung")))
     company = _esc(str(app_data.get("company", "")))
-    status = _esc(str(app_data.get("status", "")))
+    status = _esc(status_text(app_data.get("status", "")))
     applied_at = app_data.get("applied_at", "")
     from .services.web_adresse import web_adresse_oder_leer  # v1.7.145
     url = _esc(web_adresse_oder_leer(
@@ -2031,11 +2047,11 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
         return f"""<div class="stat"><div class="stat-label">{_esc(label)}</div><div class="stat-value">{_esc(str(value))}</div>{f'<div class="stat-hint">{_esc(hint)}</div>' if hint else ''}</div>"""
 
     stats_blocks = [
-        _stat("Bewerbung gesendet", applied_at[:10] if applied_at else "—",
-              f"vor {days_since_applied} Tagen" if days_since_applied is not None else None),
+        _stat("Bewerbung gesendet", datum_text(applied_at) if applied_at else "—",
+              f"vor {tage_text(days_since_applied)}" if days_since_applied is not None else None),
         _stat("Letzte Aktivität", last_activity.strftime("%d.%m.%Y") if last_activity else "—",
-              f"vor {days_since_activity} Tagen" if days_since_activity is not None else None),
-        _stat("Reaktionszeit", f"{response_days} Tage" if response_days is not None else "Noch keine Reaktion",
+              f"vor {tage_text(days_since_activity)}" if days_since_activity is not None else None),
+        _stat("Reaktionszeit", tage_text(response_days) if response_days is not None else "Noch keine Reaktion",
               first_response_dt.strftime("%d.%m.%Y") if first_response_dt else None),
         _stat("Aktueller Status", status, None),
         _stat("Status-Wechsel", str(len(status_changes))),
@@ -2043,7 +2059,7 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
         _stat("Termine", str(len(meetings))),
         _stat("Dokumente", str(len(documents))),
         _stat("Notizen", str(len(notes))),
-        _stat("Timeline-Eintraege", str(len(entries))),
+        _stat("Einträge im Verlauf", str(len(entries))),
     ]
 
     stats_html = '<div class="stat-grid">' + "".join(stats_blocks) + "</div>"
@@ -2053,9 +2069,9 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     if status_changes:
         history_html = "<h2>Status-Historie</h2><ol class='status-history'>"
         for ev in status_changes:
-            d = ev.get("event_date", "")[:10] or "—"
-            st = _esc(str(ev.get("status", "")))
-            note = _esc(str(ev.get("notes") or ev.get("description") or ""))
+            d = datum_text(ev.get("event_date", "")) or "—"
+            st = _esc(status_text(ev.get("status", "")))
+            note = _esc(_notiz(ev))
             history_html += f"<li><strong>{d}</strong> — <span class='badge'>{st}</span>"
             if note:
                 history_html += f"<div class='note-text'>{note}</div>"
@@ -2065,14 +2081,14 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     # Chronologie (komplett)
     rows_html = ""
     for e in entries:
-        rows_html += f"<tr><td class='date-col'>{_esc(e['date'][:10] if e['date'] else '-')}</td><td><strong>{_esc(e['type'])}</strong></td><td>{_esc(e['text'])}</td></tr>\n"
+        rows_html += f"<tr><td class='date-col'>{_esc(datum_text(e['date']) if e['date'] else '-')}</td><td><strong>{_esc(e['type'])}</strong></td><td>{_esc(e['text'])}</td></tr>\n"
 
     # E-Mails-Block
     emails_html = ""
     if emails:
         emails_html = "<h2>E-Mail-Korrespondenz</h2><table><tr><th>Datum</th><th>Richtung</th><th>Von / An</th><th>Betreff</th></tr>"
         for em in sorted(emails, key=lambda x: x.get("received_at") or x.get("sent_date") or ""):
-            d = (em.get("received_at") or em.get("sent_date") or "")[:10]
+            d = datum_text(em.get("received_at") or em.get("sent_date") or "")
             direction = "Eingehend" if em.get("direction") == "eingang" else "Ausgehend"
             partner = em.get("sender") if em.get("direction") == "eingang" else em.get("recipients")
             emails_html += f"<tr><td class='date-col'>{_esc(d)}</td><td>{_esc(direction)}</td><td>{_esc(partner or '')}</td><td>{_esc(em.get('subject') or '(Kein Betreff)')}</td></tr>"
@@ -2083,7 +2099,7 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     if meetings:
         meetings_html = "<h2>Termine</h2><table><tr><th>Datum</th><th>Titel</th><th>Plattform</th></tr>"
         for m in sorted(meetings, key=lambda x: x.get("meeting_date") or ""):
-            d = (m.get("meeting_date") or "")[:10]
+            d = datum_text(m.get("meeting_date") or "")
             meetings_html += f"<tr><td class='date-col'>{_esc(d)}</td><td>{_esc(m.get('title') or 'Termin')}</td><td>{_esc(m.get('platform') or '—')}</td></tr>"
         meetings_html += "</table>"
 
@@ -2092,8 +2108,8 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     if documents:
         docs_html = "<h2>Verknüpfte Dokumente</h2><table><tr><th>Datei</th><th>Typ</th><th>Hinzugefügt</th></tr>"
         for d in documents:
-            created = (d.get("created_at") or "")[:10]
-            docs_html += f"<tr><td>{_esc(d.get('filename') or '')}</td><td>{_esc(d.get('doc_type') or '—')}</td><td class='date-col'>{_esc(created)}</td></tr>"
+            created = datum_text(d.get("created_at") or "")
+            docs_html += f"<tr><td>{_esc(d.get('filename') or '')}</td><td>{_esc(_document_type_label(d.get('doc_type')) if d.get('doc_type') else '—')}</td><td class='date-col'>{_esc(created)}</td></tr>"
         docs_html += "</table>"
 
     # Notizen-Block
@@ -2101,8 +2117,8 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     if notes:
         notes_html = "<h2>Notizen</h2><div class='notes'>"
         for n in notes:
-            d = (n.get("event_date") or "")[:10]
-            text = _esc(n.get("notes") or n.get("description") or "")
+            d = datum_text(n.get("event_date") or "")
+            text = _esc(_notiz(n))
             notes_html += f"<div class='note'><div class='note-date'>{d}</div><div class='note-text'>{text}</div></div>"
         notes_html += "</div>"
 
@@ -2113,9 +2129,9 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
         if job and job.get("location"):
             job_html += f"<dt>Standort</dt><dd>{_esc(job['location'])}</dd>"
         if job and job.get("source"):
-            job_html += f"<dt>Quelle</dt><dd>{_esc(job['source'])}</dd>"
+            job_html += f"<dt>Quelle</dt><dd>{_esc(quelle_text(job['source']))}</dd>"
         if job and job.get("salary_min"):
-            sal = f"{job.get('salary_min')}{' – ' + str(job.get('salary_max')) if job.get('salary_max') else ''}"
+            sal = gehalt_text(job.get("salary_min"), job.get("salary_max"))
             job_html += f"<dt>Gehalt</dt><dd>{_esc(sal)}</dd>"
         if url:
             job_html += f"<dt>Link</dt><dd><a href='{url}'>{url[:80]}</a></dd>"
@@ -2130,7 +2146,7 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
             )
             job_html += f"<dt>Ansprechpartner</dt><dd>{_esc(contact_partner)}{mail_link}</dd>"
         if app_data.get("bewerbungsart"):
-            job_html += f"<dt>Bewerbungsart</dt><dd>{_esc(app_data['bewerbungsart'])}</dd>"
+            job_html += f"<dt>Bewerbungsart</dt><dd>{_esc(bewerbungsart_text(app_data['bewerbungsart']))}</dd>"
         if app_data.get("lebenslauf_variante"):
             job_html += f"<dt>Lebenslauf</dt><dd>{_esc(app_data['lebenslauf_variante'])}</dd>"
         job_html += "</dl>"
@@ -2156,7 +2172,7 @@ h2 {{ font-size: 1.1rem; margin-top: 1.8rem; margin-bottom: 0.6rem;
 .stat-label {{ font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em;
                color: #718096; margin-bottom: 0.2rem; }}
 .stat-value {{ font-size: 1.05rem; font-weight: 600; color: #2d3748; }}
-.stat-hint {{ font-size: 0.72rem; color: #a0äc0; margin-top: 0.15rem; }}
+.stat-hint {{ font-size: 0.72rem; color: rgb(160 174 192); margin-top: 0.15rem; }}
 table {{ width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 0.4rem; }}
 th, td {{ text-align: left; padding: 0.5rem 0.7rem; border-bottom: 1px solid #edf2f7; vertical-align: top; }}
 th {{ background: #edf2f7; font-weight: 600; color: #2d3748; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }}
@@ -2171,13 +2187,13 @@ ol.status-history li::before {{ content: counter(step); display: inline-block;
           border-radius: 4px; font-size: 0.78rem; font-weight: 500; }}
 .note-text {{ margin-top: 0.3rem; margin-left: 2.2rem; color: #4a5568; font-style: italic; font-size: 0.85rem; }}
 .notes .note {{ background: #fffaf0; border-left: 3px solid #ed8936; padding: 0.5rem 0.8rem; margin-bottom: 0.6rem; border-radius: 0 4px 4px 0; }}
-.notes .note-date {{ font-size: 0.75rem; color: #a0äc0; margin-bottom: 0.2rem; font-variant-numeric: tabular-nums; }}
+.notes .note-date {{ font-size: 0.75rem; color: rgb(160 174 192); margin-bottom: 0.2rem; font-variant-numeric: tabular-nums; }}
 .notes .note-text {{ margin: 0; color: #2d3748; font-style: normal; font-size: 0.88rem; }}
 dl.kv {{ display: grid; grid-template-columns: 9rem 1fr; gap: 0.4rem 1rem; margin: 0.5rem 0; }}
 dl.kv dt {{ color: #718096; font-size: 0.85rem; }}
 dl.kv dd {{ margin: 0; color: #2d3748; font-size: 0.9rem; }}
 a {{ color: #3182ce; }}
-.footer {{ margin-top: 2.5rem; font-size: 0.72rem; color: #a0äc0;
+.footer {{ margin-top: 2.5rem; font-size: 0.72rem; color: rgb(160 174 192);
            border-top: 1px solid #edf2f7; padding-top: 0.6rem; text-align: center; }}
 @media print {{
   body {{ padding: 1cm; max-width: none; }}
@@ -2191,7 +2207,7 @@ a {{ color: #3182ce; }}
 <header>
   <h1>Bewerbungsprotokoll</h1>
   <p class="subtitle"><strong>{title}</strong> bei {company}</p>
-  <p class="meta">ID {_esc(app_id[:8])} | Erstellt {datetime.now().strftime('%d.%m.%Y %H:%M')}</p>
+  <p class="meta">Kennung {_esc(app_id[:8])} | Erstellt {datetime.now().strftime('%d.%m.%Y %H:%M')}</p>
 </header>
 
 <h2>Kennzahlen</h2>
@@ -2209,10 +2225,10 @@ a {{ color: #3182ce; }}
 
 {docs_html}
 
-<h2>Vollständige Chronologie ({len(entries)} Eintraege)</h2>
+<h2>Vollständige Chronologie ({len(entries)} {'Eintrag' if len(entries) == 1 else 'Einträge'})</h2>
 <table>
 <tr><th>Datum</th><th>Typ</th><th>Beschreibung</th></tr>
-{rows_html if rows_html else '<tr><td colspan="3" style="text-align:center;color:#a0äc0;">Keine Einträge.</td></tr>'}
+{rows_html if rows_html else '<tr><td colspan="3" style="text-align:center;color:rgb(160 174 192);">Keine Einträge.</td></tr>'}
 </table>
 
 <div class="footer">Erstellt von PBP Bewerbungs-Assistent — {datetime.now().strftime('%d.%m.%Y %H:%M')}</div>
@@ -10002,6 +10018,16 @@ def api_global_search(q: str = "", limit: int = 8):
     # #1106: eine Gruppe, deren Abfrage scheitert, wird benannt (#989).
     luecken = []
     total = 0
+
+    # 0. Kennung (#1416): sieht die Eingabe aus wie eine Kennung, kommen die Objekte mit dieser Kennung
+    # zuerst — aus allen Arten, bei mehreren Treffern alle (PBP waehlt nie still eins).
+    from .services.kennung_suche import suche_kennung
+    nach_kennung = suche_kennung(_db, q, limit=max(limit, 10))
+    luecken.extend(nach_kennung["nicht_lesbar"])
+    if nach_kennung["treffer"]:
+        groups.append({"label": "Passt zur Kennung", "kind": "kennung",
+                       "items": nach_kennung["treffer"], "eindeutig": nach_kennung["eindeutig"]})
+        total += len(nach_kennung["treffer"])
 
     # 1. Bewerbungen
     apps = conn.execute(
