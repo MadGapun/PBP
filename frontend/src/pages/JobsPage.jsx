@@ -4,6 +4,7 @@ import { Fragment, startTransition, useCallback, useEffect, useEffectEvent, useM
 
 import { api, deleteRequest, optionalApi, postJson, putJson } from "@/api";
 import { useApp } from "@/app-context";
+import AlteNotizenSammel from "@/components/AlteNotizenSammel";
 import FirmaLink from "@/components/FirmaLink";
 import {
   Badge,
@@ -2088,6 +2089,9 @@ export default function JobsPage() {
               )}
             </div>
           )}
+
+          {/* #1324: alte Notizen hinter "---" ueber alle Stellen auf einmal verschieben (Vorschau, dann ein Klick). */}
+          <AlteNotizenSammel key={`alte-notizen-${reloadKey}`} onFertig={() => loadPage({ silent: true })} />
 
           {verborgeneStellen > 0 && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber/30 bg-amber/[0.06] px-3 py-2">

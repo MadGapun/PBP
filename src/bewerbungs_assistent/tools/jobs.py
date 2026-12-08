@@ -4283,12 +4283,19 @@ def register(mcp, db, logger):
             )
         except Exception as e:
             return {"fehler": f"Verknüpfung fehlgeschlagen: {e}"}
-        return {
+        antwort = {
             "status": "verknuepft",
             "link_id": link_id,
             "bewerbung_id": bewerbung_id,
             "stellen_hash": stellen_hash,
         }
+        # 1.9.0 (#1324): die Notizen der Stelle gehen mit, wie beim Anlegen; was schon im Verlauf steht, nicht doppelt.
+        try:
+            from ..services import stellen_notizen as _sn_vk
+            antwort["stellen_notizen_uebernommen"] = _sn_vk.in_bewerbung_uebernehmen(db, bid, jhash)
+        except Exception as exc:  # noqa: BLE001 - die Verknuepfung steht schon
+            logger.debug("Stellennotizen beim Verknuepfen (#1324): %s", exc)
+        return antwort
 
     @mcp.tool()
     def bewerbung_stelle_entknuepfen(bewerbung_id: str, stellen_hash: str) -> dict:
@@ -5656,6 +5663,7 @@ def register(mcp, db, logger):
         remote: str = "",
         notiz: str = "",
         notiz_aus_beschreibung: bool = False,
+        bestaetigt: bool = False,
     ) -> dict:
         """Aktualisiert Felder einer bestehenden Stelle (#446, #645).
 
@@ -5689,8 +5697,22 @@ def register(mcp, db, logger):
             umfang: vollzeit | teilzeit | beides | unbekannt. Von Hand gesetzt gilt dauerhaft; unbekannt gibt ihn an die Automatik zurück.
             remote: remote | hybrid | vor_ort | unbekannt. Von Hand gesetzt gilt dauerhaft; remote hebt die Entfernungsgrenze auf, unbekannt gibt ihn an die Automatik zurück.
             notiz: Eigene Notiz anhängen, getrennt vom Anzeigentext, nie in den Punkten. Ohne Beschreibung möglich.
-            notiz_aus_beschreibung: True = Notizteil hinter '---' aus der Beschreibung in die Notizen verschieben. Nur auf Wunsch.
+            notiz_aus_beschreibung: True = Notizteil hinter '---' aus der Beschreibung in die Notizen verschieben. Nur auf Wunsch. Mit job_hash='alle': Vorschau aller Stellen, mit bestaetigt=True verschieben.
+            bestaetigt: Nur für job_hash='alle'.
         """
+        # 1.9.0 (#1324): Sammel-Uebernahme der alten '---'-Notizen, zwei Schritte (Vorschau, dann bestaetigt).
+        if str(job_hash or "").strip().lower() == "alle":
+            if not notiz_aus_beschreibung:
+                return {"fehler": "job_hash='alle' gibt es nur mit notiz_aus_beschreibung=True."}
+            from ..services import stellen_notizen as _sn_alle
+            if not bestaetigt:
+                vorschau = _sn_alle.sammel_vorschau(db)
+                return {"status": "vorschau", "anzahl": len(vorschau), "stellen": vorschau,
+                        "naechster_schritt": ("Dem Menschen die Liste zeigen; auf sein Ja: stelle_bearbeiten('alle', "
+                                              "notiz_aus_beschreibung=True, bestaetigt=True).") if vorschau
+                        else "Keine Stelle hat einen alten Notizteil in der Beschreibung."}
+            erg = _sn_alle.sammel_uebernehmen(db)
+            return {"status": "verschoben", **erg}
         # v1.7.0-beta.46 (#618): Kurze IDs (8 Zeichen) wurden vorher
         # nicht akzeptiert — andere Tools (fit_analyse, scoring_vorschau)
         # tun das aber. Konsistenz: resolve_job_hash erlaubt beides.
