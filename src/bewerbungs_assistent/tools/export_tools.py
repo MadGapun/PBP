@@ -511,21 +511,21 @@ def register(mcp, db, logger):
         format: str = "pdf",
         zeitraum_von: str = "",
         zeitraum_bis: str = "",
-        art: str = "bericht"
+        art: str = ""
     ) -> dict:
-        """Exportiert einen professionellen Bewerbungsbericht als PDF oder Excel (#173).
+        """Exportiert den Bewerbungsbericht: Auswertung (PDF), Nachweis fürs Amt oder Excel-Tabelle.
 
-        Enthält: Executive Summary, Status-Übersicht, Quellenanalyse,
-        detaillierte Bewerbungsliste, Verteilung der Punkte und Keyword-Analyse.
-
-        Fürs Amt: art=nachweis.
+        Ohne art: die Auswertung (wie der Knopf auf der Statistik-Seite), mit format='excel' die Tabelle.
 
         Args:
             format: 'pdf' (Standard) oder 'excel'
             zeitraum_von: Optional: Start-Datum (YYYY-MM-DD)
             zeitraum_bis: Optional: End-Datum (YYYY-MM-DD)
-            art: 'bericht', 'nachweis' (fürs Amt) oder 'auswertung'
+            art: 'auswertung', 'nachweis' (fürs Amt) oder 'bericht' (alter Gesamtbericht)
         """
+        # #798: ohne art dasselbe wie der Knopf der Statistik-Seite; Excel bleibt der Tabellenweg.
+        if not art:
+            art = "bericht" if format in ("excel", "xlsx") else "auswertung"
         if art not in ("bericht", "nachweis", "auswertung"):
             return {"status": "fehler",
                     "nachricht": "art ist 'bericht', 'nachweis' oder 'auswertung'."}
@@ -538,7 +538,8 @@ def register(mcp, db, logger):
             return {
                 "status": "erstellt", "art": "auswertung", "datei": str(path), "format": "pdf",
                 "bewerbungen": len(inhalt["bewerbungen"]), "ordner": str(export_dir),
-                "nachricht": f"Auswertung exportiert: {path.name}. " + ablage.ziel_hinweis(db, path),
+                "nachricht": f"Auswertung exportiert: {path.name}. " + ablage.ziel_hinweis(db, path)
+                             + " Den alten Gesamtbericht gibt es mit art='bericht'.",
             }
         if art == "nachweis":
             from ..services import bericht as _bericht
