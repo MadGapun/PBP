@@ -329,6 +329,54 @@ _SCHWELLE_VERGLEICHT = (
     "und Gehalt blenden keine Stelle aus — sie stehen im Rahmendaumen und "
     "wirken nur auf die Reihenfolge.")
 
+# 1.9.0 (#1270): die Kurzform einer Zeile in `stellen_anzeigen`. Gemessen an
+# einer isolierten DB mit 300 Stellen: pro_seite=50 lieferte 100 KB (rund
+# 2 KB je Stelle). Den Grossteil trugen Erklaertexte, die je Stelle gleich
+# lauten (Daumen-Gruende, Herkunft, Fahrstrecken-Hinweis) - sie stehen in
+# `fit_analyse` und mit `mit_details=True`. Was eine Entscheidung traegt
+# (Urteil, Empfehlung, Repost, Wiedergaenger, Schwelle), bleibt.
+_KURZFORM_WEG = (
+    "dashboard_link", "typ_label", "veroeffentlicht_am", "fach_maximum",
+    "herkunft", "entfernung_art", "fahrstrecke_hinweis", "fahrstrecke_km_geschaetzt",
+    "anzeigenalter_hinweis", "anker_hinweis", "score_hinweis", "repost_details",
+)
+_KURZFORM_HINWEIS = (
+    "Kurzform je Stelle. Alle Felder (Gründe der Daumen, Herkunft der Werte, "
+    "Link ins Dashboard): stellen_anzeigen(..., mit_details=True) oder "
+    "fit_analyse(hash).")
+
+
+def _stelle_kurz(entry: dict) -> dict:
+    """#1270: eine Zeile der Liste ohne wiederholte Erklaertexte."""
+    kurz = {k: v for k, v in entry.items() if k not in _KURZFORM_WEG}
+    if entry.get("url_warnung"):
+        kurz["url_warnung"] = "Link zeigt auf eine Suchseite, nicht auf die Anzeige."
+    for feld in ("fach_daumen", "rahmen_daumen"):
+        d = entry.get(feld)
+        if isinstance(d, dict):
+            kurz[feld] = {k: d[k] for k in ("richtung", "farbe") if k in d}
+            if feld == "rahmen_daumen":
+                # Der Grund nur, wo der Rahmen etwas einwendet: "passt" ist
+                # bei jeder Stelle derselbe Satz.
+                if d.get("grund") and d.get("richtung") != "hoch":
+                    kurz[feld]["grund"] = d["grund"]
+                if d.get("ausschluesse"):
+                    kurz[feld]["ausschluesse"] = d["ausschluesse"]
+    for feld in ("datenguete", "muss_tor", "pruefstand"):
+        d = entry.get(feld)
+        if isinstance(d, dict) and d.get("text"):
+            kurz[feld] = d["text"]
+    a = entry.get("analyse")
+    if isinstance(a, dict):
+        kurz["analyse"] = {k: a[k] for k in ("urteil", "am") if a.get(k)}
+        if a.get("begruendung"):
+            b = str(a["begruendung"])
+            kurz["analyse"]["begruendung"] = b if len(b) <= 200 else b[:197] + "..."
+        for k in ("grundlage", "veraltet", "veraltet_text"):
+            if a.get(k):
+                kurz["analyse"][k] = a[k]
+    return kurz
+
 
 def _maybe_auto_dismiss_after_search(db, job_id: str) -> None:
     """Nach der Suche aussortieren — seit #1092 nur noch ein Aufruf des
@@ -2022,7 +2070,7 @@ def register(mcp, db, logger):
                 )
             elif _a["anker"] != ["url_detail"]:
                 entry["anker"] = _a["anker"]
-            formatted.append(entry)
+            formatted.append(entry if mit_details else _stelle_kurz(entry))
 
         result = {
             "anzahl_gesamt": total,
@@ -2033,6 +2081,8 @@ def register(mcp, db, logger):
             "quellen_uebersicht": source_counts,
             "stellen": formatted,
         }
+        if not mit_details:
+            result["kurzform"] = _KURZFORM_HINWEIS
         if _eingabe_korrigiert:
             result["eingabe_korrigiert"] = _eingabe_korrigiert
         if _ansicht:
