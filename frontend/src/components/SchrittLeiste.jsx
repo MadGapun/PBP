@@ -103,7 +103,7 @@ export default function SchrittLeiste({ ort, satz = true }) {
             .filter((p) => !eingeklappt || p.zustand === "aktuell")
             .map((p, i) => (
               <li key={p.id} className="flex items-center gap-1">
-                {i > 0 && !eingeklappt ? <span aria-hidden="true" className="px-0.5 text-muted/60">·</span> : null}
+                {i > 0 && !eingeklappt ? <span aria-hidden="true" className="px-0.5 text-muted">·</span> : null}
                 <button
                   type="button"
                   data-schritt-punkt={p.id}
