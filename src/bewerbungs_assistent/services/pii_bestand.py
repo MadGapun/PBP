@@ -25,6 +25,8 @@ Was ausdruecklich KEIN Treffer ist:
   fuer Regressionsfaelle aber unverzichtbar.
 * **Der Klarname des Profil-Inhabers.** Bewusste Entscheidung.
 * **Platzhalter**, die bereits vergeben wurden.
+* **Produktnamen** (Claude, Ollama, GitHub ...), wo erkennbar das Produkt
+  gemeint ist (#1452). Im Satz ueber eine Bewerbung bleiben sie ein Treffer.
 """
 from __future__ import annotations
 from . import uhr as _uhr
@@ -62,6 +64,94 @@ GEWOEHNLICHE_WOERTER = {
     "consulting", "engineering", "solutions", "systems", "services",
     "technologies", "software", "energy", "medical", "capital",
 }
+
+# #1452: Produktnamen, die zugleich als Person (oder Firma) im Bestand
+# stehen koennen. Ein Kontakt namens "Claude" machte jede Release-Notiz
+# ("Claude Desktop ist installiert") zum Personenfund mit "NICHT
+# veroeffentlichen" - dreimal in drei Tagen. Behandelt wie die Quellen,
+# aber mit Kontextregel statt pauschaler Ausnahme: im Satz ueber eine
+# Bewerbung bleibt das Wort ein Treffer.
+PRODUKTNAMEN = frozenset({
+    "claude", "claude desktop", "claude code", "anthropic", "ollama",
+    "elwosa", "pbp", "github",
+})
+
+# Direkt dahinter: eindeutig das Produkt ("Claude Desktop", "Claude Code").
+_PRODUKT_ZUSATZ = re.compile(
+    r"(?:[\s\-]+(?:desktop|code|chat|app|cli|server|werkzeug|werkzeuge|"
+    r"issue|issues|wiki|release|repo|modell|modelle)\b|-werkzeug|"
+    r"\.(?:ai|com|de|io|org|net)\b)",
+    re.IGNORECASE)
+# Direkt davor ("mit Claude", "ueber Ollama").
+_PRODUKT_VORWORT = frozenset({
+    "mit", "über", "ueber", "in", "im", "von", "vom", "an", "auf", "per",
+})
+# Im selben Satz: der Satz handelt von Technik.
+_PRODUKT_SATZ = re.compile(
+    r"\b(?:mcp|werkzeug\w*|prompt\w*|starte\w*|neu\s+starten|neustart\w*|"
+    r"beende\w*|installier\w*|dashboard|chat|modell\w*|einstellung\w*)\b",
+    re.IGNORECASE)
+# Im selben Satz: der Satz handelt von einer Bewerbung - dann bleibt
+# der Name ein Treffer (dieselbe Regel wie bei den Quellen: der Kontext
+# Bewerbung schlaegt die Ausnahme). "Bewerbungs-Portal" ist PBP selbst.
+_BEWERBUNGS_SATZ = re.compile(
+    r"(?:bewerb|interview|absage|abgesagt|recruit|ansprechpart|personaler|"
+    r"vorstellungsgespr|zusage)", re.IGNORECASE)
+_EIGENER_PRODUKTNAME = re.compile(
+    r"bewerbungs[\s\-]*(?:portal|assistent)", re.IGNORECASE)
+
+
+def _satz_um(text: str, start: int, ende: int) -> str:
+    """Der Satz (bzw. die Zeile), in dem die Fundstelle steht."""
+    anfang = max(text.rfind(z, 0, start) for z in (".", "!", "?", "\n"))
+    schluss = [p for p in (text.find(z, ende) for z in (".", "!", "?", "\n"))
+               if p != -1]
+    return text[anfang + 1:min(schluss) if schluss else len(text)]
+
+
+def produkt_urteil(name: str, text: str, start: int, ende: int) -> str:
+    """#1452: Wie ist ein Produktname an dieser Stelle zu lesen?
+
+    "" = kein Produktname (die uebrigen Regeln entscheiden),
+    "produkt" = erkennbar das Produkt, kein Treffer,
+    "person" = Satz ueber eine Bewerbung, sicherer Treffer,
+    "unsicher" = nur der Name, nichts weist in eine Richtung.
+    """
+    if vergleichsform(name) not in PRODUKTNAMEN:
+        return ""
+    # "Claude Desktop" ist nie ein Mensch - das schlaegt jeden Kontext.
+    if _PRODUKT_ZUSATZ.match(text[ende:ende + 16]):
+        return "produkt"
+    satz = _EIGENER_PRODUKTNAME.sub(" ", _satz_um(text, start, ende))
+    if _BEWERBUNGS_SATZ.search(satz):
+        return "person"
+    davor = re.findall(r"[\wÄÖÜäöüß]+", text[max(0, start - 20):start])
+    if davor and davor[-1].lower() in _PRODUKT_VORWORT:
+        return "produkt"
+    if _PRODUKT_SATZ.search(satz):
+        return "produkt"
+    return "unsicher"
+
+
+def _erster_fund(name: str, muster: str, text: str):
+    """Erste Fundstelle, die gemeldet werden muss (#1452).
+
+    Bei einem Produktnamen werden Fundstellen uebersprungen, an denen
+    erkennbar das Produkt gemeint ist; eine spaetere Fundstelle in einem
+    Satz ueber eine Bewerbung wird trotzdem gefunden. Eine sichere
+    Fundstelle geht einer unsicheren vor.
+    """
+    unsicher = None
+    for fund in re.finditer(muster, text, re.IGNORECASE):
+        urteil = produkt_urteil(name, text, fund.start(), fund.end())
+        if urteil == "produkt":
+            continue
+        if urteil == "unsicher":
+            unsicher = unsicher or fund
+            continue
+        return fund
+    return unsicher
+
 
 _WORTGRENZE_VOR = r"(?<![\w\-])"
 _WORTGRENZE_NACH = r"(?![\w\-])"
@@ -166,6 +256,16 @@ def _treffer_ist_unsicher(name: str, text: str, start: int, ende: int) -> str:
     # auch bei einem Namen aus der Alltagswort-Liste ("Modern AG").
     if _RECHTSFORM.match(text[ende:ende + 24]):
         return ""
+
+    # #1452: Produktname (Claude, Ollama, GitHub ...) - nur im Satz ueber
+    # eine Bewerbung ist er sicher eine Person oder Firma.
+    urteil = produkt_urteil(name, text, start, ende)
+    if urteil == "person":
+        return ""
+    if urteil:
+        return ("Der Name ist zugleich ein Produktname (z. B. Claude, "
+                "Ollama, GitHub) - hier ist nicht erkennbar, ob ein Mensch "
+                "gemeint ist.")
 
     # Mehrwort-Namen kollidieren praktisch nie zufaellig.
     if " " in name:
@@ -571,7 +671,7 @@ def pruefe_text(db, text: str) -> dict:
     for eintrag in sammle_bestandsnamen(db):
         name, art = eintrag["name"], eintrag["art"]
         muster = _muster(name)
-        fund = re.search(muster, text, re.IGNORECASE)
+        fund = _erster_fund(name, muster, text)
         if not fund:
             continue
         if vergleichsform(name) in gesehen:
@@ -612,7 +712,7 @@ def anonymisiere_text(db, text: str) -> dict:
     for eintrag in sammle_bestandsnamen(db):
         name, art = eintrag["name"], eintrag["art"]
         muster = _muster(name)
-        fund = re.search(muster, ergebnis, re.IGNORECASE)
+        fund = _erster_fund(name, muster, ergebnis)
         if not fund:
             continue
         # v1.7.24 (#962): unsichere Treffer werden NICHT automatisch
@@ -624,7 +724,22 @@ def anonymisiere_text(db, text: str) -> dict:
                           "art": art, "grund": grund})
             continue
         platz = platzhalter_fuer(db, name, art)
-        ergebnis, n = re.subn(muster, platz, ergebnis, flags=re.IGNORECASE)
+        if vergleichsform(name) in PRODUKTNAMEN:
+            # #1452: nur die Fundstellen ersetzen, an denen ein Mensch
+            # gemeint ist - "Claude Desktop" bleibt stehen.
+            quelle = ergebnis
+            zaehler = [0]
+
+            def _ersetze(m, quelle=quelle, platz=platz, zaehler=zaehler):
+                if produkt_urteil(name, quelle, m.start(), m.end()) != "person":
+                    return m.group(0)
+                zaehler[0] += 1
+                return platz
+
+            ergebnis = re.sub(muster, _ersetze, quelle, flags=re.IGNORECASE)
+            n = zaehler[0]
+        else:
+            ergebnis, n = re.subn(muster, platz, ergebnis, flags=re.IGNORECASE)
         ersetzt.append({"art": art, "platzhalter": platz, "vorkommen": n})
     # #817: Mail und Telefon ebenfalls — sonst faellt der fertige Beleg
     # am Repo-Pruefer durch, und "ohne Nacharbeit" stimmt nicht. Die
