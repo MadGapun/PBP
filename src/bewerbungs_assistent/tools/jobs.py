@@ -697,13 +697,34 @@ def register(mcp, db, logger):
 
     def _apply_dismiss_with_lifecycle(job_hash: str, reason_list: list[str],
                                        collect_hints: bool = True,
-                                       skip_auto_adjust: bool = False) -> dict:
+                                       skip_auto_adjust: bool = False,
+                                       notiz: str = "") -> dict:
         """#1095: Zaehler, Lerneffekt und Hinweise stehen im Dienst
-        services/aussortieren — derselbe Weg wie das Dashboard."""
+        services/aussortieren — derselbe Weg wie das Dashboard.
+
+        1.9.0 (#1362, Kommentar in #1288): ueber MCP sortiert Claude aus -
+        Herkunft `claude`, nicht `ich`. Bis 1.8 stand eine Aussortierung
+        per stelle_einordnen im Protokoll wie eine des Menschen, und die
+        Regel "vom Menschen aussortiert nicht zurueckholen" war nicht
+        anwendbar. Das Dashboard schreibt weiter `ich`."""
         from ..services import aussortieren as _aus
         return _aus.aussortieren(db, job_hash, reason_list,
                                  collect_hints=collect_hints,
-                                 skip_auto_adjust=skip_auto_adjust)
+                                 skip_auto_adjust=skip_auto_adjust,
+                                 herkunft="claude", notiz=notiz)
+
+    def _begruendung_fehlt(reason_list: list[str], begruendung: str) -> dict | None:
+        """#1362: `sonstiges` ohne Begruendung ist keine nachvollziehbare Entscheidung."""
+        if "sonstiges" in reason_list and not (begruendung or "").strip():
+            return {
+                "fehler": ("„sonstiges“ braucht eine Begründung: warum passt die Stelle "
+                           "nicht? Gib sie in begruendung mit (ein Satz genügt)."),
+                "feld": "begruendung",
+                "naechster_schritt": ("Erneut aufrufen mit begruendung='...', oder einen "
+                                      "passenden Grund aus verfuegbare_gruende wählen."),
+                "verfuegbare_gruende": _ag.waehlbare_gruende(db),
+            }
+        return None
 
     def _gruende_pruefen(grund: str = "", gruende: list[str] = None) -> dict:
         """#1297: `ablehnungsgruende.gruende_pruefen` fuer die Werkzeuge.
@@ -722,7 +743,7 @@ def register(mcp, db, logger):
     @mcp.tool()
     @time_tool(logger, "stelle_einordnen")
     def stelle_einordnen(job_hash: str, bewertung: str, grund: str = "",
-                        gruende: list[str] = None) -> dict:
+                        gruende: list[str] = None, begruendung: str = "") -> dict:
         """Bewertet eine gefundene Stelle.
 
         Bei 'passt_nicht' wird der Grund gespeichert und für künftige Suchen gelernt.
@@ -745,6 +766,7 @@ def register(mcp, db, logger):
             grund: Einzelner Grund bei passt_nicht (Legacy, nutze besser gruende)
             gruende: Gründe bei passt_nicht. Nur eingeschaltete Gründe, maßgeblich
                 ist verfuegbare_gruende der Antwort (ablehnungsgruende_anzeigen).
+            begruendung: Freitext, warum (Pflicht bei 'sonstiges'). Kein Grund-Ersatz.
         """
         # #695: Existenz-Guard — vorher meldete das Tool bei unbekanntem Hash
         # "aussortiert"/"als_passend_markiert" und zaehlte sogar die
@@ -758,8 +780,12 @@ def register(mcp, db, logger):
             if "fehler" in geprueft:
                 return geprueft
             reason_list = geprueft["gruende"]
+            fehlt = _begruendung_fehlt(reason_list, begruendung)
+            if fehlt:
+                return fehlt
 
-            ctx = _apply_dismiss_with_lifecycle(job_hash, reason_list, collect_hints=True)
+            ctx = _apply_dismiss_with_lifecycle(job_hash, reason_list, collect_hints=True,
+                                                notiz=(begruendung or "").strip())
             counts = ctx["counts"]
             hints = ctx["hints"]
             dup_info = ctx["duplikat_info"]
@@ -767,6 +793,7 @@ def register(mcp, db, logger):
             result = {
                 "status": "aussortiert",
                 "gruende": reason_list,
+                "herkunft": "claude",
                 "ablehnungs_statistik": {k: v for k, v in sorted(counts.items(), key=lambda x: -x[1])[:5]},
                 "hinweise": hints if hints else None,
                 "verfuegbare_gruende": _ag.waehlbare_gruende(db),
@@ -1181,6 +1208,7 @@ def register(mcp, db, logger):
         max_treffer: int = 0,
         beschreibung_enthaelt: list[str] = None,
         sprache: list[str] = None,
+        begruendung: str = "",
     ) -> dict:
         """Bewertet mehrere aktive Stellen auf einmal anhand von Filtern (#514).
 
@@ -1208,6 +1236,7 @@ def register(mcp, db, logger):
             bewertung: 'passt' oder 'passt_nicht'
             grund / gruende: wie bei stelle_einordnen. ABLEHNUNGSGRUENDE-Liste
                 gilt analog. KI darf KEINE eigenen Gruende erfinden.
+            begruendung: Freitext für alle Treffer (Pflicht bei 'sonstiges').
             dry_run: bei True (Default) wird NICHTS verändert, nur Preview.
                 Bei False: alle Treffer werden tatsächlich bewertet.
             min_score / max_score: Score-Bereich (None = unbegrenzt)
@@ -1275,6 +1304,9 @@ def register(mcp, db, logger):
             if "fehler" in geprueft:
                 return geprueft
             reason_list = geprueft["gruende"]
+            fehlt = _begruendung_fehlt(reason_list, begruendung)
+            if fehlt:
+                return fehlt
 
         # 2) Kandidaten laden — semantisch unterschiedlicher Pool je Aktion:
         #    - 'passt_nicht' (Aussortieren) wirkt auf aktuell aktive Stellen
@@ -1417,6 +1449,7 @@ def register(mcp, db, logger):
                         job_hash, reason_list,
                         collect_hints=False,
                         skip_auto_adjust=True,
+                        notiz=(begruendung or "").strip(),
                     )
                     last_counts = ctx["counts"]
                 else:  # passt
@@ -3290,10 +3323,17 @@ def register(mcp, db, logger):
                     "grund": _aus["grund"],
                     "aussortiert_wegen": _gruende,
                     "aussortiert_am": str(_alt.get("dismissed_at") or "")[:10] or None,
+                    # 1.9.0 (#1362): warum und von wem - sonst bleibt bei
+                    # "sonstiges" nur raten oder neu entscheiden.
+                    "begruendung": (_alt.get("dismiss_note") or "").strip() or None,
+                    "aussortiert_von": _herkunft_text(_alt.get("dismissed_by")),
                     "hinweis": (
                         f"Sieht aus wie eine Stelle, die schon aussortiert wurde: '{_alt.get('title')}' bei "
                         f"{_alt.get('company')}"
-                        + (f" (aussortiert wegen: {', '.join(_gruende)})" if _gruende else "")
+                        + (f" (aussortiert wegen: {', '.join(_gruende)}"
+                           + (f"; Begründung: {(_alt.get('dismiss_note') or '').strip()[:200]}"
+                              if (_alt.get("dismiss_note") or "").strip() else "")
+                           + ")" if _gruende else "")
                         + (". Die Firma heißt anders, Titel und Ort passen: Muttermarke oder Konzernunternehmen?"
                            if _aus["grund"] == "titel_plus_ort" else ".")
                         + " Ist es dieselbe Stelle und gilt der Grund weiter, ordne diese hier mit demselben Grund ein "
