@@ -34,6 +34,7 @@ import {
   Badge,
   Button,
   Card,
+  DatumFeld,
   Field,
   LoadingPanel,
   Modal,
@@ -1134,10 +1135,9 @@ function PbpStartDateField({ pushToast }) {
         Default: Auto-Detect aus dem ersten Bewerbungs-Ereignis (<strong className="text-ink">{data.auto_detect || "noch keine Daten"}</strong>).
       </p>
       <div className="flex items-center gap-2 flex-wrap">
-        <input
-          type="date"
+        <DatumFeld
           value={editing}
-          onChange={(e) => setEditing(e.target.value)}
+          onChange={(iso) => setEditing(iso)}
           disabled={saving}
           className="rounded-lg border border-white/8 bg-white/[0.03] px-3 py-1.5 text-[13px] text-ink"
         />

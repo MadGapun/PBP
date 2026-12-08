@@ -216,3 +216,41 @@ def test_t2_gehalt_und_tage():
     assert gehalt_text(None) == ""
     assert zahl_de(1234.5, 1) == "1.234,5"
     assert tage_text(1) == "1 Tag" and tage_text(2) == "2 Tage"
+
+
+# ── T1 Datumsfelder ───────────────────────────────────────────────────────
+
+_NATIVES_DATUM_JSX = re.compile(r"""type=\{?["'`]date["'`]\}?""")
+_NATIVES_DATUM_BUNDLE = re.compile(r"""type:\s*["'`]date["'`]""")
+
+
+def test_t1_kein_natives_datumsfeld_im_quelltext():
+    """Ein <input type="date"> zeigt das Format der Browsersprache (mm/dd/yyyy);
+    ueberall gilt DatumFeld (TT.MM.JJJJ)."""
+    funde = []
+    for p in list(FRONTEND.rglob("*.jsx")) + list(FRONTEND.rglob("*.js")):
+        for nr, zeile in enumerate(_lesen(p).splitlines(), 1):
+            if _NATIVES_DATUM_JSX.search(zeile) and not zeile.lstrip().startswith("//"):
+                funde.append(f"{p.relative_to(FRONTEND).as_posix()}:{nr}")
+    assert not funde, funde
+
+
+def test_t1_kein_natives_datumsfeld_im_gebauten_bundle():
+    assets = PAKET / "static" / "dashboard" / "assets"
+    funde = [p.name for p in assets.glob("*.js") if _NATIVES_DATUM_BUNDLE.search(_lesen(p))]
+    assert not funde, f"gebautes Bundle hat noch type=date: {funde} (Frontend neu bauen)"
+
+
+def test_t1_waechter_erkennt_beide_schreibweisen():
+    assert _NATIVES_DATUM_JSX.search('<input type="date" value={x} />')
+    assert _NATIVES_DATUM_BUNDLE.search('jsx("input",{type:`date`,value:x})')
+    assert not _NATIVES_DATUM_JSX.search('<input type="datetime-local" />')
+
+
+def test_t1_aufgaben_verschieben_erst_beim_verlassen():
+    tasks = _lesen(FRONTEND / "pages" / "TasksPage.jsx")
+    block = tasks[tasks.index("<DatumFeld\n                beimVerlassen".replace("\n", "\r\n") if "\r\n" in tasks
+                              else "<DatumFeld\n                beimVerlassen"):]
+    assert "verschieben(e, iso)" in block[:600]
+    ui = _lesen(FRONTEND / "components" / "ui.jsx")
+    assert "beimVerlassen" in ui and "if (iso && !beimVerlassen) onChange(iso);" in ui

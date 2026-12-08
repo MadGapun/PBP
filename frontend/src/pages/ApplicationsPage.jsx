@@ -975,10 +975,10 @@ export default function ApplicationsPage() {
               </SelectInput>
             </Field>
             <Field label="Von">
-              <TextInput type="date" value={filters.fromDate} onChange={(event) => setFilters((current) => ({ ...current, fromDate: event.target.value }))} />
+              <DatumFeld value={filters.fromDate} onChange={(iso) => setFilters((current) => ({ ...current, fromDate: iso }))} />
             </Field>
             <Field label="Bis">
-              <TextInput type="date" value={filters.toDate} onChange={(event) => setFilters((current) => ({ ...current, toDate: event.target.value }))} />
+              <DatumFeld value={filters.toDate} onChange={(iso) => setFilters((current) => ({ ...current, toDate: iso }))} />
             </Field>
           </div>
         </Card>
@@ -1233,7 +1233,7 @@ export default function ApplicationsPage() {
           </Field>
           {brauchtBewerbungsdatum(createDialog.draft.status) ? (
             <Field label={BEWORBEN_AM_LABEL}>
-              <TextInput type="date" value={createDialog.draft.applied_at || ""} onChange={(event) => setCreateDialog((current) => ({ ...current, draft: { ...current.draft, applied_at: event.target.value } }))} />
+              <DatumFeld value={createDialog.draft.applied_at || ""} onChange={(iso) => setCreateDialog((current) => ({ ...current, draft: { ...current.draft, applied_at: iso } }))} />
             </Field>
           ) : null}
           <Field label="Notizen">
@@ -1501,11 +1501,10 @@ export default function ApplicationsPage() {
                     </SelectInput>
                   </Field>
                   <Field label="Bewerbungsdatum">
-                    <TextInput
-                      type="date"
-                      defaultValue={(app.applied_at || "").slice(0, 10)}
-                      onBlur={async (e) => {
-                        const newVal = e.target.value;
+                    <DatumFeld
+                      beimVerlassen
+                      value={(app.applied_at || "").slice(0, 10)}
+                      onChange={async (newVal) => {
                         if (newVal === (app.applied_at || "").slice(0, 10)) return;
                         try {
                           await putJson(`/api/applications/${app.id}`, { applied_at: newVal });
@@ -2317,10 +2316,9 @@ export default function ApplicationsPage() {
                     {/* v1.7.0-beta.60 (#631): Inline-Edit fuer Event-Datum */}
                     {editingDateEventId === event.id ? (
                       <div className="flex items-center gap-1">
-                        <input
-                          type="date"
+                        <DatumFeld
                           value={editingDateValue}
-                          onChange={(e) => setEditingDateValue(e.target.value)}
+                          onChange={(iso) => setEditingDateValue(iso)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") updateEventDate(event.id);
                             if (e.key === "Escape") setEditingDateEventId(null);
@@ -2447,10 +2445,9 @@ export default function ApplicationsPage() {
             <TextInput value={acceptanceDialog.application?.title || ""} disabled />
           </Field>
           <Field label="Start-Datum">
-            <TextInput
-              type="date"
+            <DatumFeld
               value={acceptanceDialog.start_date || ""}
-              onChange={(e) => setAcceptanceDialog((s) => ({ ...s, start_date: e.target.value }))}
+              onChange={(iso) => setAcceptanceDialog((s) => ({ ...s, start_date: iso }))}
             />
           </Field>
           <Field label="Tatsächliches Gehalt (optional)">
@@ -2940,11 +2937,10 @@ function ApplicationAufwandSection({ applicationId, pushToast }) {
               <option value="fortbildung">Fortbildung</option>
               <option value="sonstiges">Sonstiges</option>
             </select>
-            <input
-              type="date"
+            <DatumFeld
               aria-label="Datum der Kosten"
               value={costForm.datum}
-              onChange={(e) => setCostForm({ ...costForm, datum: e.target.value })}
+              onChange={(iso) => setCostForm({ ...costForm, datum: iso })}
               className="rounded border border-white/8 bg-white/[0.03] px-2 py-1 text-[12px] text-ink"
             />
             <input
@@ -3286,11 +3282,10 @@ function MeetingCreator({ applicationId, pushToast, onCreated }) {
         </div>
         <div>
           <label className="text-xs text-muted">Datum</label>
-          <input
-            type="date"
+          <DatumFeld
             className="mt-0.5 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-sm text-ink"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(iso) => setDate(iso)}
           />
         </div>
         <div>
