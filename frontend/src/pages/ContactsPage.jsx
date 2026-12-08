@@ -709,9 +709,8 @@ function CategoryManagementSection({ pushToast }) {
     if (!(await bestaetigen({ text: `Kategorie "${name}" wirklich löschen?` }))) return;
     setBusy(true);
     try {
-      const r = await fetch(`/api/contacts/categories/${id}`, { method: "DELETE" });
-      const data = await r.json();
-      if (!r.ok || data.fehler) {
+      const data = await deleteRequest(`/api/contacts/categories/${id}`);
+      if (data?.fehler) {
         pushToast(data.fehler || "Löschen fehlgeschlagen", "danger");
         return;
       }

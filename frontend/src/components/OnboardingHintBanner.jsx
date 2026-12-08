@@ -27,6 +27,7 @@
  */
 import { useEffect, useState } from "react";
 import { ClipboardCopy, Compass, X } from "lucide-react";
+import { deleteRequest } from "@/api";
 import { useApp } from "@/app-context";
 import MitClaude from "@/components/MitClaude";
 
@@ -83,10 +84,10 @@ export default function OnboardingHintBanner({ tab, limit = 2, onLeer }) {
 
   async function dismissPermanent(id) {
     try {
-      await fetch(`/api/onboarding/hints/${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
-    } catch {}
+      await deleteRequest(`/api/onboarding/hints/${encodeURIComponent(id)}`);
+    } catch {
+      /* #1347: abgelehnt -> nur fuer diese Sitzung ausgeblendet, kommt beim naechsten Start wieder */
+    }
     hideForSession(id);
   }
 

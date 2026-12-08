@@ -315,27 +315,18 @@ export default function DashboardPage() {
   async function bereicheSpeichern(neu) {
     setBereiche(neu);
     try {
-      await fetch("/api/dashboard/bereiche", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bereiche: neu }),
-      });
-    } catch {
-      pushToast?.("Anordnung konnte nicht gespeichert werden.", "danger");
+      await putJson("/api/dashboard/bereiche", { bereiche: neu });
+    } catch (err) {
+      pushToast?.(`Anordnung nicht gespeichert: ${err.message}`, "danger");
     }
   }
 
   async function bereicheZuruecksetzen() {
     try {
-      const r = await fetch("/api/dashboard/bereiche", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ zuruecksetzen: true }),
-      });
-      const d = await r.json();
+      const d = await putJson("/api/dashboard/bereiche", { zuruecksetzen: true });
       setBereiche(d.bereiche || []);
-    } catch {
-      pushToast?.("Zurücksetzen fehlgeschlagen.", "danger");
+    } catch (err) {
+      pushToast?.(`Nicht zurückgesetzt: ${err.message}`, "danger");
     }
   }
 

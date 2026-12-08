@@ -26,6 +26,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlarmClock, BellRing, Calendar, Check, ClipboardList, Sparkles } from "lucide-react";
 
+import { postJson } from "@/api";
+import { useApp } from "@/app-context";
 import { Button, Card } from "@/components/ui";
 import { NICHTS_OFFEN } from "@/lib/dashboardRegeln";
 import { ALLE_AUFGABEN, alleAufgabenText, vorschau } from "@/lib/arbeitsliste";
@@ -58,6 +60,7 @@ function datumsLabel(eintrag) {
 }
 
 export default function OffenBlock({ navigateTo, refreshChrome, onPrompt, onAnzahl }) {
+  const { pushToast } = useApp();
   const [block, setBlock] = useState(null);
 
   const laden = useCallback(() => {
@@ -86,11 +89,13 @@ export default function OffenBlock({ navigateTo, refreshChrome, onPrompt, onAnza
     const pfad = pfade[eintrag.herkunft];
     if (!pfad) return;
     try {
-      await fetch(pfad, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      await postJson(pfad, {});
       laden();
       refreshChrome?.();
-    } catch {
-      /* still — die Liste laedt beim naechsten Mal neu */
+    } catch (err) {
+      // #1347: abgelehnt -> sagen, nicht still als erledigt verschwinden lassen
+      pushToast?.(`Nicht abgehakt: ${err.message}`, "danger");
+      laden();
     }
   }
 

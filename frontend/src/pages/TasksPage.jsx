@@ -13,7 +13,7 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { Button, useDialogFokus } from "@/components/ui";
 import { Check, ClipboardCopy, Clock3, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { api, deleteRequest, postJson } from "@/api";
+import { api, deleteRequest, patchJson, postJson, putJson } from "@/api";
 import { AppContext } from "@/app-context";
 import { datumText, klartext } from "@/lib/anzeige";
 import { SPRUNG_WORT } from "@/lib/wege";
@@ -46,26 +46,6 @@ const HERKUNFT_BADGE = {
 function kennung(e) {
   const art = (HERKUNFT_BADGE[e?.herkunft] || ["Eintrag"])[0];
   return `${art} ${e?.id || "?"}`;
-}
-
-async function putJson(url, body) {
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${res.status}`);
-  return res.json();
-}
-
-async function patchJson(url, body) {
-  const res = await fetch(url, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${res.status}`);
-  return res.json();
 }
 
 export default function TasksPage() {

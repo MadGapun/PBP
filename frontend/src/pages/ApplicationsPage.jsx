@@ -90,12 +90,7 @@ function EmailUploadButton({ pushToast, onImported }) {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch("/api/emails/upload", { method: "POST", body: formData });
-      const data = await res.json();
-      if (!res.ok) {
-        pushToast(data.error || "E-Mail-Upload fehlgeschlagen", "danger");
-        return;
-      }
+      const data = await api("/api/emails/upload", { method: "POST", body: formData });
       const matchInfo = data.match?.application
         ? ` → ${data.match.application.company} (${Math.round(data.match.confidence * 100)}%)`
         : " (nicht zugeordnet)";
@@ -2512,13 +2507,9 @@ function ApplicationJobsSection({ applicationId, pushToast }) {
 
   async function linkJob(jobHash) {
     try {
-      await fetch(`/api/applications/${applicationId}/jobs`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          job_hash: jobHash,
-          version_label: versionLabel || undefined,
-        }),
+      await postJson(`/api/applications/${applicationId}/jobs`, {
+        job_hash: jobHash,
+        version_label: versionLabel || undefined,
       });
       pushToast("Stelle verknüpft", "success");
       await reload();
@@ -2532,9 +2523,7 @@ function ApplicationJobsSection({ applicationId, pushToast }) {
 
   async function unlinkJob(jobHash) {
     try {
-      await fetch(`/api/applications/${applicationId}/jobs/${encodeURIComponent(jobHash)}`, {
-        method: "DELETE",
-      });
+      await deleteRequest(`/api/applications/${applicationId}/jobs/${encodeURIComponent(jobHash)}`);
       pushToast("Verknüpfung entfernt", "success");
       await reload();
     } catch (err) {
@@ -2833,15 +2822,11 @@ function ApplicationAufwandSection({ applicationId, pushToast }) {
       return;
     }
     try {
-      await fetch(`/api/applications/${applicationId}/costs`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: costForm.kategorie,
-          amount: betrag,
-          description: costForm.beschreibung,
-          incurred_at: costForm.datum || heuteIso(),
-        }),
+      await postJson(`/api/applications/${applicationId}/costs`, {
+        kind: costForm.kategorie,
+        amount: betrag,
+        description: costForm.beschreibung,
+        incurred_at: costForm.datum || heuteIso(),
       });
       pushToast(`${euro(betrag)} erfasst`, "success");
       setCostForm({ kategorie: "tool", betrag_eur: "", beschreibung: "", datum: heuteIso() });
@@ -2854,9 +2839,11 @@ function ApplicationAufwandSection({ applicationId, pushToast }) {
 
   async function deleteCost(id) {
     try {
-      await fetch(`/api/costs/${id}`, { method: "DELETE" });
+      await deleteRequest(`/api/costs/${id}`);
       await reload();
-    } catch {}
+    } catch (err) {
+      pushToast(`Nicht gelöscht: ${err.message}`, "danger");
+    }
   }
 
   if (!data) return null;
@@ -3040,14 +3027,10 @@ function ApplicationContactsSection({ applicationId, pushToast }) {
 
   async function linkExisting(contactId) {
     try {
-      await fetch(`/api/contacts/${contactId}/links`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          target_kind: "application",
-          target_id: applicationId,
-          role: linkRole,
-        }),
+      await postJson(`/api/contacts/${contactId}/links`, {
+        target_kind: "application",
+        target_id: applicationId,
+        role: linkRole,
       });
       pushToast("Verknüpft", "success");
       await reload();
@@ -3062,23 +3045,15 @@ function ApplicationContactsSection({ applicationId, pushToast }) {
     if (!newName.trim()) return;
     setCreating(true);
     try {
-      const created = await fetch("/api/contacts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          full_name: newName.trim(),
-          tags: [linkRole],
-        }),
-      }).then((r) => r.json());
+      const created = await postJson("/api/contacts", {
+        full_name: newName.trim(),
+        tags: [linkRole],
+      });
       if (created?.id) {
-        await fetch(`/api/contacts/${created.id}/links`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            target_kind: "application",
-            target_id: applicationId,
-            role: linkRole,
-          }),
+        await postJson(`/api/contacts/${created.id}/links`, {
+          target_kind: "application",
+          target_id: applicationId,
+          role: linkRole,
         });
         pushToast(`„${newName}" angelegt und verknüpft`, "success");
         setNewName("");
@@ -3094,7 +3069,7 @@ function ApplicationContactsSection({ applicationId, pushToast }) {
 
   async function unlink(linkId) {
     try {
-      await fetch(`/api/contacts/links/${linkId}`, { method: "DELETE" });
+      await deleteRequest(`/api/contacts/links/${linkId}`);
       pushToast("Entfernt", "success");
       await reload();
     } catch (err) {

@@ -987,7 +987,7 @@ export default function ProfilePage({ bereich = "profil" }) {
         pushToast("Blacklist-Eintrag war bereits entfernt.", "sky");
         return;
       }
-      if (message.includes("HTTP 404")) {
+      if (error?.status === 404) {
         pushToast("Löschen-Endpunkt nicht gefunden. Bitte Dashboard-Server neu starten.", "danger");
         return;
       }
@@ -1017,7 +1017,7 @@ export default function ProfilePage({ bereich = "profil" }) {
       });
     } catch (error) {
       const message = String(error?.message || "");
-      if (message.includes("404")) {
+      if (error?.status === 404) {
         pushToast(
           "Extraktion-Endpunkt nicht gefunden (404). Bitte API neu starten, wahrscheinlich läuft noch eine alte Instanz.",
           "danger"
