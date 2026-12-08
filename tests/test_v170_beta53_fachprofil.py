@@ -183,17 +183,16 @@ def test_fachprofil_works_without_projects(setup_env, tmp_path):
     assert out.exists()  # sollte trotzdem funktionieren
 
 
-def test_fachprofil_pdf_creates_docx_intermediate(setup_env, tmp_path):
-    """generate_fachprofil_pdf erzeugt aktuell DOCX als Zwischenstufe."""
+def test_fachprofil_pdf_creates_real_pdf(setup_env, tmp_path):
+    """#1340: generate_fachprofil_pdf erzeugt ein echtes PDF (bis 1.9 still ein DOCX)."""
     db = setup_env
     _seed_full_profile(db)
     profile = db.get_profile()
     from bewerbungs_assistent.export import generate_fachprofil_pdf
     out = tmp_path / "fp.pdf"
     actual = generate_fachprofil_pdf(profile, "X", "Y", "", 3, out)
-    # Aktuell erzeugt PDF-Pfad das DOCX als Zwischenstufe
-    assert actual.suffix == ".docx"
-    assert actual.exists()
+    assert actual.suffix == ".pdf"
+    assert actual.read_bytes()[:5] == b"%PDF-"
 
 
 # ============= MCP-Tool fachprofil_exportieren ===============
@@ -257,13 +256,13 @@ def test_tool_default_projekte_anzahl_5(setup_env):
     assert out["projekte_anzahl_genutzt"] == 5
 
 
-def test_tool_pdf_returns_docx_path(setup_env):
-    """PDF-Format erzeugt aktuell DOCX als Zwischenstufe."""
+def test_tool_pdf_returns_pdf_path(setup_env):
+    """#1340: format='pdf' liefert ein PDF."""
     db = setup_env
     _seed_full_profile(db)
     out = _call_tool(db, "fachprofil_exportieren", {
         "stelle": "X", "firma": "Y", "format": "pdf",
     })
     assert out["status"] == "erstellt"
-    # Datei-Endung sollte .docx sein (Zwischenstufe)
-    assert out["datei"].endswith(".docx")
+    assert out["datei"].endswith(".pdf") and out["format"] == "pdf"
+    assert Path(out["datei"]).read_bytes()[:5] == b"%PDF-"

@@ -3,6 +3,44 @@
 from ..services.nutzerfuehrung import kein_profil
 from ..services import ablage
 
+#: #1340: die Bereiche des Profil-Reports (Schluessel, Anzeige). Jeder wirkt; leer heisst alle.
+PROFIL_BEREICHE = {
+    "persoenlich": "persönliche Daten",
+    "positionen": "Berufserfahrung",
+    "skills": "Kenntnisse",
+    "ausbildung": "Ausbildung",
+    "dokumente": "Dokumente",
+}
+_BEREICH_SCHREIBWEISEN = {"persönlich": "persoenlich", "personlich": "persoenlich", "kenntnisse": "skills",
+                          "berufserfahrung": "positionen", "erfahrung": "positionen"}
+_PERSOENLICHE_FELDER = ("summary", "email", "phone", "address", "plz", "city")
+
+
+def profil_bereiche_filtern(profile: dict, bereiche: str) -> tuple:
+    """(Profil nur mit den gewaehlten Bereichen, gewaehlte Schluessel, unbekannte Angaben). Der Name bleibt als Titel."""
+    roh = [b.strip().lower() for b in str(bereiche or "").replace(";", ",").split(",") if b.strip()]
+    gewaehlt, unbekannt = [], []
+    for b in roh:
+        b = _BEREICH_SCHREIBWEISEN.get(b, b)
+        if b not in PROFIL_BEREICHE:
+            unbekannt.append(b)
+        elif b not in gewaehlt:
+            gewaehlt.append(b)
+    enthalten = [b for b in PROFIL_BEREICHE if not roh or b in gewaehlt]
+    p = dict(profile)
+    if "persoenlich" not in enthalten:
+        for feld in _PERSOENLICHE_FELDER:
+            p[feld] = ""
+    if "positionen" not in enthalten:
+        p["positions"] = []
+    if "skills" not in enthalten:
+        p["skills"] = []
+    if "ausbildung" not in enthalten:
+        p["education"] = []
+    if "dokumente" not in enthalten:
+        p["documents"] = []
+    return p, enthalten, unbekannt
+
 
 def _auto_save_job_description(db, firma: str, stelle: str, beschreibung: str):
     """Speichert Stellenbeschreibung automatisch bei passender Stelle/Bewerbung (#172)."""
@@ -321,6 +359,8 @@ def register(mcp, db, logger):
             "datei": str(path),
             "format": format,
             "projekte_anzahl_genutzt": projekte_anzahl,
+            "projekte_im_dokument": min(max(0, projekte_anzahl), sum(len(p.get("projects") or [])
+                                                                     for p in profile.get("positions") or [])),
             "nachricht": (
                 f"Fachprofil & Referenzprojekte für '{stelle}' bei {firma} "
                 f"als {format.upper()} exportiert: {path.name}. "
@@ -423,31 +463,35 @@ def register(mcp, db, logger):
         format: str = "pdf",
         bereiche: str = ""
     ) -> dict:
-        """Exportiert einen vollständigen Profil-Report als PDF.
-
-        Enthält alle Profildaten: persönliche Daten, Zusammenfassung,
-        Berufserfahrung mit Projekten (STAR-Format), Skills als Tabelle,
-        Ausbildung und Dokumente. Inklusive Erstellungsdatum im Footer.
+        """Exportiert einen Profil-Report: persönliche Daten, Berufserfahrung mit Projekten, Skills, Ausbildung, Dokumente.
 
         Args:
-            format: 'pdf' (Standard). Weitere Formate später.
-            bereiche: Optional — kommaseparierte Liste: persönlich,positionen,skills,ausbildung,dokumente (leer = alle)
+            format: 'pdf' (Standard) oder 'docx'.
+            bereiche: Optional — kommaseparierte Auswahl: persoenlich,positionen,skills,ausbildung,dokumente (leer = alle).
         """
         profile = db.get_profile()
         if not profile:
             return kein_profil("einen Profilbericht exportieren")
+        format = (format or "pdf").strip().lower()
+        if format not in ("pdf", "docx"):
+            return {"fehler": "format muss 'pdf' oder 'docx' sein."}
+        gefiltert, enthalten, unbekannt = profil_bereiche_filtern(profile, bereiche)
+        if unbekannt:
+            return {"fehler": f"Unbekannte Bereiche: {', '.join(unbekannt)}.", "erlaubt": list(PROFIL_BEREICHE)}
 
         export_dir = ablage.ausgabe_ordner(db)
         vorlagen_befund: dict = {}
         name_slug = ablage.dateiname_teil(profile.get("name"), "profil")
-
-        if format != "pdf":
-            return {"fehler": "Aktuell wird nur PDF unterstützt."}
-
-        from ..export import generate_cv_pdf
-        path = ablage.freier_pfad(export_dir, f"profil_report_{name_slug}.pdf")
-        generate_cv_pdf(profile, path)
-
+        path = ablage.freier_pfad(export_dir, f"profil_report_{name_slug}.{format}")
+        dokumente = gefiltert.get("documents") if "dokumente" in enthalten else None
+        if format == "pdf":
+            from ..export import generate_cv_pdf
+            generate_cv_pdf(gefiltert, path, dokumente=dokumente)
+        else:
+            from ..export import generate_cv_docx
+            _vorlage, _ = ablage.vorlage_finden(db, "lebenslauf")
+            generate_cv_docx(gefiltert, path, vorlage=_vorlage, befund=vorlagen_befund, dokumente=dokumente)
+        namen = ", ".join(PROFIL_BEREICHE[b] for b in enthalten)
         return {
             # Leer heisst: dieser Zweig hat kein DOCX gebaut (PDF, MD, TXT).
             # `None` ist hier "nicht anwendbar", nicht "keine Vorlage" —
@@ -455,11 +499,11 @@ def register(mcp, db, logger):
             "vorlage": vorlagen_befund or None,
             "status": "erstellt",
             "datei": str(path),
-            "format": "pdf",
+            "format": format,
+            "bereiche": enthalten,
             "ordner": str(export_dir),
-            "nachricht": f"Profil-Report als PDF exportiert: {path.name}. "
-                         + ablage.ziel_hinweis(db, path) + " "
-                         "Enthält alle Profildaten, Berufserfahrung, Skills und Ausbildung."
+            "nachricht": f"Profil-Report als {format.upper()} exportiert: {path.name}. "
+                         + ablage.ziel_hinweis(db, path) + f" Enthält: {namen}."
         }
 
     @mcp.tool()

@@ -201,9 +201,21 @@ def _stile_sicherstellen(doc) -> list:
     return ergaenzt
 
 
+def dokumente_zeilen(dokumente) -> list:
+    """Die Dokumente eines Profil-Reports als Zeilen (#1340): Dateiname, Art, verknuepfte Bewerbung."""
+    zeilen = []
+    for d in dokumente or []:
+        bewerbung = dr.zeile(d.get("app_title"), d.get("app_company"), trenner=" bei ")
+        zeilen.append(dr.zeile(d.get("filename"), d.get("doc_type"), f"zu {bewerbung}" if bewerbung else ""))
+    return [z for z in zeilen if z]
+
+
 def generate_cv_docx(profile: dict, output_path: Path,
-                     vorlage=None, befund: Optional[dict] = None) -> Path:
-    """Generate a professional CV as Word document."""
+                     vorlage=None, befund: Optional[dict] = None,
+                     dokumente: Optional[list] = None) -> Path:
+    """Generate a professional CV as Word document.
+
+    `dokumente`: nur fuer den Profil-Report (#1340) — dann folgt ein Abschnitt „Dokumente“."""
     from docx import Document
     from docx.shared import Pt, RGBColor
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -317,6 +329,11 @@ def generate_cv_docx(profile: dict, output_path: Path,
         # Satzfragmente aus der Dokumentenextraktion.
         for bezeichnung, namen in dr.kompetenzen(skills):
             doc.add_paragraph(f"{bezeichnung}: {', '.join(namen)}")
+
+    if dokumente_zeilen(dokumente):
+        doc.add_heading("Dokumente", level=1)
+        for zeile in dokumente_zeilen(dokumente):
+            doc.add_paragraph(zeile)
 
     doc.save(str(output_path))
     logger.info("CV DOCX generated: %s", output_path)
@@ -1321,8 +1338,10 @@ def _top_recommendations(pb, ats, rec):
     return recs[:8]
 
 
-def generate_cv_pdf(profile: dict, output_path: Path) -> Path:
-    """Generate a professional CV as PDF."""
+def generate_cv_pdf(profile: dict, output_path: Path, dokumente: Optional[list] = None) -> Path:
+    """Generate a professional CV as PDF.
+
+    `dokumente`: nur fuer den Profil-Report (#1340) — dann folgt ein Abschnitt „Dokumente“."""
     from fpdf import FPDF
     from fpdf.enums import XPos, YPos
 
@@ -1445,6 +1464,13 @@ def generate_cv_pdf(profile: dict, output_path: Path) -> Path:
             names = ", ".join(s["name"] for s in items)
             next_line()
             pdf.multi_cell(epw, 5, safe(f"{label}: {names}"))
+
+    if dokumente_zeilen(dokumente):
+        section("Dokumente")
+        pdf.set_font(font_name, "", 10)
+        for zeile in dokumente_zeilen(dokumente):
+            next_line()
+            pdf.multi_cell(epw, 5, safe(zeile))
 
     # Footer
     pdf.set_y(-20)
@@ -1774,6 +1800,29 @@ def _score_project_relevance(proj: dict, job_keywords: set[str]) -> int:
     return score
 
 
+_FACHPROFIL_KATEGORIEN = {
+    "fachlich": "Fachlich", "methodisch": "Methodisch",
+    "soft_skill": "Soft Skills", "sprache": "Sprachen",
+    "tool": "Tools / Software",
+}
+
+
+def _fachprofil_auswahl(profile: dict, stelle: str, stellenbeschreibung: str, projekte_anzahl: int) -> dict:
+    """Was ins Fachprofil kommt, fuer DOCX und PDF gleich (#1340): Kompetenzen (stellenrelevante zuerst) und Top-Projekte."""
+    job_text = f"{stelle or ''} {stellenbeschreibung or ''}".lower()
+    job_keywords = {w for w in job_text.split() if len(w) > 3}
+    skills = profile.get("skills", []) or []
+    skills_sorted = sorted(skills, key=lambda s: 0 if (s.get("name") or "").lower() in job_text else 1)
+    by_cat: dict = {}
+    for s in skills_sorted:
+        by_cat.setdefault(s.get("category") or "sonstige", []).append(s)
+    kompetenzen = [(_FACHPROFIL_KATEGORIEN.get(cat, cat.capitalize()), ", ".join(s["name"] for s in items))
+                   for cat, items in by_cat.items()]
+    projekte = sorted(_collect_all_projects(profile), key=lambda p: _score_project_relevance(p, job_keywords),
+                      reverse=True)[:max(0, int(projekte_anzahl or 0))]
+    return {"kompetenzen": kompetenzen, "projekte": projekte}
+
+
 def generate_fachprofil_docx(
     profile: dict,
     stelle: str,
@@ -1811,9 +1860,8 @@ def generate_fachprofil_docx(
     if _vorlage["vorlage"] == "ohne_vorlage":
         _setup_ats_styles(doc)
 
-    # Job-Kontext fuer Relevanz-Scoring
-    job_text = f"{stelle} {stellenbeschreibung}".lower()
-    job_keywords = {w for w in job_text.split() if len(w) > 3}
+    # #1340: Auswahl (Kompetenzen, Top-Projekte) EINMAL fuer DOCX und PDF
+    auswahl = _fachprofil_auswahl(profile, stelle, stellenbeschreibung, projekte_anzahl)
 
     # === Header ===
     name = profile.get("name", "Fachprofil")
@@ -1870,42 +1918,18 @@ def generate_fachprofil_docx(
             )
 
     # === 2. Kernkompetenzen ===
-    skills = profile.get("skills", []) or []
-    if skills:
+    if auswahl["kompetenzen"]:
         doc.add_heading("Kernkompetenzen", level=1)
         _add_section_line(doc)
-        # Stellen-relevante Skills zuerst
-        def skill_priority(s):
-            n = (s.get("name") or "").lower()
-            return 0 if n in job_text else 1
-        skills_sorted = sorted(skills, key=skill_priority)
-        # Gruppiert nach Kategorie, aber Reihenfolge in jeder Kategorie nach Relevanz
-        by_cat = {}
-        for s in skills_sorted:
-            by_cat.setdefault(s.get("category", "sonstige"), []).append(s)
-        cat_labels = {
-            "fachlich": "Fachlich", "methodisch": "Methodisch",
-            "soft_skill": "Soft Skills", "sprache": "Sprachen",
-            "tool": "Tools / Software",
-        }
-        for cat, items in by_cat.items():
-            label = cat_labels.get(cat, cat.capitalize())
-            names = ", ".join(s["name"] for s in items)
+        for label, names in auswahl["kompetenzen"]:
             p = doc.add_paragraph()
             run = p.add_run(f"{label}: ")
             run.bold = True
             p.add_run(names)
 
     # === 3. Referenzprojekte (TOP-N nach Relevanz) ===
-    all_projects = _collect_all_projects(profile)
-    if all_projects:
-        scored = sorted(
-            all_projects,
-            key=lambda p: _score_project_relevance(p, job_keywords),
-            reverse=True,
-        )
-        top = scored[:projekte_anzahl]
-
+    top = auswahl["projekte"]
+    if top:
         doc.add_heading("Referenzprojekte", level=1)
         _add_section_line(doc)
         for i, proj in enumerate(top, 1):
@@ -1995,23 +2019,106 @@ def generate_fachprofil_pdf(
     projekte_anzahl: int = 5,
     output_path: Optional[Path] = None,
 ) -> Path:
-    """PDF-Variante von Fachprofil — generiert via DOCX + Konvertierung.
+    """PDF-Variante des Fachprofils (#1340): derselbe Aufbau wie das DOCX, direkt mit fpdf2.
 
-    Wir nutzen LibreOffice/Word nicht, sondern erzeugen direkt PDF
-    via fpdf2 mit demselben Layout (vereinfacht). Fuer das volle
-    DOCX-Layout sollte der User das DOCX bearbeiten und dann selbst
-    speichern (siehe lebenslauf_exportieren-Empfehlung).
+    Bis 1.9 entstand hier still ein DOCX, obwohl das Werkzeug „pdf“ anbot. Die Schrift kommt aus `pdf_schrift`
+    (#1336), damit Umlaute auf jedem System stehen.
     """
+    from fpdf import FPDF
+    from fpdf.enums import XPos, YPos
+
     if output_path is None:
         raise ValueError("output_path required")
-    # Erst DOCX in temporaerer Datei, dann via pypandoc / docx2pdf konvertieren?
-    # Pragmatisch: hier nur DOCX bauen und User bittet PDF dann selbst zu
-    # konvertieren. PDF-Pfad wird trotzdem zurueckgegeben fuer API-Konsistenz.
-    docx_path = output_path.with_suffix(".docx")
-    generate_fachprofil_docx(
-        profile, stelle, firma, stellenbeschreibung,
-        projekte_anzahl, docx_path,
-    )
-    logger.info("Fachprofil PDF angefordert; DOCX wurde erzeugt unter %s. "
-                "PDF-Konvertierung via Word/LibreOffice empfohlen.", docx_path)
-    return docx_path
+    output_path = Path(output_path).with_suffix(".pdf")
+    auswahl = _fachprofil_auswahl(profile, stelle, stellenbeschreibung, projekte_anzahl)
+
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+    schrift = pdf_schrift.schrift_einrichten(pdf)
+    epw = pdf.epw
+
+    def t(text):
+        return pdf_schrift.pdf_text(text, schrift)
+
+    def absatz(text, groesse=10, stil="", hoehe=5, grau=False):
+        if not text:
+            return
+        pdf.set_font(schrift, stil, groesse)
+        pdf.set_text_color(102, 102, 102) if grau else pdf.set_text_color(0, 0, 0)
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(epw, hoehe, t(text), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.set_text_color(0, 0, 0)
+
+    def abschnitt(titel):
+        pdf.ln(3)
+        pdf.set_font(schrift, "B", 13)
+        pdf.set_text_color(31, 78, 121)
+        pdf.cell(epw, 8, t(titel), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.set_text_color(0, 0, 0)
+        pdf.set_draw_color(31, 78, 121)
+        pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + epw, pdf.get_y())
+        pdf.ln(2)
+
+    pdf.set_font(schrift, "B", 22)
+    pdf.set_text_color(31, 78, 121)
+    pdf.cell(epw, 11, t(dr.text(profile.get("name")) or "Fachprofil"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    untertitel = "Fachprofil & Referenzprojekte"
+    if dr.text(stelle):
+        untertitel += f" – {dr.text(stelle)}"
+    if dr.text(firma):
+        untertitel += f" bei {dr.text(firma)}"
+    absatz(untertitel, 12, grau=True, hoehe=6)
+    absatz(dr.zeile(profile.get("email"), profile.get("phone"),
+                    dr.zeile(dr.text(profile.get("plz")), dr.text(profile.get("city")), trenner=" ")), 9, grau=True)
+
+    abschnitt("Kurzprofil")
+    summary = dr.text(profile.get("summary"))
+    positions = profile.get("positions") or []
+    if not summary and positions:
+        current = positions[0]
+        summary = (f"{dr.text(current.get('title')) or 'Fachkraft'} mit Erfahrung bei "
+                   f"{dr.text(current.get('company')) or 'verschiedenen Unternehmen'}. "
+                   "Schwerpunkte siehe Kernkompetenzen und Referenzprojekte.")
+    absatz(summary)
+
+    if auswahl["kompetenzen"]:
+        abschnitt("Kernkompetenzen")
+        for label, namen in auswahl["kompetenzen"]:
+            absatz(f"{label}: {namen}")
+
+    if auswahl["projekte"]:
+        abschnitt("Referenzprojekte")
+        for i, proj in enumerate(auswahl["projekte"], 1):
+            absatz(f"{i}. {_project_display_name(proj)}{_project_date_range(proj)}", 11, "B", 6)
+            kontext = dr.zeile(f"Rolle: {proj['role']}" if dr.text(proj.get("role")) else "",
+                               f"bei {proj['_position_company']}" if dr.text(proj.get("_position_company")) else "",
+                               trenner=" · ")
+            absatz(kontext, 9, grau=True)
+            absatz(dr.text(proj.get("description")))
+            if dr.text(proj.get("technologies")):
+                absatz(f"• Technologien: {proj['technologies']}")
+            if dr.text(proj.get("result")):
+                absatz(f"• Ergebnis: {proj['result']}")
+            pdf.ln(2)
+
+    if positions:
+        abschnitt("Berufliche Stationen")
+        for pos in positions:
+            absatz(dr.zeile(pos.get("title"), pos.get("company")), 10, "B")
+            absatz(dr.zeile(dr.text(pos.get("start_date")), dr.text(pos.get("end_date")) or "heute", trenner=" – "),
+                   9, grau=True)
+
+    education = profile.get("education") or []
+    if education:
+        abschnitt("Ausbildung")
+        for edu in education:
+            abschluss = dr.zeile(edu.get("degree"), edu.get("field_of_study"), trenner=" ")
+            absatz(abschluss or dr.text(edu.get("institution")), 10, "B")
+            absatz(dr.zeile(dr.text(edu.get("institution")) if abschluss else "",
+                            dr.zeile(edu.get("start_date"), edu.get("end_date"), trenner=" - "),
+                            f"Note: {dr.text(edu.get('grade'))}" if dr.text(edu.get("grade")) else ""))
+
+    pdf.output(str(output_path))
+    logger.info("Fachprofil PDF generated: %s", output_path)
+    return output_path
