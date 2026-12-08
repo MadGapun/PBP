@@ -123,7 +123,9 @@ def test_ein_unsinniges_datum_wird_nicht_eingesetzt(db):
 
 def test_die_regeln_aus_dem_issue_stehen_drin(db):
     text = _text(db)
-    assert "ohne_schwelle=True ist Pflicht" in text
+    # #1360: die Liste zeigt seit 1.9.0 alle Stellen; der Prompt nennt das.
+    assert "Die unter der Schwelle stehen am" in text
+    assert "ohne_schwelle" not in text
     assert "heben die Grenze NICHT auf" in text
     assert "Nicht aus dem Titel bewerten" in text
     assert "Geschätzte Werte sind kein Grund" in text

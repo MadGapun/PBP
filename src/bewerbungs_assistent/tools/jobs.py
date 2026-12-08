@@ -779,6 +779,18 @@ def register(mcp, db, logger):
                     "Bewertung danach erneut speichern.")
         except Exception as exc:  # pragma: no cover — nie das Urteil kippen
             logger.debug("Laengenhinweis (#1064) fehlgeschlagen: %s", exc)
+        # 1.9.0 (#1434): nennt die Begruendung den Reiseanteil, steht die
+        # Reisebereitschaft des Menschen daneben - bei "hoch" ist Reise kein
+        # offener Punkt, und das Urteil kann neu gespeichert werden.
+        try:
+            from ..services import reisebereitschaft as _reise
+            if _reise.nennt_reise(begruendung):
+                _rahmen = _reise.rahmen(db.get_profile())
+                antwort["reise_hinweis"] = _rahmen["text"] + (
+                    " Deine Begründung nennt die Reise: ohne sie neu speichern."
+                    if _rahmen["wert"] == "hoch" and _rahmen["bestaetigt"] else "")
+        except Exception as exc:  # pragma: no cover
+            logger.debug("Reisebereitschaft (#1434): %s", exc)
         return antwort
 
     @mcp.tool()
@@ -5420,6 +5432,14 @@ def register(mcp, db, logger):
             profil_kompetenzen=_kompetenzen)
         if _gespeichert:
             result["gespeicherte_analyse"] = _gespeichert
+        # 1.9.0 (#1434): die Reisebereitschaft als Rahmenzeile, wie Entfernung
+        # und Gehalt. Bis 1.8 kannte die Analyse sie nicht, und die KI legte
+        # den Reiseanteil der Anzeige nach eigenem Ermessen aus.
+        try:
+            from ..services import reisebereitschaft as _reise
+            result["reisebereitschaft"] = _reise.rahmen(profile)
+        except Exception as exc:  # pragma: no cover - nie die Analyse kippen
+            logger.debug("Reisebereitschaft (#1434): %s", exc)
 
         return result
 

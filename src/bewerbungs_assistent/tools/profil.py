@@ -1897,6 +1897,11 @@ def register(mcp, db, logger):
                 if value != _PREF_DEFAULTS[key] or key not in merged_prefs:
                     merged_prefs[key] = value
             preferences = merged_prefs
+        # 1.9.0 (#1434): ein ausdruecklich genannter Wert (nicht die Vorgabe
+        # "mittel") ist bestaetigt - sonst behandelt die Analyse ihn wie
+        # unbekannt, statt eine Bereitschaft zu behaupten.
+        if reisebereitschaft and reisebereitschaft != "mittel":
+            preferences["reisebereitschaft_bestaetigt"] = True
         # H30 (#1087 G12): beim ersten Profil uebernimmt save_profile die
         # vorher hochgeladenen Dokumente — bis v1.7.134 still, und die
         # Antwort forderte danach, Positionen von Hand einzutragen, die im
