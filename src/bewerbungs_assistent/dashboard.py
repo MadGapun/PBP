@@ -229,6 +229,12 @@ def _build_workspace_summary() -> dict:
     # seinen naechsten Schritt liest.
     from .services.workspace_service import workspace_aus_db
     summary = workspace_aus_db(_db)
+    # #1370: Elwosa liest dieselbe Fuehrung und meldet einen abgeschlossenen Schritt (einmal je Wechsel).
+    try:
+        from .services import elwosa as _elwosa
+        _elwosa.schritt_melden(_db, summary.get("readiness"))
+    except Exception as exc:  # pragma: no cover - die Zusammenfassung darf daran nie scheitern
+        logger.debug("Elwosa-Schrittmeldung: %s", exc)
     # #683: ueberfaellige offene Aufgaben fuer die Dashboard-Warnung
     try:
         summary["ueberfaellige_aufgaben"] = _db.get_overdue_tasks()
@@ -11818,8 +11824,18 @@ async def api_hilfe_frage(request: Request):
 
     def _antworten():
         wissen = hilfe_suche.laden()
-        erg = hilfe_suche.antwort(data.get("frage", ""), vorherige, wissen)
-        erg["ki"] = hilfe_ki.anstossen(_db, erg, wissen, mit_ki=bool(data.get("mit_ki")))
+        # #1370: "Was jetzt?" beantwortet die gemeinsame Fuehrung (#1364); mit der
+        # lokalen KI geht die Lage (Stufe und Zahlen) als Kontext mit.
+        fuehrung = None
+        if hilfe_suche.ist_schrittfrage(data.get("frage", "")) or data.get("mit_ki"):
+            try:
+                from .services.workspace_service import fuehrung_aus_db
+                fuehrung = fuehrung_aus_db(_db)
+            except Exception:  # pragma: no cover - ohne Lage bleibt die Hilfe die Hilfe
+                fuehrung = None
+        erg = hilfe_suche.antwort(data.get("frage", ""), vorherige, wissen, fuehrung=fuehrung)
+        erg["ki"] = hilfe_ki.anstossen(_db, erg, wissen, mit_ki=bool(data.get("mit_ki")),
+                                       lage=hilfe_ki.lage_text(fuehrung))
         return erg
 
     return await run_in_threadpool(_antworten)

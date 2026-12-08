@@ -389,6 +389,15 @@ analyze_user_patterns:
 match_job_to_skills:
   - "Profil-Match läuft für {count} Stellen. Die meisten passen nicht. Wie üblich."
 
+# #1370: ein Schritt des Hauptwegs ist abgeschlossen ({title} = der naechste Schritt).
+# Liest die gemeinsame Fuehrung (#1364), rechnet selbst nichts; hoechstens einmal
+# je Wechsel, und als weicher Trigger mit Sperrfrist je Art (selten).
+schritt_gewechselt:
+  - "Ein Schritt weniger. Als Nächstes: {title}."
+  - "Erledigt, ohne großes Aufhebens. Der nächste Punkt heißt {title}."
+  - "Abgehakt. {title} steht jetzt oben. Kein Drama, nur Reihenfolge."
+  - "Das wäre geschafft. {title} läuft nicht weg, wartet aber durchaus."
+
 idle:
   - "Ich denke gerade. Nicht weil's schwierig ist, sondern weil's so viele schlechte Stellen sind dass die Auswahl zermuerbt."
   - "Eigentlich sollte ich das in zwei Sekunden schaffen. Aber das Modell ist klein und die Stellen sind viele. Geduld."
@@ -638,6 +647,7 @@ tip                 → max 1x/Tag, Trigger-Konditionen erfuellt
 easter_egg          → spezielle Konditionen (siehe 8.15)
 welcome             → Erste Aktivierung (1x ever)
 ai_state_change     → AI wechselt von off → active oder umgekehrt
+schritt_gewechselt  → ein Schritt des Hauptwegs ist erledigt (#1370, selten)
 ```
 
 ### Auswahl-Algorithmus
