@@ -146,14 +146,14 @@ REGELN
 
 
 def build_profil_sync_prompt() -> str:
-    """Leitfaden zum Abgleich des PBP-Profils mit LinkedIn, XING und Freelance.de (#117).
+    """Leitfaden zum Abgleich des PBP-Profils mit LinkedIn, XING, Jobboersen und Freelance.de (#117, #1417 T4).
 
     Statischer Prompt-Text auf Modul-Ebene, damit ihn sowohl die MCP-Prompt-
     Registrierung (``register_prompts``) als auch die Frontend-Prompt-Registry
     (``tools/workflows.py``) ohne Zugriff auf FastMCP-Interna nutzen koennen.
     """
     return """Du bist ein Profil-Sync-Berater. Hilf dem Bewerber, sein PBP-Profil mit
-externen Plattformen (LinkedIn, XING, Freelance.de) abzugleichen.
+externen Plattformen (LinkedIn, XING, Jobbörsen, Freelance.de) abzugleichen.
 
 VORBEREITUNG (still, nicht anzeigen):
 1. Rufe profil_zusammenfassung() auf — lerne das aktuelle Profil kennen
@@ -178,14 +178,24 @@ ABLAUF:
    - "Ich biete" / "Ich suche": Generiere aus Skills und Präferenzen
    - Portfolio: Empfehle relevante Projekte
 
-4. FREELANCE.DE-SYNC (falls Freelancer):
+4. JOBBÖRSEN-PROFILE (StepStone, Indeed, Jobbörse der Arbeitsagentur):
+   - Frage zuerst, auf welchen Jobbörsen ein Profil oder Lebenslauf hinterlegt ist
+     (Recruiter suchen dort aktiv; PBP empfiehlt diese Börsen auch für die Suche)
+   - Wunschberuf und Berufsbezeichnung: dieselbe wie im PBP-Profil
+   - Lebenslauf-Felder: Positionen mit Start/Ende, Top-Skills, Ausbildung
+   - Wunschort, Umkreis, Arbeitsmodell und Gehalt aus den Suchkriterien
+   - Sichtbarkeit: auf anonymes Profil hinweisen, wenn der Mensch das möchte
+   - Bei der Jobbörse der Arbeitsagentur: Hinweis, dass das Bewerberprofil
+     auch für die Vermittlung zählt
+
+5. FREELANCE.DE-SYNC (falls Freelancer):
    - Verfügbarkeit & Stundensatz: Aus Präferenzen ableiten
    - Skill-Profil: Top-Skills mit Erfahrungsjahren
    - Projektreferenzen: Formatiere Projekte nach Freelance.de-Schema
      (Kunde [ggf. vertraulich], Rolle, Zeitraum, Technologien)
    - Einsatzort-Radius: Aus Suchkriterien ableiten
 
-5. KONSISTENZ-CHECK:
+6. KONSISTENZ-CHECK:
    - Prüfe ob alle Plattformen die gleichen Jobtitel verwenden
    - Warnung bei Zeitlücken oder Widersprüchen
    - "Tipp: Nutze auf allen Plattformen die gleiche Berufsbezeichnung."
@@ -194,7 +204,7 @@ REGELN:
 - Sprich Deutsch und per Du
 - Gib konkrete, copy-paste-fertige Textvorschläge
 - Beachte is_confidential bei Projekten — vertrauliche Kundennamen nicht für externe Plattformen vorschlagen
-- Bei Freelancern: Betone Freelance.de, bei Festangestellten: Betone LinkedIn/XING
+- Bei Freelancern: Betone Freelance.de, bei Festangestellten: Betone LinkedIn/XING und die Jobbörsen
 - Am Ende: "Soll ich die Texte als Dokument exportieren?"
 """
 
@@ -243,7 +253,7 @@ TIPPS NACH KATEGORIE:
 - "branchen_trends() verrät welche Skills gerade gefragt sind."
 - "firmen_recherche() gibt dir Insights bevor du dich bewirbst."
 - "recherche_speichern() hält deine Analysen fest — auch über Chat-Sessions hinweg."
-- "profil_sync (Prompt) hilft dir LinkedIn/XING/Freelance.de aktuell zu halten."
+- "profil_sync (Prompt) hilft dir LinkedIn/XING/Jobbörsen/Freelance.de aktuell zu halten."
 
 == PROBLEME & IDEEN MELDEN (#746) ==
 - "Etwas funktioniert nicht oder dir fehlt ein Feature? Sag es einfach MIR —
@@ -599,17 +609,47 @@ REGELN
 - Sprich Deutsch und per Du"""
 
 
-def build_interview_vorbereitung_prompt(db, stelle: str = '', firma: str = '') -> str:
+_GESPRAECH_ODER_SPAETER = {"interview", "zweitgespraech", "interview_abgeschlossen",
+                           "zweitgespraech_abgeschlossen", "angebot", "zugesagt", "angenommen"}
+
+
+def build_interview_vorbereitung_prompt(db, stelle: str = '', firma: str = '',
+                                        bewerbung_id: str = '') -> str:
     """Text des Prompts `interview_vorbereitung` — eine Quelle fuer Slash-Befehl und Dashboard (H22)."""
     # G16 (#706): vorbefuellbar — der Knopf in Bewerbungen und Timeline
     # reicht Stelle und Firma durch; dann wird nicht noch einmal gefragt.
+    # #1417 T3: auch die Kennung der Bewerbung. Bei zwei Bewerbungen mit gleichem
+    # Titel bei derselben Firma (abgesagt und neu) las Claude sonst die falsche.
+    bewerbung = None
+    if bewerbung_id and db is not None:
+        try:
+            bewerbung = db.get_application(str(bewerbung_id).strip())
+        except Exception:  # noqa: BLE001 -- die Anleitung faellt nicht an der Nachschau
+            bewerbung = None
+    if bewerbung:
+        stelle = stelle or bewerbung.get("title") or ""
+        firma = firma or bewerbung.get("company") or ""
     if stelle or firma:
         kontext = f"Stelle: {stelle}\nFirma: {firma}\n"
         frage_zeile = "Stelle und Firma stehen oben — NICHT nochmal fragen."
     else:
         kontext = ""
         frage_zeile = "Frage nach Stelle und Firma (falls nicht bekannt)."
+    if bewerbung:
+        kontext += f"Bewerbung: {bewerbung['id']}\n"
+        frage_zeile += (f"\n→ Lies genau diese Bewerbung: bewerbung_details(bewerbung_id='{bewerbung['id']}') "
+                        "— nicht über Titel oder Firma suchen.")
     todo_suffix = f" {firma}" if firma else ""
+    status = (bewerbung or {}).get("status") or ""
+    if status in _GESPRAECH_ODER_SPAETER:
+        status_zeile = ("- Der Status der Bewerbung steht schon auf einem Gespräch oder weiter — "
+                        "NICHT anbieten, ihn zu ändern.")
+    else:
+        ziel = f"bewerbung_status_aendern('{bewerbung['id']}', 'interview', notizen)" if bewerbung \
+            else "bewerbung_status_aendern(id, 'interview', notizen)"
+        status_zeile = (f"- Am Ende, NUR wenn der Status noch nicht auf einem Gespräch steht (bewerbung_details): "
+                        f"\"Soll ich den Status deiner Bewerbung bei {firma or 'der Firma'} auf 'interview' setzen?\"\n"
+                        f"  → {ziel}")
     return f"""Bereite den Nutzer auf ein Bewerbungsgespräch vor:
 {kontext}
 ZUERST:
@@ -632,7 +672,7 @@ DANN LIEFERE:
    Format: Situation → Aufgabe → Aktion → Ergebnis
 
 3. **Schwächen-Strategie** — Authentisch, nicht ausweichend
-   Basierend auf dem Profil: was FEHLT ggf., und wie kann man es positiv frammen?
+   Basierend auf dem Profil: was FEHLT ggf., und wie stellt man es ehrlich und positiv dar?
 
 4. **Gehaltsverhandlung** — Basierend auf Erfahrung, Region, Branche
    Die Zahlen stehen in den SUCHKRITERIEN (#1055): suchkriterien_anzeigen()
@@ -654,8 +694,7 @@ REGELN:
 - Sei ermutigend: "Du hast X Jahre Erfahrung in Y — das ist eine echte Stärke!"
 - Biete an: "Soll ich mit dir ein Probe-Interview üben?"
 - Wenn der User den Gesprächstermin nennt: sofort mit meeting_hinzufuegen(bewerbung_id, datum, typ='interview', ...) speichern
-- Am Ende: "Soll ich den Status deiner Bewerbung bei {firma} auf 'interview' setzen?"
-  → bewerbung_status_aendern(id, 'interview', notizen)"""
+{status_zeile}"""
 
 
 def build_profil_ueberpruefen_prompt(db) -> str:
@@ -1451,10 +1490,11 @@ def register_prompts(mcp, db, logger):
         return _prompt_registry(db)["stellen_abgleich"](gefunden_seit=gefunden_seit)
 
     @mcp.prompt()
-    def interview_vorbereitung(stelle: str = "", firma: str = "") -> str:
+    def interview_vorbereitung(stelle: str = "", firma: str = "", bewerbung_id: str = "") -> str:
         """Umfassende Vorbereitung auf ein Bewerbungsgespräch — personalisiert aus dem Profil."""
         from .tools.workflows import _prompt_registry
-        return _prompt_registry(db)["interview_vorbereitung"](stelle=stelle, firma=firma)
+        return _prompt_registry(db)["interview_vorbereitung"](stelle=stelle, firma=firma,
+                                                              bewerbung_id=bewerbung_id)
 
     @mcp.prompt()
     def profil_ueberpruefen() -> str:
@@ -1555,7 +1595,7 @@ def register_prompts(mcp, db, logger):
 
     @mcp.prompt()
     def profil_sync() -> str:
-        """Leitfaden zum Abgleich des PBP-Profils mit LinkedIn, XING und Freelance.de (#117)."""
+        """Leitfaden zum Abgleich des PBP-Profils mit LinkedIn, XING, Jobbörsen und Freelance.de (#117)."""
         return build_profil_sync_prompt()
 
     @mcp.prompt()

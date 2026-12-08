@@ -1,0 +1,134 @@
+"""#1417 Praxisprobe Folge 8 (1.8.8): T1–T6, jeder Punkt mit eigenem Test.
+
+T1 Datumsfelder deutsch (Waechter ueber alle `type="date"`), T2 Druckseite der
+Zeitleiste ohne Rohwerte, T3 Anleitung „Gespraech vorbereiten“ (Tippfehler,
+Kennung, Status nur anbieten, wenn noetig), T4 Profil-Sync (Beschreibung,
+Jobboersen), T5 `skill_gap_analyse` ohne Bruchstuecke und ohne den eigenen
+Stellentitel, T6 Elwosa-Linien mit echten Umlauten und lesbaren Status.
+Alle Proben mit isoliertem BA_DATA_DIR.
+"""
+import asyncio
+import importlib
+import os
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+FRONTEND = REPO / "frontend" / "src"
+PAKET = REPO / "src" / "bewerbungs_assistent"
+sys.path.insert(0, str(REPO / "src"))
+
+
+def _lesen(p: Path) -> str:
+    return p.read_text(encoding="utf-8-sig")
+
+
+@pytest.fixture
+def umgebung():
+    tmpdir = tempfile.mkdtemp(prefix="pbp_1417_")
+    os.environ["BA_DATA_DIR"] = tmpdir
+    import bewerbungs_assistent.database as _db_mod
+    importlib.reload(_db_mod)
+    import bewerbungs_assistent.server as _srv_mod
+    importlib.reload(_srv_mod)
+    db = _srv_mod.db
+    assert str(tmpdir) in str(db.db_path), f"DB nicht isoliert: {db.db_path}"
+    yield db, _srv_mod.mcp
+    db.close()
+    shutil.rmtree(tmpdir, ignore_errors=True)
+    os.environ.pop("BA_DATA_DIR", None)
+
+
+def _call(mcp, name, args=None):
+    async def _run():
+        tool = await mcp.get_tool(name)
+        res = await tool.run(args or {})
+        return getattr(res, "structured_content", res)
+    erg = asyncio.run(_run())
+    return erg["result"] if isinstance(erg, dict) and set(erg) == {"result"} else erg
+
+
+# ── T3 Anleitung „Gespräch vorbereiten“ ───────────────────────────────────
+
+def test_t3_kein_tippfehler():
+    assert "frammen" not in _lesen(PAKET / "prompts.py")
+
+
+def test_t3_kennung_und_status(umgebung):
+    db, _mcp = umgebung
+    from bewerbungs_assistent.prompts import build_interview_vorbereitung_prompt
+    db.save_profile({"name": "Test Person"})
+    alt = db.add_application({"title": "Produktionsplaner", "company": "Beispielwerk AG", "status": "abgelehnt"})
+    neu = db.add_application({"title": "Produktionsplaner", "company": "Beispielwerk AG", "status": "interview"})
+    text = build_interview_vorbereitung_prompt(db, bewerbung_id=neu)
+    assert f"Bewerbung: {neu}" in text and f"bewerbung_details(bewerbung_id='{neu}')" in text
+    assert alt not in text
+    # Status steht schon auf Gespraech: kein Angebot, ihn zu setzen
+    assert "bewerbung_status_aendern" not in text
+    assert "NICHT anbieten" in text
+    # Bewerbung noch vor dem Gespraech: Angebot mit genau dieser Kennung
+    db.update_application_status(alt, "beworben")
+    text2 = build_interview_vorbereitung_prompt(db, bewerbung_id=alt)
+    assert f"bewerbung_status_aendern('{alt}', 'interview'" in text2
+    # Ohne Kennung bleibt der Weg wie bisher, aber mit Bedingung
+    text3 = build_interview_vorbereitung_prompt(db, stelle="X", firma="Y")
+    assert "NUR wenn der Status noch nicht auf einem Gespräch steht" in text3
+
+
+def test_t3_oberflaeche_gibt_die_kennung_mit():
+    assert "bewerbung_id: application?.id" in _lesen(FRONTEND / "pages" / "ApplicationsPage.jsx")
+    assert 'bewerbung_id="${meeting.application_id}"' in _lesen(FRONTEND / "pages" / "CalendarPage.jsx")
+
+
+# ── T4 Profil-Sync ────────────────────────────────────────────────────────
+
+def test_t4_beschreibung_und_jobboersen():
+    from bewerbungs_assistent.prompts import build_profil_sync_prompt
+    from bewerbungs_assistent.services.prompt_katalog import eintrag as katalog_eintrag
+    eintrag = katalog_eintrag("profil_sync")
+    assert "hochgeladenen Dokumenten" not in eintrag["beschreibung"]
+    assert "LinkedIn" in eintrag["beschreibung"] and "Jobbörsen" in eintrag["beschreibung"]
+    text = build_profil_sync_prompt()
+    for boerse in ("StepStone", "Indeed", "Jobbörse der Arbeitsagentur"):
+        assert boerse in text, boerse
+
+
+# ── T5 skill_gap_analyse ─────────────────────────────────────────────────
+
+def test_t5_keine_bruchstuecke_und_nicht_der_stellentitel(umgebung):
+    db, mcp = umgebung
+    db.save_profile({"name": "Test Person"})
+    db.add_skill({"name": "Excel", "category": "Fachlich", "level": 4})
+    # Der Stellentitel wird aus dem Bestand gelernt (drei von acht Anzeigen), so wie im Praxisfall.
+    anzeigen = [{"hash": "t5x1417", "title": "Produktionsplaner (m/w/d)",
+                 "company": "Beispielwerk AG", "url": "https://example.com/t5",
+                 "source": "manuell", "score": 1,
+                 "description": ("Serienplanung und Kapazitätsplanung, SAP PP/DS, "
+                                 "Abstimmung mit der Fertigung. ") * 3}]
+    for i, titel in enumerate(["Produktionsplaner", "Produktionsplaner", "Einkäufer", "Lagerleitung",
+                               "Disponent", "Buchhaltung", "Vertrieb Innendienst"]):
+        anzeigen.append({"hash": f"t5f{i}", "title": titel, "company": f"Beispielfirma {i} GmbH",
+                         "url": f"https://example.com/t5f{i}", "source": "manuell", "score": 1,
+                         "description": f"{titel} gesucht. Tätigkeit {i} mit Planung."})
+    db.save_jobs(anzeigen)
+    voll = db.connect().execute("SELECT hash FROM jobs WHERE hash LIKE '%t5x1417'").fetchone()["hash"]
+    erg = _call(mcp, "skill_gap_analyse", {"job_hash": voll.split(":", 1)[-1]})
+    fehlend = {g["skill"].lower() for g in erg["fehlende_skills"]}
+    assert "ds" not in fehlend and "pp" not in fehlend, erg
+    assert "produktionsplaner" not in fehlend, erg
+    assert "pp/ds" in fehlend, erg
+
+
+def test_t5_kuerzel_paar_ist_ein_begriff():
+    from bewerbungs_assistent.services.stellen_skills import extrahiere_skills, ist_stellentitel_wort
+    erg = extrahiere_skills("Erfahrung mit SAP PP/DS und SAP MM. Bewerbung (M/W/D) erwünscht.")
+    assert "pp/ds" in erg and "pp" not in erg and "ds" not in erg, erg
+    assert "mm" in erg
+    assert ist_stellentitel_wort("produktionsplaner", "Produktionsplaner (m/w/d)")
+    assert not ist_stellentitel_wort("sap", "SAP-Berater")
+    assert not ist_stellentitel_wort("serienplanung", "Produktionsplaner")

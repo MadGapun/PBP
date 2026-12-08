@@ -378,6 +378,8 @@ export default function ApplicationsPage() {
       const params = new URLSearchParams({
         stelle: application?.title || "",
         firma: application?.company || "",
+        // #1417 T3: die Kennung, damit Claude genau diese Bewerbung liest
+        bewerbung_id: application?.id || "",
       });
       const resolved = await api(`/api/workflow-prompt/interview_vorbereitung?${params}`);
       // G72 (#1087 E4): kopiert wird ueber copyPrompt — scheitert die

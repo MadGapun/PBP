@@ -401,8 +401,8 @@ def register(mcp, db, logger):
         # echten Anforderungen (Systems Engineering, IEC 62304) fehlten
         # oder als abgerissenes Fragment dastanden.
         from ..services.stellen_skills import (
-            MINDEST_BEGRIFFE, extrahiere_skills, grundform, quote_belastbar,
-            vokabular,
+            MINDEST_BEGRIFFE, extrahiere_skills, grundform, ist_stellentitel_wort,
+            quote_belastbar, vokabular,
         )
         # v1.7.30 (#971): das Vokabular kommt aus Profil und Bestand,
         # nicht mehr nur aus der kuratierten Liste. Fuer Pflege,
@@ -422,6 +422,9 @@ def register(mcp, db, logger):
             _txt = ((job.get("description") or "") + chr(10)
                     + (job.get("title") or ""))
             for begriff in extrahiere_skills(_txt, _vok):
+                # #1417 T5: der eigene Stellentitel ist keine fehlende Kompetenz
+                if ist_stellentitel_wort(begriff, job.get("title") or ""):
+                    continue
                 _je_gruppe.setdefault(grundform(begriff), Counter())[begriff] += 1
         required_skills = Counter()
         for _formen in _je_gruppe.values():
