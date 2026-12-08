@@ -69,8 +69,10 @@ def _map(job: dict) -> dict | None:
         emp = "praktikum"
     elif "freelance" in job_type or "contract" in job_type:
         emp = "freelance"
-    else:
+    elif "full" in job_type or "permanent" in job_type:
         emp = "festanstellung"
+    else:
+        emp = ""  # #1335: ohne Angabe nicht angegeben, keine Vermutung
     # `country=DE` filtert die Ergebnisse NICHT: gemessen am 08.09. trugen
     # Treffer aus der DE-Abfrage `locationRestrictions: ['United States']`.
     # Der Ort gehoert deshalb an die Stelle, statt pauschal "Remote" zu

@@ -101,7 +101,7 @@ def fundstellen_kandidaten(conn, profil_id) -> list[dict]:
     try:
         tabelle_anlegen(conn)
         zeilen = conn.execute(
-            "SELECT s.job_hash AS hash, j.title, j.company, s.url "
+            "SELECT s.job_hash AS hash, j.title, j.company, s.url, j.location "
             "FROM job_sources s JOIN jobs j ON j.hash = s.job_hash "
             "WHERE j.is_active=1 AND s.url != '' AND s.url != j.url "
             "AND (j.profile_id=? OR j.profile_id IS NULL)",

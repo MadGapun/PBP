@@ -68,7 +68,7 @@ def _parse_item(item: ET.Element) -> dict | None:
         "source": "berufsstart",
         "description": desc,
         # Berufsstart deckt Trainee/Junior-Tier ab
-        "employment_type": "festanstellung",
+        "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
         "remote_level": detect_remote_level(f"{title} {desc[:500]}"),
     }
 

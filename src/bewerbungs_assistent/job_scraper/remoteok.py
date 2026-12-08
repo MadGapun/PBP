@@ -60,7 +60,7 @@ def _map(job: dict) -> dict | None:
         "url": url,
         "source": "remoteok",
         "description": desc,
-        "employment_type": "festanstellung",
+        "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
         "remote_level": "remote",
     }
 

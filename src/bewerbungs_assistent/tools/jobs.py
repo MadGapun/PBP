@@ -1734,6 +1734,7 @@ def register(mcp, db, logger):
         # v1.7.10 (#782/C30): volle Bewerbungsliste einmal laden — die
         # Repost-Pruefung braucht Firma/Titel/Status, nicht nur Hashes.
         _alle_bewerbungen = db.get_applications()
+        _bh_texte = None  # #1444: Anzeigentexte der Bewerbungen, bei Bedarf
         applied_hashes_all = {
             r["job_hash"] for r in _alle_bewerbungen
             if r.get("job_hash")
@@ -1945,7 +1946,10 @@ def register(mcp, db, logger):
                 # v1.7.143 (#1126): dieselbe Frage wie im Dashboard - ueber
                 # EINE Funktion, samt Vermittler-Bewerbungen (#1076).
                 from ..services import bewerbungs_hinweis as _bh
-                _repost = _bh.fuer_stelle(j, _alle_bewerbungen, db=db)
+                if _bh_texte is None:  # #1444: einmal je Liste
+                    _bh_texte = _bh.texte_laden(_alle_bewerbungen, db)
+                _repost = _bh.fuer_stelle(j, _alle_bewerbungen, db=db,
+                                          texte=_bh_texte)
                 if _repost:
                     entry.update(_bh.als_felder(_repost))
 
@@ -3012,6 +3016,7 @@ def register(mcp, db, logger):
         repost_verdacht = None
         vermittler_bewerbung = None
         laufende_bewerbung_verdacht = None
+        projekt_bewerbung = None
         try:
             from ..duplicate_detection import (
                 find_inhalt_repost, find_vermittler_bewerbung,
@@ -3092,6 +3097,18 @@ def register(mcp, db, logger):
                         "eine zweite Bewerbung am Vermittler vorbei beim "
                         "selben Arbeitgeber."),
                 }
+            elif not laufende_bewerbung_verdacht and beschreibung:
+                # #1444: dasselbe Projekt, von einem ANDEREN Vermittler
+                # umformuliert - dieselbe Frage wie an der Stellenliste.
+                from ..services.bewerbungs_hinweis import _projekt_hinweis
+                _pb = _projekt_hinweis(
+                    {"hash": job_hash, "company": firma, "description": beschreibung},
+                    running_apps, db=db)
+                if _pb:
+                    projekt_bewerbung = {k: _pb[k] for k in (
+                        "bewerbung_id", "titel_damals", "vermittler", "status",
+                        "aehnlichkeit_text", "gleiche_eckdaten", "vorschlag_grund")}
+                    projekt_bewerbung["hinweis"] = _pb["warnung"]
         except Exception as exc:  # pragma: no cover — nie die Anlage kippen
             logger.debug("Repost-/Vermittler-Pruefung (#1076): %s", exc)
 
@@ -3209,6 +3226,9 @@ def register(mcp, db, logger):
             if laufende_bewerbung_verdacht:
                 ergebnis["laufende_bewerbung_verdacht"] = laufende_bewerbung_verdacht
                 ergebnis.setdefault("warnung", "laufende_bewerbung_verdacht")
+            if projekt_bewerbung:
+                ergebnis["projekt_bewerbung"] = projekt_bewerbung
+                ergebnis.setdefault("warnung", "projekt_bewerbung")
             if aussortierte_dublette:
                 ergebnis["aussortierte_dublette"] = aussortierte_dublette
                 ergebnis.setdefault("warnung", "aussortierte_dublette")
@@ -3751,6 +3771,7 @@ def register(mcp, db, logger):
                 for _schl, _feld in (
                         ("repost_verdacht", "repost_verdacht"),
                         ("vermittler_bewerbung", "vermittler_bewerbung"),
+                        ("projekt_bewerbung", "projekt_bewerbung"),  # #1444
                         ("laufende_bewerbung_verdacht",
                          "laufende_bewerbung_verdacht"),
                         ("aussortierte_dublette", "aussortierte_dublette"),
@@ -3960,6 +3981,7 @@ def register(mcp, db, logger):
                     eintrag["url_warnung"] = res["url_warnung"]
                 for schluessel, feld in (("repost_verdacht", "repost_verdacht"),
                                          ("vermittler_bewerbung", "vermittler_bewerbung"),
+                                         ("projekt_bewerbung", "projekt_bewerbung"),  # #1444
                                          ("laufende_bewerbung_verdacht", "laufende_bewerbung_verdacht"),
                                          ("aussortierte_dublette", "aussortierte_dublette"),
                                          ("google_vorbehalt", "google_vorbehalt"),

@@ -40,7 +40,8 @@ class JobPosting:
     url: str
     source: str
     description: Optional[str] = None
-    employment_type: str = "festanstellung"
+    # #1335: nicht angegeben - die Anzeige (Titel, Text) entscheidet.
+    employment_type: str = ""
     remote_level: str = "unbekannt"
     distance_km: Optional[float] = None
     salary_info: Optional[str] = None

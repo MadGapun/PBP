@@ -240,7 +240,9 @@ def _normalize_job_type(job_type: str) -> str:
         return "ausbildung"
     if "temporary" in t or "zeitarbeit" in t:
         return "zeitarbeit"
-    return "festanstellung"
+    if "full" in t or "permanent" in t:
+        return "festanstellung"
+    return ""  # #1335: ohne Angabe nicht angegeben, keine Vermutung
 
 
 def _normalize_umfang(job_type: str) -> str:

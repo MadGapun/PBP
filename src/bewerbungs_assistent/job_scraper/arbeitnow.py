@@ -99,8 +99,10 @@ def _map(job: dict) -> dict:
         employment = "freelance"
     elif any("intern" in t.lower() or "praktik" in t.lower() for t in job_types):
         employment = "praktikum"
-    else:
+    elif any("full" in t.lower() or "permanent" in t.lower() for t in job_types):
         employment = "festanstellung"
+    else:
+        employment = ""  # #1335: ohne Angabe nicht angegeben, keine Vermutung
 
     return {
         "hash": stelle_hash("arbeitnow", f"{company} {title} {url}"),

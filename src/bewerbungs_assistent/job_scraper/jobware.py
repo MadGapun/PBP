@@ -76,7 +76,7 @@ def _stelle(titel, firma, ort, url, beschreibung="", kennung=None) -> dict:
         "url": url,
         "source": "jobware",
         "description": beschreibung or fuer_speicher(""),
-        "employment_type": "festanstellung",
+        "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
         "remote_level": detect_remote_level(f"{titel} {ort} {beschreibung}"),
     }
 

@@ -6157,7 +6157,7 @@ class Database:
                 from .services import stellen_dublette
                 if job_pid not in kandidaten_je_profil:
                     kandidaten_je_profil[job_pid] = [dict(r) for r in conn.execute(
-                        "SELECT hash, title, company, url FROM jobs "
+                        "SELECT hash, title, company, url, location FROM jobs "
                         "WHERE is_active=1 AND (profile_id=? OR profile_id IS NULL)",
                         (job_pid,)
                     ).fetchall()]
@@ -6397,8 +6397,8 @@ class Database:
                 # v1.7.84 (#1023): die ERKANNTE Form, nicht die rohe
                 # Angabe der Quelle — sonst bleibt `festanstellung`
                 # stehen, obwohl der Titel "Werkstudent" sagt.
-                _employment_type or job.get("employment_type",
-                                            "festanstellung"),
+                # #1335: nicht angegeben bleibt "", nie still "festanstellung".
+                _employment_type or job.get("employment_type") or "",
                 new_pinned, job.get("lat"), job.get("lon"),
                 job.get("veroeffentlicht_am"),
                 1 if job.get("is_search_url") else 0,
@@ -6511,6 +6511,9 @@ class Database:
                     "title": job.get("title"),
                     "company": job.get("company"),
                     "url": job.get("url"),
+                    # #1333: ohne den Ort galt der zweite Standort im
+                    # selben Lauf als Dublette des ersten.
+                    "location": job.get("location"),
                 })
         conn.commit()
         # #1250: die behaltene Kopie bekommt den Volltext ihrer Dublette.

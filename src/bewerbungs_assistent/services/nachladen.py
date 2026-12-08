@@ -551,6 +551,10 @@ def neu_auswerten(db, job_hash: str) -> dict:
                 and job.get("umfang_quelle") != "mensch"   # #1299: Handkorrektur bleibt
                 and m["umfang"] and m["umfang"] != stellenart.UNBEKANNT):
             spalten["arbeitsumfang"] = m["umfang"]
+        # #1335: war die Form nicht angegeben, sagt es jetzt vielleicht der Text.
+        if (not (job.get("employment_type") or "").strip()
+                and job.get("art_quelle") != "mensch" and m["form"]):
+            spalten["employment_type"] = m["form"]
         if m["befristet"] and not job.get("befristet"):
             spalten["befristet"] = 1
         if spalten:

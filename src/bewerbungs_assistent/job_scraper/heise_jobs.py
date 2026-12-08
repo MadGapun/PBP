@@ -79,7 +79,7 @@ def search_heise_jobs(params: dict) -> list:
                                 "url": item.get("url", ""),
                                 "source": "heise_jobs",
                                 "description": (item.get("description", "") or fuer_speicher("")),
-                                "employment_type": "festanstellung",
+                                "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
                                 "remote_level": detect_remote_level(
                                     f"{title} {location} {item.get('description', '')}"
                                 ),
@@ -119,7 +119,7 @@ def search_heise_jobs(params: dict) -> list:
                             "url": url,
                             "source": "heise_jobs",
                             "description": "",
-                            "employment_type": "festanstellung",
+                            "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
                             "remote_level": detect_remote_level(title),
                         })
 
