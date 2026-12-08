@@ -21,6 +21,7 @@ import { ChevronDown, Eye, EyeOff, MoreHorizontal, Pause, Settings, Trash2, X } 
 import { api, deleteRequest, postJson } from "@/api";
 import { HilfeAntwort, HilfeEingabe, useHilfeFrage } from "@/components/HilfeFrage";
 import { neueNachrichten } from "@/lib/elwosaStrom";
+import { elwosaZiel } from "@/lib/elwosaLink";
 import { ansageText, seitenleisteFragt, stromMit } from "@/lib/hilfeFrage";
 
 const HIDE_KEY = "pbp_elwosa_hidden_until";
@@ -640,8 +641,9 @@ export default function ElwosaSidebarChat({ collapsed = false, onToast, onCopyPr
                     <button
                       type="button"
                       onClick={() => {
-                        const teil = m.link_url.replace("pbp://", "").split("/");
-                        onNavigate?.(teil[0] === "tab" ? teil[1] : teil[0]);
+                        // #1443: Art UND Ziel weiterreichen (vorher nur ein Teil, die App kannte ihn nicht)
+                        const ziel = elwosaZiel(m.link_url);
+                        if (ziel) onNavigate?.(ziel.linkType, ziel.linkId);
                       }}
                       className="mt-0.5 text-xs text-teal underline decoration-dotted hover:text-teal">
                       {m.link_label || "Ansehen"}

@@ -1557,9 +1557,15 @@ export default function App() {
                   } else if (linkType === "job_filter") {
                     if (linkId === "missing_desc") {
                       navigateTo("stellen", { missingDescriptionOnly: true });
+                    } else if (linkId === "dismissed") {
+                      // #1443: Aussortierte Stellen (Ergebnis der Auto-Aussortierung)
+                      navigateTo("stellen", { view: "dismissed" });
                     } else {
                       navigateTo("stellen");
                     }
+                  } else if (linkType === "einstellungen") {
+                    // #1443: z. B. der Lernstand der lokalen KI (Reiter "ai")
+                    navigateTo("einstellungen", linkId ? { tab: linkId } : null);
                   } else if (linkType === "page") {
                     navigateTo(linkId);
                   }

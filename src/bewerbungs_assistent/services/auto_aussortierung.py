@@ -519,8 +519,19 @@ def nach_suche(db, job_id: str) -> dict | None:
     if not job or job.get("status") not in ("fertig", "erledigt"):
         return None
     # Im Hintergrund gibt es kein MCP-Zeitlimit — groesseres Budget.
+    from . import elwosa
+    elwosa.arbeit_beginnt(db, "aussortieren")  # #1443
     erg = aussortieren(db, max_stellen=30, dry_run=False,
                        max_dauer_sek=300, obergrenze_dauer=300)
+    # #1443: das Ergebnis, auch null; ein Lauf ohne Antwort der KI wird als solcher gemeldet
+    try:
+        if erg.get("geprueft", 0) or erg.get("status") not in ("fehler", "abgebrochen"):
+            elwosa.speak(db, "auto_dismiss_ran", ctx={
+                "count": erg.get("geprueft", 0), "aussortiert": erg.get("passt_nicht", 0)})
+        else:
+            elwosa.arbeit_ohne_ergebnis(db, "aussortieren")
+    except Exception as exc:  # noqa: BLE001 - eine Meldung stoert die Arbeit nie
+        logger.debug("Elwosa (Auto-Aussortierung): %s", exc)
     try:
         job = db.get_background_job(job_id) or {}
         result = job.get("result") if isinstance(job.get("result"), dict) else {}

@@ -10608,6 +10608,7 @@ def _run_check_stale_applications(now_iso: str) -> dict:
             "count": len(stale_14d),
             "first_company": stale_14d[0]["company"] if stale_14d else "",
             "first_days": stale_14d[0]["tage_seit_letztem_event"] if stale_14d else 0,
+            "ref": stale_14d[0]["id"] if len(stale_14d) == 1 else "",  # #1443: eine Bewerbung = direkt dorthin
         })
 
     return {
@@ -10630,6 +10631,15 @@ def _elwosa_speak_safe(trigger_kind: str, ctx: dict = None,
     try:
         from .services import elwosa as _elwosa
         _elwosa.speak(_db, trigger_kind, ctx=ctx or {}, cluster=cluster)
+    except Exception:
+        pass
+
+
+def _elwosa_arbeit_beginnt(art: str, count: int) -> None:
+    """#1443: "Ich mache gerade ..." - stoert die Arbeit nie."""
+    try:
+        from .services import elwosa as _elwosa
+        _elwosa.arbeit_beginnt(_db, art, count)
     except Exception:
         pass
 
@@ -10670,6 +10680,8 @@ def _run_auto_classify_emails(now_iso: str, max_emails: int = 30) -> dict:
 
     classified = 0
     errors = 0
+    if rows:
+        _elwosa_arbeit_beginnt("mails", len(rows))  # #1443
     for r in rows:
         try:
             result = svc.run(TaskKind.CLASSIFY_EMAIL, {
@@ -10735,6 +10747,8 @@ def _run_auto_classify_documents(now_iso: str, max_docs: int = 30) -> dict:
 
     classified = 0
     errors = 0
+    if rows:
+        _elwosa_arbeit_beginnt("dokumente_einordnen", len(rows))  # #1443
     for r in rows:
         try:
             result = svc.run(TaskKind.CLASSIFY_DOCUMENT, {
@@ -10755,7 +10769,7 @@ def _run_auto_classify_documents(now_iso: str, max_docs: int = 30) -> dict:
     conn.commit()
     # v1.7.0-beta.40 (#609): Elwosa-Hook
     if classified > 0:
-        _elwosa_speak_safe("mail_classify", ctx={"count": classified})
+        _elwosa_speak_safe("dokumente_eingeordnet", ctx={"count": classified})  # #1443: vorher "Mails"
     return {
         "skipped": False,
         "checked": len(rows),
@@ -10820,6 +10834,8 @@ def _run_auto_deep_analysis(now_iso: str, max_docs: int = 3) -> dict:
     classified_anders = 0
     failures = 0
     skipped_backoff = 0
+    if rows:
+        _elwosa_arbeit_beginnt("dokumente", min(len(rows), max_docs))  # #1443
     for r in rows:
         if processed >= max_docs:
             break
@@ -11092,9 +11108,10 @@ def _run_extract_contacts(now_iso: str, max_items: int = 20) -> dict:
             if _befund.get("status") == "angelegt":
                 extracted += 1
 
-    # v1.7.0-beta.40 (#609): Elwosa-Hook
+    # v1.7.0-beta.40 (#609): Elwosa-Hook. #1443: eigener Anlass - bis 1.9 stand hier "auto_dismiss_ran", und
+    # erkannte Kontakte erschienen als "Auto-Aussortierung: N Stellen geprueft".
     if extracted > 0:
-        _elwosa_speak_safe("auto_dismiss_ran", ctx={"count": extracted})
+        _elwosa_speak_safe("kontakte_erkannt", ctx={"count": extracted})
     return {
         "skipped": False,
         "checked": len(new_apps),
