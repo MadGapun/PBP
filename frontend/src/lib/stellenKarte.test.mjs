@@ -1,5 +1,5 @@
 // G62 (#1087 C2): eine Kernaussage und ein Grund je Karte.
-import { kartenFakten, kartenGrund, kernaussage } from "./stellenKarte.js";
+import { hauptAktion, kartenFakten, kartenGrund, kartenSatz, kernaussage } from "./stellenKarte.js";
 
 let fehler = 0;
 function check(name, ist, soll) {
@@ -30,6 +30,27 @@ check("nichts zu sagen", kartenGrund({ description: text }, { ungeprueft: [] }),
 
 check("Fakten in einer Zeile", kartenFakten({ remote_level: "hybrid", befristet: 1 }, { entfernung: "12 km", form: "Festanstellung", umfang: "Vollzeit" }), "12 km · Hybrid · Festanstellung · Vollzeit · Befristet");
 check("unbekannt faellt weg", kartenFakten({ remote_level: "unbekannt" }), "");
+
+// #1266 B4: ein Satz statt zwei Abzeichen, das Fehlende nicht doppelt, eine Hauptaktion
+const mittelGrau = { description: text, fach_daumen: { richtung: "mittel", farbe: "grau", ungeprueft_weil: "zu wenige Bewerbungen zum Vergleich" },
+  rahmen_daumen: { richtung: "mittel", farbe: "grau", ungeprueft_weil: "Entfernung unbekannt" } };
+check("Satz aus Fach und Rahmen", kartenSatz(mittelGrau).text, "Trifft deine Suchbegriffe mittel (vorläufig) · Entfernung unbekannt");
+check("keine Klammer ungeprueft", kartenSatz(mittelGrau).text.includes("ungeprüft:"), false);
+check("Grund im Titel", kartenSatz(mittelGrau).titel.length > 0, true);
+const belegt = { description: text, fach_daumen: { richtung: "hoch", farbe: "belegt" }, rahmen_daumen: { richtung: "hoch", farbe: "belegt" } };
+check("belegt", kartenSatz(belegt).text, "Trifft deine Suchbegriffe gut · Rahmen passt");
+check("Teile einzeln", [kartenSatz(belegt).fach, kartenSatz(belegt).rahmen], ["Trifft deine Suchbegriffe gut", "Rahmen passt"]);
+const fern = { ...belegt, rahmen_daumen: { richtung: "runter", farbe: "belegt" } };
+check("Rahmen passt nicht", kartenSatz(fern).rahmen, "Rahmen passt nicht");
+check("Rahmen passt nicht faerbt", kartenSatz(fern).ton, "amber");
+check("Urteil bleibt vorn", kartenSatz({ ...urteil, rahmen_daumen: { richtung: "hoch", farbe: "belegt" } }).text, "Bedingt · Rahmen passt");
+check("Urteil klickbar", kartenSatz(urteil).urteil, true);
+check("ohne Rahmen nur Fach", kartenSatz(daumen).text, "Trifft deine Suchbegriffe gut");
+check("nichts doppelt", kartenGrund({ description: text }, { ungeprueft: ["entfernung", "gehalt", "remote"] }, kartenSatz(mittelGrau).text), "Nicht angegeben: Gehalt, Remote-Anteil");
+check("Hauptaktion ohne Urteil", hauptAktion(daumen), "bewerten");
+check("Hauptaktion bedingt", hauptAktion(urteil), "bewerben");
+check("Hauptaktion nicht empfohlen", hauptAktion({ ...urteil, analyse: { urteil: "NICHT_EMPFOHLEN" } }), "bewerten");
+check("Hauptaktion ueberholt", hauptAktion(ueberholt), "bewerten");
 
 if (fehler) { console.error(`${fehler} Fehler`); process.exit(1); }
 console.log("stellenKarte: alle Faelle gruen");

@@ -61,7 +61,7 @@ import {
   symbol as daumenSymbol, titel as daumenTitel, ton as daumenTon,
 } from "@/lib/daumen";
 import { detailbewertungKnopf, detailbewertungPrompt } from "@/lib/detailbewertung";
-import { REMOTE_TEXT, kartenFakten as faktenZeile, kartenGrund, kernaussage } from "@/lib/stellenKarte";
+import { REMOTE_TEXT, hauptAktion, kartenFakten as faktenZeile, kartenGrund, kartenSatz } from "@/lib/stellenKarte";
 import MitClaude from "@/components/MitClaude";
 import { grundText, klartext, quelleText } from "@/lib/anzeige";
 import { nichtBelegt } from "@/lib/herkunft";
@@ -263,16 +263,18 @@ function FuerClaudeMenue({ job, pushToast }) {
 const PUNKTE_ANSEHEN = "Punkte ansehen";
 const PUNKTE_ANSEHEN_TITEL = "PBP rechnet die Punkte hier auf dem Rechner nach und zeigt, woher sie kommen.";
 
-function PruefenKnoepfe({ job, onLokal, onClaude }) {
+function PruefenKnoepfe({ job, onLokal, onClaude, haupt = false, schlicht = false }) {
   const knopf = detailbewertungKnopf(job);
+  // #1266 B4: auf der Karte ist "Mit Claude bewerten" die Hauptaktion, solange die Stelle nicht gelesen ist;
+  // "Punkte ansehen" steht dort als schlichter Textknopf (`schlicht`).
   return (
     <>
-      <Button variant="secondary" data-punkte-ansehen title={PUNKTE_ANSEHEN_TITEL} onClick={onLokal}>
+      <Button variant={haupt ? "primary" : schlicht ? "ghost" : "secondary"} data-mit-claude-bewerten data-hauptaktion={haupt ? "ja" : undefined} title={knopf.titel} onClick={onClaude}>
+        <MitClaude>{knopf.text}</MitClaude>
+      </Button>
+      <Button variant={schlicht ? "ghost" : "secondary"} data-punkte-ansehen title={PUNKTE_ANSEHEN_TITEL} onClick={onLokal}>
         <Target size={15} />
         {PUNKTE_ANSEHEN}
-      </Button>
-      <Button variant="secondary" data-mit-claude-bewerten title={knopf.titel} onClick={onClaude}>
-        <MitClaude>{knopf.text}</MitClaude>
       </Button>
     </>
   );
@@ -2218,9 +2220,16 @@ export default function JobsPage() {
                       Details bzw. im Menue "Für Claude kopieren". */}
                   <div className="flex flex-wrap items-center gap-2">
                     {job.is_pinned ? <Badge tone="amber"><Pin size={12} className="inline -mt-0.5" /> Angepinnt</Badge> : null}
+                    {/* #1266 B4: EIN Satz statt Kern- und Rahmen-Abzeichen ("Trifft deine Suchbegriffe mittel ·
+                        Entfernung unbekannt"); die Begruendung steht im Titel (lib/stellenKarte.js kartenSatz). */}
                     {(() => {
-                      const k = kernaussage(job);
-                      const abzeichen = <Badge tone={k.ton}>{k.text}</Badge>;
+                      const k = kartenSatz(job);
+                      const abzeichen = (
+                        <Badge tone={k.ton}>
+                          <span data-satz-fach>{k.fach}</span>
+                          {k.rahmen ? <>{" · "}<span data-satz-rahmen>{k.rahmen}</span></> : null}
+                        </Badge>
+                      );
                       return k.urteil ? (
                         <button
                           type="button"
@@ -2235,7 +2244,6 @@ export default function JobsPage() {
                         <span data-kernaussage title={k.titel}>{abzeichen}</span>
                       );
                     })()}
-                    <DaumenAbzeichen marke={job.rahmen_daumen} art={DAUMEN_RAHMEN} />
                     {/* #1301: die Anstellungsform beim Namen — die Farbe des Rands steht nie allein */}
                     {(() => {
                       const form = anstellungsformMarke(job.employment_type);
@@ -2295,7 +2303,7 @@ export default function JobsPage() {
                   </div>
                   <SchonBeworbenHinweis job={job} navigateTo={navigateTo} />
                   {(() => {
-                    const grund = kartenGrund(job, datenguetMarke(job));
+                    const grund = kartenGrund(job, datenguetMarke(job), kartenSatz(job).text);
                     return grund ? (
                       <p data-karten-grund className="text-[13px] text-muted" title={job.muss_tor?.erklaerung || job.muss_tor?.text || ""}>
                         {grund}
@@ -2337,25 +2345,38 @@ export default function JobsPage() {
                     ) : null}
                   </div>
                 </div>
-                <div className="mt-4 flex flex-wrap gap-3 border-t border-white/[0.06] pt-4">
-                  <Button variant={job.is_pinned ? "subtle" : "secondary"} onClick={() => togglePin(job)}>
-                    {job.is_pinned ? <PinOff size={15} /> : <Pin size={15} />}
-                    {job.is_pinned ? "Entpinnen" : "Anpinnen"}
-                  </Button>
+                {/* #1266 B4: EINE Hauptaktion (lib/stellenKarte.js hauptAktion) - gelesen und passend: die
+                    Bewerbung, sonst die Bewertung mit Claude. Alles andere als schlichter Textknopf; "Passt
+                    nicht" ist kein roter Knopf mehr (die Aussortierung laesst sich zuruecknehmen). */}
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4" data-karten-aktionen={hauptAktion(job)}>
+                  {hauptAktion(job) === "bewerben" ? (
+                    <Button data-hauptaktion="ja" onClick={() => openApplicationDialog(job)}>
+                      <Plus size={15} />
+                      {BEWERBUNG_ANLEGEN}
+                    </Button>
+                  ) : null}
                   {/* #1113: zwei Wege, je ein Knopf mit sprechendem Namen —
                       lokal nachrechnen oder gruendlich mit Claude (#1050:
                       das Urteil wird dort gespeichert). */}
                   <PruefenKnoepfe
                     job={job}
+                    haupt={hauptAktion(job) === "bewerten"}
+                    schlicht
                     onLokal={() => showFitAnalysis(job)}
                     onClaude={() => copyPrompt(detailbewertungPrompt(job))}
                   />
-                  <Button onClick={() => openApplicationDialog(job)}>
-                    <Plus size={15} />
-                    {BEWERBUNG_ANLEGEN}
+                  {hauptAktion(job) !== "bewerben" ? (
+                    <Button variant="ghost" onClick={() => openApplicationDialog(job)}>
+                      <Plus size={15} />
+                      {BEWERBUNG_ANLEGEN}
+                    </Button>
+                  ) : null}
+                  <Button variant={job.is_pinned ? "subtle" : "ghost"} onClick={() => togglePin(job)}>
+                    {job.is_pinned ? <PinOff size={15} /> : <Pin size={15} />}
+                    {job.is_pinned ? "Entpinnen" : "Anpinnen"}
                   </Button>
                   {filters.view === "active" ? (
-                    <Button variant="danger" onClick={() => openDismissDialog(job)}>
+                    <Button variant="ghost" data-passt-nicht onClick={() => openDismissDialog(job)}>
                       <EyeOff size={15} />
                       Passt nicht
                     </Button>
@@ -2387,7 +2408,7 @@ export default function JobsPage() {
                     </>
                   )}
                   {job.url ? (
-                    <LinkButton href={sichereAdresse(job.url)} target="_blank" rel="noreferrer">
+                    <LinkButton variant="ghost" href={sichereAdresse(job.url)} target="_blank" rel="noreferrer">
                       <ExternalLink size={15} />
                       Anzeige
                     </LinkButton>
