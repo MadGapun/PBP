@@ -561,6 +561,10 @@ SCHRITT 2: LISTE HOLEN
   Ende (unter_schwelle) und gehören dazu: wenige Punkte heißt nicht gelesen.
 
 SCHRITT 3: JEDE STELLE EINORDNEN
+Erst die Regeln in einem Aufruf: stellen_bulk_bewerten(bewertung=
+'passt_nicht', aufraeumen=True) zeigt die Vorschau (Rahmen, dieselbe
+Anzeige, kein Pflichtbegriff), mit dry_run=False anwenden. Lesen musst du
+danach nur, was prompt_lesen nennt.
 Harte Grenzen zuerst (sofort aussortieren, ohne Rückfrage):
 - Entfernung über der Grenze des Stellentyps und kein volles Remote von
   Anfang an -> zu_weit_entfernt. "Remote nach Einarbeitung", "Standort

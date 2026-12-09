@@ -7647,6 +7647,11 @@ def api_jobsuche_last():
         # #1092 AK 6: was die lokale KI danach aussortiert hat.
         "auto_aussortiert": _zahl((result.get("auto_aussortiert") or {}).get("aussortiert"))
             if ergebnis == "fertig" else None,
+        # #1119: was die Regel-Stufen danach vorschlagen (Vorschau) bzw. aussortiert haben.
+        "aufraeumen_vorgeschlagen": _zahl((result.get("aufraeumen") or {}).get("vorgeschlagen"))
+            if ergebnis == "fertig" else None,
+        "aufraeumen_aussortiert": _zahl((result.get("aufraeumen") or {}).get("aussortiert"))
+            if ergebnis == "fertig" else None,
         "quellen": zaehler,
         "timeout_quellen": zaehler["timeout"],
         "stellentyp_ohne_quelle": ohne_quelle,

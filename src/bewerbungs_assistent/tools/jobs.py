@@ -400,6 +400,13 @@ def _maybe_auto_dismiss_after_search(db, job_id: str) -> None:
         import logging as _log
         _log.getLogger("bewerbungs_assistent.tools.jobs").warning(
             "Auto-Aussortierung nach der Suche fehlgeschlagen: %s", exc)
+    try:  # #1119: die Regel-Stufen danach, Vorgabe nur Vorschau
+        from ..services import stellen_aufraeumen
+        stellen_aufraeumen.nach_suche(db, job_id)
+    except Exception as exc:  # nicht fatal — die Suche selbst war gut
+        import logging as _log
+        _log.getLogger("bewerbungs_assistent.tools.jobs").warning(
+            "Aufräumen nach der Suche fehlgeschlagen: %s", exc)
 
 
 def _regeln_nach_uebernahme(db, ergebnis: dict, hashes: list) -> None:
@@ -1235,6 +1242,7 @@ def register(mcp, db, logger):
         beschreibung_enthaelt: list[str] = None,
         sprache: list[str] = None,
         begruendung: str = "",
+        aufraeumen: bool = False,
     ) -> dict:
         """Bewertet mehrere aktive Stellen auf einmal anhand von Filtern (#514).
 
@@ -1278,6 +1286,9 @@ def register(mcp, db, logger):
                 wenig Text; nur getroffen, wenn genannt).
             max_treffer: harter Cap auf die Anzahl Treffer (0 = kein Limit).
                 Sinnvoll wenn man nicht sicher ist wie weit der Filter trifft.
+            aufraeumen: True = statt der Filter die Regeln nach der Suche
+                (Rahmen belegt verletzt, dieselbe Anzeige, kein Pflichtbegriff),
+                je Stelle ihr eigener Grund; dazu prompt_lesen für den Rest.
 
         v1.7.0-beta.74 (#646): Wall-Clock-Budget von 90 Sekunden. Falls
         ein Lauf länger braucht (z.B. weil _run_auto_refetch_descriptions
@@ -1319,6 +1330,14 @@ def register(mcp, db, logger):
                     "um stilles Hängen zu vermeiden."
                 ),
             }
+
+        # 1.9.0-beta.2 (#1119): die Regel-Stufen A-C statt der Filter, Vorschau zuerst.
+        if aufraeumen:
+            if bewertung != "passt_nicht":
+                return {"fehler": "aufraeumen gibt es nur mit bewertung='passt_nicht'."}
+            from ..services import stellen_aufraeumen
+            return stellen_aufraeumen.lauf(db, dry_run=dry_run, herkunft="claude",
+                                           max_treffer=max(0, int(max_treffer or 0)))
 
         # 1) Bewertung validieren
         if bewertung not in ("passt", "passt_nicht"):
