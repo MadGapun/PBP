@@ -12,7 +12,7 @@ Nur dieser Abschnitt wird bei einem Release aktualisiert.
 
 - **Stable:** v1.8.14 (`--latest`, 2026-11-29), Linie 1.8; Hotfix-Branches
   `hotfix/v1.8.N` vom letzten 1.8-Tag. Die Linie 1.7 endet mit v1.7.159.
-- **Beta:** 1.9.0-beta.1 (Epic #1463, Welle 0), GitHub-Prereleases. Plugins
+- **Beta:** 1.9.0-beta.2 (Epic #1463; Werkzeugpakete #1455), GitHub-Prereleases. Plugins
   sind externe Prozesse gegen die versionierte Ingest-API, Komponenten sind
   keine Plugins, Pairing statt Discovery (D1–D5 in Plan-Roadmap-v18).
 - **Roadmap (Nutzer-Wort 02.10.2026):** 1.8 ist das **Auto-Update-Release**
@@ -22,7 +22,7 @@ Nur dieser Abschnitt wird bei einem Release aktualisiert.
   ELWOSA- oder Lokale-KI-Themen nennen, ist seit dem 02.10.2026 v2.0 gemeint.
   Einzelheiten: Master-Plan, Abschnitt „Neuzuschnitt 1.8 / 2.0“.
 - **Schema:** v52.
-- **Umfang:** 11590 Tests; 284 MCP-Werkzeuge, Wartungswerkzeuge nur im
+- **Umfang:** 11590 Tests; 285 MCP-Werkzeuge, Wartungswerkzeuge nur im
   Expertenmodus; 26 Prompts.
 - **1.8.0:** Auto-Update, Speicher & Downloads, Firmen, Mail-Ordner; Laeufe auf dem
   Werkstatt-PC: `docs/internal/praxisprobe-1.8.0.md`. Neue Arbeit geht als PR gegen `main`.
@@ -122,6 +122,11 @@ Ein Verstoss wird im naechsten Commit nachgeholt.
   (Exit 1 = nicht pushen). Er liest die Statusspalte aus der Kopfzeile und
   den Rest hinter dem letzten Rohr; Backticks schuetzen Rohre in Tabellen
   nicht.
+- Zusaetzlich `python scripts/wiki_anwenderseiten_pruefen.py
+  D:\MAD\Documents\Entwicklung\PBP.wiki` (Exit 1 = eine Anwenderseite hat mehr
+  Issue-Nummern oder Versionsmarken als erlaubt). Neuerungen nur in den Kasten
+  „Was ist neu?“ am Seitenende; `HOECHSTWERTE` nur nach unten nachziehen
+  (`--tabelle`).
 - Reihenfolge ohne Pipe: erst committen, dann `git pull --rebase` (Exit-Code
   lesen), dann pushen. Der Exit-Code einer Pipe ist der des letzten Glieds —
   2026-09-07 lief so ein Commit trotz gescheitertem Pull durch.
