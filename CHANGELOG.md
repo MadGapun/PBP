@@ -100,7 +100,7 @@ Dazu rund vierzig Korrekturen: Firmen zusammenführen ohne Verlust, PDFs mit Uml
 - **Zeitangaben (#1399)** werden überall gleich gespeichert; Reihenfolgen und „seit wann“ stimmen auch nach der Zeitumstellung.
 - **Fehlermeldung statt „gespeichert“ (#1347),** wenn PBP eine Änderung ablehnt.
 - **Status, Gründe und Zahlen als Wort und mit Komma (#1344).**
-- **Keine Schriften mehr von Google (#1349):** das Dashboard lädt beim Öffnen nichts mehr von außen; die Datenschutz-Auskunft nennt jede Adresse, die PBP abruft.
+- **Keine Schriften mehr von Google (#1349):** das Dashboard lädt beim Öffnen nichts mehr von außen, die Schrift Inter liegt jetzt im Paket (gleiche Darstellung auf jedem Rechner); die Datenschutz-Auskunft nennt jede Adresse, die PBP abruft.
 - **Praxisprobe Folge 8 (#1417):** alle Datumsfelder zeigen TT.MM.JJJJ, das Gesprächsprotokoll zum Drucken ist lesbar, Profil-Abgleich und Lückenanalyse ohne Bruchstücke, Elwosas Hinweise mit Umlauten.
 - **Videodreh Folge 9 (#1419):** Übungsgespräch und Gehaltsverhandlung fragen zuerst nach der Stelle, die Musterprofile zeigen Referenzen.
 - **Anschluss statt Sackgasse (#1368):** nach der letzten aussortierten Stelle sagt PBP, was als Nächstes dran ist; leere Ansichten haben immer einen Knopf zum Weitermachen.
@@ -119,7 +119,8 @@ Dazu rund vierzig Korrekturen: Firmen zusammenführen ohne Verlust, PDFs mit Uml
 - Additive Schemateile ohne Versionssprung: Spalte `skills.eingeschaetzt` (#1379), Tabelle `weiterverbreiter` (#1125, Löschbereich „einstellungen“), Spalten `stellen_hinweise.kartendatum`/`kopier_muster`.
 - `stellen_anzeigen` in Kurzform (50 Stellen: 103 KB → 50 KB, volle Form mit `mit_details=True`), neue Parameter `schwelle_anwenden`, `begruendung` (`stelle_einordnen`, `stellen_bulk_bewerten`); `ohne_schwelle` bleibt ohne Wirkung.
 - Schreibaufrufe im Dashboard nur noch über `api.js` (Node-Wächter); `pnpm test` läuft über alle Node-Tests, auch als eigener CI-Schritt.
-- Teilweise offen, als Rest in den Issues: #1349 (Schrift Inter mitliefern), #1459 (Stelle aus Anzeige im Dashboard), #1362 (Punkte 4/5), #1368 (E1), #1369 (Suchbegriff-Vorschlag ohne Claude), #1419 (Vorschläge B1.2/B1.3), #798 (Punkt 3), #1444 (Gruppierung).
+- Schrift: `@fontsource/inter` (OFL-1.1, nur latin und latin-ext, 400–700) wird ins Bundle gebaut (#1349).
+- Teilweise offen, als Rest in den Issues: #1459 (Stelle aus Anzeige im Dashboard), #1362 (Punkte 4/5), #1368 (E1), #1369 (Suchbegriff-Vorschlag ohne Claude), #1419 (Vorschläge B1.2/B1.3), #798 (Punkt 3), #1444 (Gruppierung).
 
 *Schema v52 (unverändert), 284 MCP-Werkzeuge, 11590 Tests.*
 
