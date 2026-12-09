@@ -24,6 +24,7 @@ import { grundText, quelleText } from "@/lib/anzeige";
 import { anstellungsformMarke } from "@/lib/stellenAngaben";
 
 import FirmaLink from "@/components/FirmaLink";
+import AussortierBefund from "@/components/AussortierBefund";
 import StellenNotizen from "@/components/StellenNotizen";
 import WegLeiste from "@/components/WegLeiste";
 import { stelleLeiste } from "@/lib/wegleiste";
@@ -106,6 +107,8 @@ export default function InlineJobDetailModal({ jobHash, bewerbungId = "", onClos
               {" — Read-Only-Ansicht."}
             </div>
           )}
+          {/* #1362 P4/P5 */}
+          <AussortierBefund job={job} onGeaendert={() => api(`/api/jobs/${jobHash}`).then(setJob).catch(() => {})} />
 
           {(job.salary_min || job.salary_max) && (
             <p className="text-sm text-muted">

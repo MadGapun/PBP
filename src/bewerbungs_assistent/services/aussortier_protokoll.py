@@ -78,6 +78,88 @@ def herkunft(job: dict) -> str:
     return "unbekannt"
 
 
+def _kerne(dismiss_reason) -> list:
+    """Die Gruende ohne `auto:`-Praefix und ohne Anhang (`auto:x:wiedergaenger` -> `x`)."""
+    from .ablehnungsgruende import gruende_aus_wert
+    from .aussortier_schutz import _kern
+    return [k for k in (_kern(g) for g in gruende_aus_wert(dismiss_reason)) if k]
+
+
+def ohne_begruendung(job: dict) -> bool:
+    """#1362 P5: mit `sonstiges` aussortiert und nirgends steht, warum.
+
+    `sonstiges` sagt per Definition nicht, woran es lag; ohne Notiz kann
+    spaeter weder der Mensch noch die KI die Entscheidung nachvollziehen.
+    Eine Freitext-Begruendung (`dismiss_note`) genuegt.
+    """
+    if not job or job.get("is_active") not in (0, False, None):
+        return False
+    if "sonstiges" not in _kerne(job.get("dismiss_reason")):
+        return False
+    return not str(job.get("dismiss_note") or "").strip()
+
+
+def begruendung_nachtragen(db, job_hash: str, text: str) -> dict:
+    """#1362 P5: die Begruendung einer aussortierten Stelle nachtragen.
+
+    Schreibt NUR `dismiss_note`. Grund, Herkunft und Zeitpunkt bleiben: wer
+    eine Begruendung nachtraegt, hat nicht neu entschieden - ein erneutes
+    Aussortieren schriebe `dismissed_by` und `dismissed_at` um und zaehlte den
+    Grund in der Statistik doppelt. Eine vorhandene Notiz bleibt dahinter stehen.
+    """
+    text = str(text or "").strip()
+    if not text:
+        return {"fehler": "Die Begründung ist leer."}
+    ziel = db.resolve_job_hash(job_hash)
+    job = db.get_job(ziel) if ziel else None
+    if not job:
+        return {"fehler": "Stelle nicht gefunden."}
+    if job.get("is_active"):
+        return {"fehler": "Die Stelle ist nicht aussortiert."}
+    alt = str(job.get("dismiss_note") or "").strip()
+    neu = (text + ("; " + alt if alt else ""))[:500]
+    conn = db.connect()
+    conn.execute("UPDATE jobs SET dismiss_note=? WHERE hash=?", (neu, ziel))
+    conn.commit()
+    return {"status": "begruendung_nachgetragen", "begruendung": neu,
+            "grund": grund_klartext(job.get("dismiss_reason")),
+            "herkunft": herkunft(job)}
+
+
+#: Wie die gespeicherte Bewertung im Widerspruchs-Hinweis heisst.
+_URTEIL_TEXT = {"EMPFOHLEN": "empfohlen", "BEDINGT": "bedingt"}
+
+
+def widerspruch(job: dict) -> dict | None:
+    """#1362 P4: aussortiert, aber die gespeicherte Bewertung sagt EMPFOHLEN/BEDINGT.
+
+    Aussortieren und Bewerten sind zwei getrennte Vorgaenge und duerfen sich
+    widersprechen (Fall 10.11.2026: BEDINGT plus `sonstiges`). PBP entscheidet
+    den Widerspruch nicht, es zeigt ihn - der Mensch holt zurueck oder die
+    Bewertung wird angepasst. Dieselbe Menge wie der Automatik-Schutz
+    (`aussortier_schutz.GESCHUETZTE_URTEILE`); Gruende, die eine Tatsache
+    festhalten (`bewerbung_erstellt`, `veraltet_url`), sind kein Widerspruch.
+    Eine Funktion fuer Werkzeug (`fit_analyse`) und Dashboard.
+    """
+    from .aussortier_schutz import GESCHUETZTE_URTEILE, TATSACHEN_GRUENDE
+    if not job or job.get("is_active") not in (0, False):
+        return None
+    urteil = str(job.get("analyse_urteil") or "").strip().upper()
+    if urteil not in GESCHUETZTE_URTEILE:
+        return None
+    kerne = _kerne(job.get("dismiss_reason"))
+    if kerne and set(kerne) <= TATSACHEN_GRUENDE:
+        return None
+    grund = ", ".join(kerne) or "ohne Grund"
+    return {
+        "urteil": urteil,
+        "grund": grund,
+        "text": (f"Widerspruch: aussortiert ({grund}), aber die gespeicherte "
+                 f"Bewertung sagt „{_URTEIL_TEXT.get(urteil, urteil)}“. Hol die Stelle "
+                 "zurück oder passe die Bewertung an."),
+    }
+
+
 def grund_klartext(dismiss_reason) -> str:
     """Der Grund ohne das technische Praefix."""
     roh = str(dismiss_reason or "").strip()
@@ -127,13 +209,14 @@ def _grenze(zeitfenster: str):
 
 
 def eintraege(db, zeitfenster: str = "7tage", limit: int = 50,
-              herkunft_filter: str = "") -> dict:
+              herkunft_filter: str = "", nur_ohne_begruendung: bool = False) -> dict:
     """Das Protokoll — beide Herkuenfte in EINER Liste.
 
     Args:
         zeitfenster: 'heute', '7tage', '30tage' oder 'alle'.
         limit: hoechstens so viele Zeilen.
         herkunft_filter: '' (alle), 'ich', 'automatik' oder 'claude'.
+        nur_ohne_begruendung: #1362 P5 - nur `sonstiges` ohne Begruendung.
 
     Der Nutzer hat ausdruecklich beides zusammen verlangt ("ggf. oder
     besser in Kombination") — getrennt zu zeigen waere zwei Listen fuer
@@ -150,7 +233,11 @@ def eintraege(db, zeitfenster: str = "7tage", limit: int = 50,
     grenze = _grenze(zeitfenster)
 
     zeilen, ohne_datum, ausserhalb = [], 0, 0
+    # #1362 P5: ueber den GANZEN Bestand gezaehlt, nicht nur im Fenster.
+    nachtragen = sum(1 for j in alle if ohne_begruendung(j))
     for job in alle:
+        if nur_ohne_begruendung and not ohne_begruendung(job):
+            continue
         wann = (job.get("dismissed_at") or "").strip()
         stand = zeitpunkt_lesen(wann)
         quelle = herkunft(job)
@@ -176,6 +263,11 @@ def eintraege(db, zeitfenster: str = "7tage", limit: int = 50,
         })
         if not wann:
             zeilen[-1]["zeitpunkt_hinweis"] = OHNE_ZEITPUNKT
+        if ohne_begruendung(job):
+            zeilen[-1]["ohne_begruendung"] = True
+        _w = widerspruch(job)
+        if _w:
+            zeilen[-1]["widerspruch"] = _w["text"]
 
     # Neueste zuerst; ohne Zeitpunkt ans Ende, weil sie sich nicht
     # einordnen lassen.
@@ -200,6 +292,14 @@ def eintraege(db, zeitfenster: str = "7tage", limit: int = 50,
             "stehen sie mit dabei.")
     if ausserhalb:
         befund["ausserhalb_des_fensters"] = ausserhalb
+    if nachtragen:
+        befund["sonstiges_ohne_begruendung"] = nachtragen
+        befund["hinweis_begruendung"] = (
+            f"{nachtragen} Stelle(n) sind mit „sonstiges“ aussortiert, ohne dass "
+            "dasteht, warum. Liste: nur_ohne_begruendung=True, zeitfenster='alle'. "
+            "Nachtragen: stelle_einordnen(job_hash, 'passt_nicht', "
+            "gruende=['sonstiges'], begruendung='...') - Grund, Herkunft und "
+            "Zeitpunkt bleiben; ein anderer Grund aus der Liste ordnet neu ein.")
     if not zeilen:
         befund["nachricht"] = (
             "In diesem Zeitfenster wurde nichts aussortiert."

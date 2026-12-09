@@ -783,7 +783,8 @@ def register(mcp, db, logger):
         # #695: Existenz-Guard — vorher meldete das Tool bei unbekanntem Hash
         # "aussortiert"/"als_passend_markiert" und zaehlte sogar die
         # Ablehnungs-Statistik hoch (Phantom-Eintraege im Lerneffekt).
-        if not db.get_job(job_hash):
+        _vorher = db.get_job(job_hash)
+        if not _vorher:
             return {"fehler": "Stelle nicht gefunden. "
                               "Prüfe den Hash mit stellen_anzeigen()."}
 
@@ -795,6 +796,12 @@ def register(mcp, db, logger):
             fehlt = _begruendung_fehlt(reason_list, begruendung)
             if fehlt:
                 return fehlt
+            # 1.9.0-beta.2 (#1362 P5): schon aussortiert, dieselben Gruende, eine
+            # Begruendung dazu -> nur nachtragen. Herkunft und Zeitpunkt bleiben.
+            from ..services import aussortier_protokoll as _ap
+            if (not _vorher.get("is_active") and (begruendung or "").strip()
+                    and set(_ap._kerne(_vorher.get("dismiss_reason"))) == set(reason_list)):
+                return _ap.begruendung_nachtragen(db, job_hash, begruendung)
 
             ctx = _apply_dismiss_with_lifecycle(job_hash, reason_list, collect_hints=True,
                                                 notiz=(begruendung or "").strip())
@@ -956,7 +963,8 @@ def register(mcp, db, logger):
 
     @mcp.tool()
     def aussortier_protokoll(zeitfenster: str = "7tage", limit: int = 50,
-                             herkunft: str = "") -> dict:
+                             herkunft: str = "",
+                             nur_ohne_begruendung: bool = False) -> dict:
         """Was wurde wann und von wem aussortiert (#1010).
 
         Der Rückholweg für einen Verklicker. Rückholen ging schon
@@ -973,6 +981,7 @@ def register(mcp, db, logger):
             zeitfenster: 'heute', '7tage' (Standard), '30tage' oder 'alle'.
             limit: höchstens so viele Zeilen (Standard 50).
             herkunft: '' für beide, 'ich' oder 'automatik'.
+            nur_ohne_begruendung: nur „sonstiges“ ohne Begründung (zum Nachtragen).
 
         Stellen aus der Zeit vor v1.7.64 tragen keinen Zeitpunkt. Sie
         werden als solche ausgewiesen und erscheinen nur bei
@@ -981,7 +990,8 @@ def register(mcp, db, logger):
         """
         from ..services import aussortier_protokoll as _protokoll
         befund = _protokoll.eintraege(db, zeitfenster=zeitfenster,
-                                      limit=limit, herkunft_filter=herkunft)
+                                      limit=limit, herkunft_filter=herkunft,
+                                      nur_ohne_begruendung=nur_ohne_begruendung)
         if "fehler" not in befund:
             befund["naechster_schritt"] = (
                 "Zurückholen mit stelle_reaktivieren(job_hash).")
@@ -5670,6 +5680,14 @@ def register(mcp, db, logger):
             profil_kompetenzen=_kompetenzen)
         if _gespeichert:
             result["gespeicherte_analyse"] = _gespeichert
+        # 1.9.0-beta.2 (#1362 P4): aussortiert, aber die Bewertung sagt EMPFOHLEN/BEDINGT.
+        from ..services.aussortier_protokoll import widerspruch as _widerspruch
+        _w = _widerspruch(job_dict)
+        if _w:
+            result["widerspruch_aussortiert"] = {
+                **_w, "naechster_schritt": (
+                    "Mit dem Menschen klären: zurückholen (stelle_reaktivieren) oder die "
+                    "Bewertung anpassen (stelle_urteil_speichern).")}
         # 1.9.0 (#1434): die Reisebereitschaft als Rahmenzeile, wie Entfernung
         # und Gehalt. Bis 1.8 kannte die Analyse sie nicht, und die KI legte
         # den Reiseanteil der Anzeige nach eigenem Ermessen aus.
