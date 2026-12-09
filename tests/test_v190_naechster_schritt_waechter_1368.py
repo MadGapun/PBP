@@ -51,26 +51,26 @@ def _jobsuche_status(mcp, db):
 def _browser(mcp, db):
     return _call(mcp, "browser_treffer_uebernehmen", {
         "quelle": "stepstone", "dry_run": False,
-        "treffer": [{"titel": "PLM Berater (m/w/d)", "firma": "Nordlicht Werke GmbH", "beschreibung": TEXT,
+        "treffer": [{"titel": "PLM Berater (m/w/d)", "firma": "Beispielwerk Nord GmbH", "beschreibung": TEXT,
                      "url": "https://karriere.beispiel.example/jobs/1"}]})
 
 
 def _linkedin(mcp, db):
     return _call(mcp, "linkedin_treffer_uebernehmen", {
         "dry_run": False,
-        "treffer": [{"job_id": "9001", "titel": "PLM Berater (m/w/d)", "firma": "Sonnenhof Systeme AG",
+        "treffer": [{"job_id": "9001", "titel": "PLM Berater (m/w/d)", "firma": "Beispiel Systeme AG",
                      "ort": "Musterstadt", "beschreibung": TEXT}]})
 
 
 def _bulk(mcp, db):
-    db.save_jobs([{"hash": "aa11bb22cc33", "title": "Einkaeufer (m/w/d)", "company": "Kupferberg Anlagenbau GmbH",
+    db.save_jobs([{"hash": "aa11bb22cc33", "title": "Einkaeufer (m/w/d)", "company": "Beispiel Anlagenbau GmbH",
                    "url": "https://beispiel.example/1", "source": "manuell", "description": TEXT}])
     return _call(mcp, "stellen_bulk_bewerten", {"bewertung": "passt_nicht", "grund": "falsches_fachgebiet",
                                                 "titel_enthaelt": ["Einkaeufer"], "dry_run": False})
 
 
 def _bewerbung(mcp, db):
-    return _call(mcp, "bewerbung_erstellen", {"title": "PLM Berater", "company": "Wiesengrund Software GmbH",
+    return _call(mcp, "bewerbung_erstellen", {"title": "PLM Berater", "company": "Beispiel Software GmbH",
                                               "status": "in_vorbereitung"})
 
 

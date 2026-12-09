@@ -54,7 +54,7 @@ def _call(mcp, name, args=None):
 
 
 def _treffer(i, **kw):
-    d = {"titel": f"PLM Berater {i} (m/w/d)", "firma": f"Nordlicht Werke {i} GmbH", "ort": "Musterstadt",
+    d = {"titel": f"PLM Berater {i} (m/w/d)", "firma": f"Beispielwerk {i} GmbH", "ort": "Musterstadt",
          "url": f"https://karriere.beispiel-{i}.example/jobs/{8800 + i}", "beschreibung": TEXT}
     d.update(kw)
     return d
