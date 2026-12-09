@@ -1214,7 +1214,7 @@ export default function ApplicationsPage() {
                         <Button
                           variant="secondary"
                           onClick={() => uebungsgespraechKopieren(application)}
-                          title="Anleitung für ein Übungsgespräch zu dieser Bewerbung kopieren und in Claude Desktop einfügen — Claude spielt den Interviewer"
+                          title="Anleitung für ein Übungsgespräch zu dieser Bewerbung kopieren und in Claude Desktop einfügen — Claude stellt die Fragen wie im echten Gespräch"
                         >
                           <MitClaude>Übungsgespräch</MitClaude>
                         </Button>
