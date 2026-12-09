@@ -93,7 +93,7 @@ export function kartenGrund(job, datenguete = null) {
 
 // Was die Anzeige ueber Arbeitsort und Vertrag sagt — Angaben, keine
 // Bewertung. Eine Zeile statt fuenf Abzeichen.
-const REMOTE_TEXT = { remote: "Remote", hybrid: "Hybrid", vor_ort: "Vor Ort" };
+export const REMOTE_TEXT = { remote: "Remote", hybrid: "Hybrid", vor_ort: "Vor Ort" };
 
 export function kartenFakten(job, { entfernung = "", form = "", umfang = "" } = {}) {
   const teile = [];

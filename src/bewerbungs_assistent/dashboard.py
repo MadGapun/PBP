@@ -2810,6 +2810,9 @@ def api_jobs(active: bool = True,
             # Bewerbung und gehoert deshalb hinter den Seitenschnitt.
             from .services import bewerbungs_hinweis as _bh
             _bh.anreichern(_db, antwort["jobs"])
+            # #1444 Wunsch 3: dasselbe Projekt bei anderen Vermittlern (nur die Seite).
+            from .services import projekt_gruppen as _pgr
+            _pgr.anreichern(_db, antwort["jobs"])
             # #1022: die Kopfzeile beschreibt den BESTAND — ungefiltert.
             antwort["kennzahlen_basis"] = _kennzahlen_basis(all_jobs)
             antwort["aussortiert_gesamt"] = _aussortiert_zaehlen()

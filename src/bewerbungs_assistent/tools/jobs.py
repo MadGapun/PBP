@@ -1943,6 +1943,9 @@ def register(mcp, db, logger):
         # richtet sich weiter nach dem Wert samt Rahmen (#1082).
         from ..services import punkte as _punkte
         _punkte.anreichern(db, page_jobs)
+        # #1444 Wunsch 3: dasselbe Projekt bei anderen Vermittlern - einmal je Seite.
+        from ..services import projekt_gruppen as _pgr
+        _pgr.anreichern(db, page_jobs)
         # #1316: Notizen als Zaehler - EINE Abfrage fuer die ganze Seite.
         try:
             from ..services import stellen_notizen as _sn
@@ -2097,6 +2100,8 @@ def register(mcp, db, logger):
             _quellen = _sq.uebersicht(db, j)
             if _quellen:
                 entry["quellen"] = _quellen
+            if j.get("projekt_gruppe"):  # #1444 Wunsch 3
+                entry["projekt_gruppe"] = j["projekt_gruppe"]
 
             # #180: Warnung wenn Beschreibung fehlt (Score unsicher)
             desc = j.get("description") or ""

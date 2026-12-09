@@ -61,7 +61,7 @@ import {
   symbol as daumenSymbol, titel as daumenTitel, ton as daumenTon,
 } from "@/lib/daumen";
 import { detailbewertungKnopf, detailbewertungPrompt } from "@/lib/detailbewertung";
-import { kartenFakten as faktenZeile, kartenGrund, kernaussage } from "@/lib/stellenKarte";
+import { REMOTE_TEXT, kartenFakten as faktenZeile, kartenGrund, kernaussage } from "@/lib/stellenKarte";
 import MitClaude from "@/components/MitClaude";
 import { grundText, klartext, quelleText } from "@/lib/anzeige";
 import { nichtBelegt } from "@/lib/herkunft";
@@ -102,6 +102,53 @@ function kartenFakten(job) {
 // nur gezeigt. Ein zweiter Rechenweg im Browser waere #963. Laeuft die
 // Bewerbung noch, faellt der Hinweis auf (amber): dort geht es darum, nicht
 // ein zweites Mal zu bewerben. Der naechste Schritt steht direkt daneben.
+// #1444 Wunsch 3: dasselbe Projekt bei anderen Vermittlern. Der Server rechnet die Gruppe
+// (services/projekt_gruppen.py, dieselbe Regel wie der Bewerbungs-Abgleich); hier nur zeigen und
+// zur anderen Fassung springen, damit der Mensch einmal waehlt und die Bedingungen vergleicht.
+const PROJEKT_GRUPPE_SICHTBAR = 3;
+function ProjektGruppeHinweis({ job, navigateTo, onOeffnen = null }) {
+  const g = job?.projekt_gruppe;
+  if (!g?.stellen?.length) return null;
+  if (onOeffnen) {
+    // Auf der Karte ein Abzeichen in der Kopfzeile (die Karte bleibt im ersten Bildschirm, #1171);
+    // die Spruenge zu den anderen Fassungen stehen in den Details.
+    return (
+      <button
+        type="button"
+        data-projekt-gruppe-marke
+        title={g.text}
+        className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-sky/50"
+        onClick={(e) => { e.stopPropagation(); onOeffnen(); }}
+      >
+        <Badge tone="sky">Dasselbe Projekt: {g.stellen.length} weitere</Badge>
+      </button>
+    );
+  }
+  // Eine Zeile: drei Fassungen als Sprung, der Rest als Zahl; der ganze Satz steht im Titel.
+  const rest = g.stellen.length - PROJEKT_GRUPPE_SICHTBAR;
+  return (
+    <div
+      data-projekt-gruppe
+      title={g.text}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-sky/25 bg-sky/[0.06] px-3 py-1.5 text-[13px] text-sky"
+    >
+      <span className="font-medium" data-projekt-gruppe-text>{g.kurz || g.text}</span>
+      {g.stellen.slice(0, PROJEKT_GRUPPE_SICHTBAR).map((s) => (
+        <button
+          key={s.hash}
+          type="button"
+          data-projekt-gruppe-stelle={s.hash}
+          className="underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-sky/50"
+          onClick={(e) => { e.stopPropagation(); navigateTo("stellen", { focus: "job", jobHash: s.hash }); }}
+        >
+          {s.firma || s.titel}{REMOTE_TEXT[s.remote_level] ? ` (${REMOTE_TEXT[s.remote_level]})` : ""}
+        </button>
+      ))}
+      {rest > 0 ? <span className="text-muted" data-projekt-gruppe-rest>+{rest}</span> : null}
+    </div>
+  );
+}
+
 function SchonBeworbenHinweis({ job, navigateTo, ausfuehrlich = false }) {
   const d = job?.repost_details;
   if (!d) return null;
@@ -2196,6 +2243,8 @@ export default function JobsPage() {
                     })()}
                     {/* #1308: die Sprache der Anzeige, nur wenn sie nicht Deutsch ist */}
                     <SpracheMarke job={job} />
+                    {/* #1444 Wunsch 3: dasselbe Projekt bei anderen Vermittlern */}
+                    <ProjektGruppeHinweis job={job} navigateTo={navigateTo} onOeffnen={() => openDetailDialog(job)} />
                     {/* #154: Bereits-beworben aus den verknuepften Bewerbungen */}
                     {appliedJobHashes.has(job.hash) ? (
                       <button
@@ -3015,6 +3064,7 @@ export default function JobsPage() {
                 {detailDialog.job.is_pinned ? <Badge tone="amber"><Pin size={12} className="inline" /> Angepinnt</Badge> : null}
               </div>
               <SchonBeworbenHinweis job={detailDialog.job} navigateTo={navigateTo} ausfuehrlich />
+              <ProjektGruppeHinweis job={detailDialog.job} navigateTo={navigateTo} />
               {/* #1052: die Begruendung beider Daumen im Klartext, dazu
                   das fachlich Erreichbare als DETAIL. Kein Prozentwert —
                   es gibt weder Ober- noch Untergrenze, und die besten
