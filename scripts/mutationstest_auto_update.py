@@ -51,6 +51,7 @@ BOOT = "src/bewerbungs_assistent_boot/__init__.py"
 #: Mutationen, die sich mit der heutigen Bibliothek nicht erreichen lassen. Jede traegt ihren Grund.
 AEQUIVALENT = {
     "en14": "`zipfile` liefert nie mehr Daten als im Kopf angekuendigt und prueft die CRC; die Zeile gilt einer kuenftigen Bibliothek",
+    "si15": "`ZipFile.extract` entfernt selbst Laufwerk, fuehrende Trenner und `..`; die Pruefung in `_dokumente_einspielen` gilt einem anderen Entpacker",
 }
 
 #: Diese Mutationen lassen sich nur mit Symlink-Recht pruefen (Linux, macOS, Windows im Entwicklermodus). Ohne das Recht
@@ -3490,7 +3491,8 @@ GRUNDLAEUFE["wiedergaenger1310"] = (("T_WF", T_WF),)
 SI = "src/bewerbungs_assistent/services/sicherung.py"
 SI_LB = "src/bewerbungs_assistent/services/loeschbereiche.py"
 T_SI = ["tests/test_v185_sicherung_vertrauen_1350.py", "tests/test_1098_sicherung.py",
-        "tests/test_v17146_sicherung_1142.py", "tests/test_v190_sicherung_get_1348.py"]
+        "tests/test_v17146_sicherung_1142.py", "tests/test_v190_sicherung_get_1348.py",
+        "tests/test_v190_sicherung_gegenprobe_1350.py", "tests/test_v1813_einspielen_ohne_geisterlauf_1447.py"]
 M_SICHERUNG = [
     # Leseprobe (Regel 8g): "gesichert" erst nach dem Oeffnen der Kopie
     ("si01", "Leseprobe der Datenbankkopie entfaellt", SI, "    mangel = _datenbankkopie_pruefen(ziel)\n", '    mangel = ""\n', T_SI),
