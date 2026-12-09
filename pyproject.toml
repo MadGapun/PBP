@@ -88,6 +88,8 @@ dev = [
     # tests/test_undefinierte_namen.py: ein Name, den es nicht gibt, faellt
     # in Python erst zur Laufzeit auf — und ein `except` schluckt ihn still.
     "pyflakes>=3.0",
+    # #1353: die Suite laeuft verteilt (`pytest -n auto`); jeder Arbeiter hat eigene tmp-Ordner und Datenbanken.
+    "pytest-xdist>=3.6",
 ]
 all = [
     "bewerbungs-assistent[scraper,docs,export,email]",
