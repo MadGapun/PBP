@@ -1844,6 +1844,12 @@ def run_search(db, job_id: str, params: dict):
         else:
             max_age_days = 21
             reason = "Default für frische Installation/neue Quelle"
+        # #1334 (Rest): ein ueber "Zeitraum erweitern" gespeicherter Zeitraum ist die Untergrenze.
+        from ..services import suchzeitraum as _suchzeitraum
+        _wirksam = _suchzeitraum.wirksam(max_age_days, db)
+        if _wirksam != max_age_days:
+            reason += f", erweitert auf {_wirksam}d"
+            max_age_days = _wirksam
         cutoff_dt = (now_dt - timedelta(days=max_age_days)).isoformat()
         cutoff_date = cutoff_dt[:10]
         before_age = len(unique)
@@ -2295,6 +2301,16 @@ def run_search(db, job_id: str, params: dict):
             alter_grenze_tage=alter_grenze_tage)
         result_data["diagnose"] = diagnose
         msg_parts.append(diagnose)
+        # #1334 (Rest): nichts uebernommen, weil alles zu alt war - das Dashboard bietet
+        # "Zeitraum erweitern" an (/api/jobsuche/last liest diesen Merker).
+        try:
+            from ..services import suchzeitraum as _suchzeitraum
+            _entfernt = sum(stats.get(k, 0) for k in (
+                "duplikate_db", "blacklist", "bereits_bewertet", "bereits_beworben"))
+            if alter_grenze_tage and _suchzeitraum.alles_zu_alt(filterstufen, _entfernt):
+                result_data["alles_zu_alt"] = True
+        except Exception:  # pragma: no cover - die Meldung steht ohnehin
+            pass
 
     # #1090 AK 5: Stellen mit Ort, aber ohne Entfernung nachholen —
     # begrenzt je Lauf, eine Anfrage je verschiedenem Ort.
@@ -2519,15 +2535,21 @@ def zero_treffer_diagnose(stats, source_status, ok_count, error_count,
     # #1334: hat (fast) alles der Altersfilter genommen, ist das keine Frage
     # der Kriterien - die Meldung nennt die Grenze und den naechsten Schritt.
     zu_alt = stufen.get("zu_alt", 0)
-    if zu_alt and zu_alt >= sum(stufen.values()) - zu_alt + entfernt:
+    from ..services import suchzeitraum as _suchzeitraum
+    if _suchzeitraum.alles_zu_alt(stufen, entfernt):
         grenze = f"{alter_grenze_tage} Tage" if alter_grenze_tage else "die Altersgrenze"
+        _vorschlag = _suchzeitraum.vorschlag(alter_grenze_tage)
+        erweitern = (
+            f" Oder den Zeitraum erweitern: im Dashboard steht nach dem Lauf "
+            f"der Knopf „Zeitraum erweitern“ ({_vorschlag['neu']} Tage)."
+            if _vorschlag else "")
         return (
             f"Die Quellen lieferten Treffer, aber {zu_alt} davon waren älter "
             f"als {grenze} und wurden deshalb nicht übernommen. Die Grenze "
             "richtet sich nach dem Abstand zur letzten Suche (mindestens "
             "7 Tage, beim ersten Lauf 21). Nächster Schritt: weitere Quellen "
             "oder breitere Suchbegriffe bringen frischere Anzeigen; ein "
-            "späterer Lauf schaut entsprechend weiter zurück." + warnung
+            "späterer Lauf schaut entsprechend weiter zurück." + erweitern + warnung
         )
     if stufen and sum(stufen.values()) >= max(1, entfernt):
         teile = ", ".join(f"{v} {_STUFEN_TEXT.get(k, k)}"

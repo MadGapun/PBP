@@ -1533,7 +1533,11 @@ export default function App() {
                nur die Nachrichtenliste im Chat scrollt. */
             <div className="flex h-full min-h-0 flex-col">
               <div className="shrink-0 px-3 pt-2">
-                <JobsucheStatusBadge onNavigateToJobs={() => navigateTo("stellen")} />
+                <JobsucheStatusBadge
+                  onNavigateToJobs={() => navigateTo("stellen")}
+                  onNeuSuchen={() => { startJobsuche().catch(() => {}); }}
+                  collapsed={sidebarCollapsed}
+                />
               </div>
               {/* v1.7.0-beta.37 (#599): Elwosa-Live-Statusanzeige.
                   #1256: die Kennungen der Nachrichten laufen ueber alle Profile, die Liste zeigt nur die des aktiven: nach einem Profilwechsel beginnt

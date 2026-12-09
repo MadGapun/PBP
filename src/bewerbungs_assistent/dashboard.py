@@ -7603,9 +7603,18 @@ def api_jobsuche_last():
                    if isinstance(b, dict) and b.get("stellentyp")]
 
     neue = _zahl(result.get("total"))
+    # #1334 (Rest): nichts uebernommen, weil alles zu alt war -> Vorschlag "Zeitraum erweitern".
+    # Ist der Zeitraum schon so weit gespeichert, kommt der Knopf nicht noch einmal.
+    zeitraum = None
+    if ergebnis == "fertig" and result.get("alles_zu_alt"):
+        from .services import suchzeitraum as _suchzeitraum
+        zeitraum = _suchzeitraum.vorschlag(result.get("alter_grenze_tage"))
+        if zeitraum and (_suchzeitraum.gespeichert(_db) or 0) >= zeitraum["neu"]:
+            zeitraum = None
     return {
         "vorhanden": True,
         "job_id": job.get("id"),
+        "zeitraum_erweitern": zeitraum,
         "status": job.get("status"),
         "ergebnis": ergebnis,
         # `None` heisst "nicht bekannt" (fehlgeschlagen, Altlauf), nicht 0.
