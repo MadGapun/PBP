@@ -3909,6 +3909,7 @@ def register(mcp, db, logger):
 
         angelegt, uebersprungen = [], []
         vorschau_hashes = set()     # #1187: was die Vorschau in diesem Aufruf schon "angelegt" hat
+        _krit_li = []               # #1288: Kriterien der harten Grenzen, einmal je Lauf
 
         def _skip(eintrag, grund, detail=""):
             trichter["uebersprungen"] += 1
@@ -3997,6 +3998,18 @@ def register(mcp, db, logger):
                     if res.get(_feld):
                         _eintrag[_schl] = res[_feld]
                         trichter[_schl] = trichter.get(_schl, 0) + 1
+                if not dry_run:
+                    # #1288: dieselben harten Grenzen wie in browser_treffer_uebernehmen und im Abgleich.
+                    if not _krit_li:
+                        from ..services import scoring_kriterien as _sk_li
+                        try:
+                            _krit_li.append(_sk_li.fuer_scoring(db))
+                        except Exception:  # noqa: BLE001
+                            _krit_li.append({})
+                    _einordnung = _bu_m.einordnen_nach_anlage(db, res["hash"], criteria=_krit_li[0])
+                    _eintrag.update(_einordnung)
+                    if _einordnung.get("aussortiert"):
+                        trichter["an_grenze_aussortiert"] = trichter.get("an_grenze_aussortiert", 0) + 1
                 angelegt.append(_eintrag)
             elif res.get("warnung"):
                 # #1046: der Zustand der vorhandenen Stelle statt der Stufe,
@@ -4026,6 +4039,10 @@ def register(mcp, db, logger):
             "angelegt": angelegt[:25],
             "uebersprungen": uebersprungen[:25],
         }
+        if not dry_run:
+            # #1367 P6 / #1368: auch dieser Lauf fuehrt zum Sichten.
+            from ..services import browser_uebernahme as _bu_schritt
+            ergebnis.update(_bu_schritt.sichten_schritt(db, angelegt, trichter))
         if dry_run:
             ergebnis["hinweis"] = (
                 "Vorschau. Erneut mit dry_run=False aufrufen, um die "
@@ -4066,15 +4083,16 @@ def register(mcp, db, logger):
         werden verstanden), `anstellungsart` (festanstellung | freelance | zeitarbeit | praktikum | werkstudent |
         ausbildung; ohne Angabe erkennt PBP sie aus Portal und Titel), `kontakt_name`,
         `kontakt_email`, `kontakt_telefon`, `urteil` (EMPFOHLEN | BEDINGT | NICHT_EMPFOHLEN) mit
-        `urteil_begruendung` — ein Hinweis an der Stelle, kein Filter; ohne gelesenen Volltext wird
-        keine Bewertung gespeichert — und `aussortieren_grund` (ein Wert aus der Liste der
+        `urteil_begruendung` — ohne gelesenen Volltext wird keine Bewertung gespeichert;
+        NICHT_EMPFOHLEN sortiert aus — und `aussortieren_grund` (ein Wert aus der Liste der
         Ablehnungsgründe): nach dem Lesen offensichtlich fachfremd oder geschlossen. Die Stelle wird
         angelegt und gleich aussortiert, mit diesem Grund und der Herkunft „von Claude“: der nächste
         Lauf liest sie nicht noch einmal, und der Mensch findet sie unter Stellen › Aussortiert
         wieder und holt sie mit einem Klick zurück.
 
-        Der Lauf wird VERBUCHT (Langzeit-Auswertung der Quellen), auch ohne eine einzige Anlage.
-        Die Stellen stehen danach im Dashboard unter „Stellen zu prüfen“.
+        **Harte Grenzen** (Entfernung, Vertragsform, belegtes Gehalt; dieselben wie im Abgleich)
+        sortieren gleich aus; fachlich EMPFOHLEN/BEDINGT bleibt die Stelle als Grenzfall sichtbar.
+        Der Lauf wird VERBUCHT, auch ohne Anlage; `naechster_schritt` führt zum Sichten.
 
         Args:
             quelle: Schlüssel der Quelle ('stepstone', 'xing', 'indeed', 'google_jobs', 'heise_jobs',
@@ -4121,6 +4139,16 @@ def register(mcp, db, logger):
         vorschau_hashes = set()
         vorschau_jobs = []          # #1204: was die Vorschau bisher als "wuerde angelegt" gezaehlt hat (Stufe B der Anlage)
         kanon_vorschau = []         # der Firmen-Kanon, einmal je Lauf (#1080) - eine Liste, damit auch "kein Kanon" gemerkt wird
+        _krit_merker = []           # #1288: die Kriterien der harten Grenzen, einmal je Lauf
+
+        def _krit_lauf():
+            if not _krit_merker:
+                from ..services import scoring_kriterien as _sk_lauf
+                try:
+                    _krit_merker.append(_sk_lauf.fuer_scoring(db))
+                except Exception:  # noqa: BLE001 - ohne Kriterien keine harte Grenze
+                    _krit_merker.append({})
+            return _krit_merker[0]
 
         def _skip(eintrag, grund, detail="", **extra):
             trichter["uebersprungen"] += 1
@@ -4223,20 +4251,18 @@ def register(mcp, db, logger):
                         except Exception as exc:  # noqa: BLE001 - ein Urteil kippt keine Anlage
                             eintrag["urteil_nicht_gespeichert"] = str(exc)[:120]
                 grund_roh = str(e.get("aussortieren_grund") or "").strip()
-                if grund_roh and not dry_run:
-                    geprueft = _gruende_pruefen(grund_roh)
-                    gruende = geprueft.get("gruende") or []
-                    if not gruende:
-                        # #1297: ein abgeschalteter oder unbekannter Grund wird nicht umgedeutet.
-                        eintrag["aussortieren_fehlgeschlagen"] = geprueft.get("fehler", "")[:160]
-                    else:
-                        try:
-                            from ..services import aussortieren as _aus
-                            _aus.aussortieren(db, res["hash"], gruende, collect_hints=False, herkunft="claude")
-                            eintrag["aussortiert"] = {"gruende": gruende, "herkunft": "claude"}
-                            trichter["nach_lesen_aussortiert"] += 1
-                        except Exception as exc:  # noqa: BLE001
-                            eintrag["aussortieren_fehlgeschlagen"] = str(exc)[:120]
+                if not dry_run:
+                    # #1288: dieselbe Regel wie der Abgleich - ein Grund von Claude, sonst eine harte Grenze, sonst
+                    # eine gelesene Bewertung NICHT_EMPFOHLEN. Aktiv bleibt nur, was keine davon trifft.
+                    _einordnung = _bu.einordnen_nach_anlage(
+                        db, res["hash"], urteil=eintrag.get("urteil", ""), grund_roh=grund_roh,
+                        begruendung=str(e.get("urteil_begruendung") or ""), criteria=_krit_lauf())
+                    eintrag.update(_einordnung)
+                    if _einordnung.get("aussortiert"):
+                        _warum = _einordnung.get("aussortiert_weil")
+                        trichter["nach_lesen_aussortiert" if _warum != "harte_grenze" else "an_grenze_aussortiert"] += 1
+                        if _einordnung.get("grenzfall"):
+                            trichter["grenzfaelle"] += 1
                 angelegt.append(eintrag)
             elif res.get("warnung") == "google_original_fehlt" or res.get("status") == "nicht_angelegt":
                 _skip(e, res.get("warnung") or "abgewiesen", res.get("nachricht") or "",
@@ -4265,15 +4291,14 @@ def register(mcp, db, logger):
         }
         if dry_run:
             ergebnis["hinweis"] = "Vorschau. Erneut mit dry_run=False aufrufen: legt an und verbucht den Lauf."
-        elif trichter["angelegt"]:
-            ergebnis["naechster_schritt"] = (
-                f"{trichter['angelegt']} Stelle(n) stehen in PBP: Dashboard › Stellen zu prüfen, oder in der Liste "
-                "'Prüfstand: nur ungeprüfte'. Ohne Volltext: stellenbeschreibung_nachladen. Was du nach dem Lesen "
-                "aussortiert hast, steht unter Stellen › Aussortiert („von Claude“) und lässt sich zurückholen.")
-        elif trichter["uebersprungen"]:
-            ergebnis["hinweis"] = (
-                f"Keine Stelle angelegt — {trichter['uebersprungen']} nicht übernommen. Die Gründe stehen im Trichter; "
-                "das ist ein Ergebnis, kein Ausfall.")
+        else:
+            # #1367 P6: der Weg fuehrt direkt zum Sichten - mit Zahl und Link in die Liste (die neuesten oben), dazu
+            # die Grenzfaelle (#1288). Auch ohne Anlage steht ein naechster Schritt da (#1368, Waechter).
+            ergebnis.update(_bu.sichten_schritt(db, angelegt, trichter))
+            if not trichter["angelegt"] and trichter["uebersprungen"]:
+                ergebnis["hinweis"] = (
+                    f"Keine Stelle angelegt — {trichter['uebersprungen']} nicht übernommen. Die Gründe stehen im "
+                    "Trichter; das ist ein Ergebnis, kein Ausfall.")
         if not dry_run:  # #1307: eigene Regeln auf die angelegten Stellen (Antwort: "eigene_regeln")
             _regeln_nach_uebernahme(db, ergebnis, [a.get("hash") for a in angelegt])
         return ergebnis

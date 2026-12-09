@@ -106,9 +106,15 @@ def test_1187_die_regel_hat_eine_marke_und_steht_nur_einmal_im_code():
 def test_1187_die_regel_nennt_nur_vorhandene_werkzeuge(env):
     """Ein Auftrag, der auf ein Werkzeug zeigt, das es nicht gibt, fuehrt ins Leere (#1000)."""
     _, mcp = env
+    from bewerbungs_assistent.services.ablehnungsgruende import STANDARD_GRUENDE
     genannt = set(re.findall(r"\b([a-z]+(?:_[a-z]+)+)\b", bh.REGEL_IM_ZWEIFEL))
-    assert {"stelle_urteil_speichern", "stelle_reaktivieren", "stelle_einordnen"} <= genannt
-    fehlt = genannt - _tool_namen(mcp)
+    assert {"stelle_urteil_speichern", "stelle_reaktivieren", "stelle_einordnen", "browser_treffer_uebernehmen"} <= genannt
+    # #1288: die Regel nennt auch Ablehnungsgruende (harte Grenzen) und einen Parameter - beides keine Werkzeuge,
+    # aber beides muss es geben.
+    gruende = genannt & set(STANDARD_GRUENDE)
+    assert {"zu_weit_entfernt", "gehalt_zu_niedrig"} <= gruende
+    assert "zeitarbeit" in bh.REGEL_IM_ZWEIFEL and "befristet" in bh.REGEL_IM_ZWEIFEL
+    fehlt = genannt - _tool_namen(mcp) - gruende - {"aussortieren_grund"}
     assert not fehlt, fehlt
 
 
@@ -119,7 +125,11 @@ KERNSAETZE = (
     "Schreibe deine Bewertung und den Zweifelsgrund an die Stelle (stelle_urteil_speichern)",
     "Anzeige offen: ja, nein oder unklar",
     "hole sie mit stelle_reaktivieren zurück, statt sie nur im Chat zu erwähnen",
-    "Sortiere nur aus (stelle_einordnen), was offensichtlich fachfremd oder geschlossen ist, und nenne den Grund",
+    # #1288: harte Grenzen gelten schon beim Anlegen; sonst wird nur Fachfremdes oder Geschlossenes aussortiert.
+    "Sortiere sonst nur aus (stelle_einordnen), was offensichtlich fachfremd oder geschlossen ist, und nenne den Grund",
+    "Harte Grenzen gelten schon beim Anlegen, dieselben wie im Abgleich",
+    "steht sie als Grenzfall im Dashboard",
+    "NICHT_EMPFOHLEN bleibt nicht aktiv",
     "Der Bericht im Chat ersetzt die Einträge in PBP nicht",
 )
 

@@ -55,17 +55,55 @@ PORTALE_MIT_SUCHPROFIL_IM_LAUF = ("indeed", "freelancermap")
 #: Der Anfang der Regel - daran erkennt ein Test, dass eine Anleitung sie enthaelt.
 MARKE_IM_ZWEIFEL = "Trage im Zweifel ein."
 
+#: #1288: die harten Grenzen - EINE Fassung fuer den Browserlauf (`REGEL_IM_ZWEIFEL`) und den Abgleich
+#: (`prompts.build_stellen_abgleich_prompt`). Vorher sagte der Browserlauf "auch bei Standort und Gehalt eintragen" und der
+#: Abgleich gleich danach "sofort aussortieren": dieselben Stellen wurden zweimal gelesen und zweimal bewertet. Ein Test haelt
+#: beide Texte gegen diese Konstante; `browser_uebernahme.harte_grenzen` wendet dieselben drei Grenzen beim Uebernehmen an.
+HARTE_GRENZEN = (
+    "- Entfernung über der Grenze des Stellentyps und kein volles Remote von\n"
+    "  Anfang an -> zu_weit_entfernt. \"Remote nach Einarbeitung\", \"Standort\n"
+    "  offen\" oder \"hybrid\" heben die Grenze NICHT auf. Nennt die Anzeige einen\n"
+    "  Standort innerhalb der Grenze, zählt dieser.\n"
+    "- Vertragsform nicht in den Stellentypen (z. B. Zeitarbeit, befristet)\n"
+    "  -> der passende Grund (zeitarbeit, befristet)\n"
+    "- Gehalt oder Tagessatz BELEGT unter dem Minimum -> gehalt_zu_niedrig.\n"
+    "  Geschätzte Werte sind kein Grund.")
+
 #: Die Regel fuer jeden Browserlauf (#1187): EINE Fassung, die alle Anleitungen einsetzen. Der Mensch entscheidet in PBP,
 #: was taugt - nicht Claude im Chat. Die Werkzeugnamen prueft `test_v18_browser_im_zweifel_1187`.
+#: #1288: die harten Grenzen gelten schon beim Anlegen (dieselben wie im Abgleich). Eine Stelle daran wird trotzdem angelegt
+#: (Spur gegen erneutes Lesen), aber gleich aussortiert; passt sie fachlich, steht sie als Grenzfall sichtbar im Dashboard -
+#: das ist der Rueckweg aus #1187 ("sichtbar statt aktiv"). Eine gelesene Bewertung NICHT_EMPFOHLEN bleibt nicht aktiv.
 REGEL_IM_ZWEIFEL = (
     MARKE_IM_ZWEIFEL + " Eine Stelle zu viel in PBP ist besser als eine zu wenig; ob sie taugt, entscheidet der Mensch in PBP, "
     "nicht du im Chat. Lege jede Stelle an, die fachlich passt, möglich ist oder nahezu interessant sein könnte, auch wenn "
-    "ein einzelner Punkt dagegen spricht (Standort, Gehalt, Ebene). Schreibe deine Bewertung und den Zweifelsgrund an die "
+    "ein einzelner Punkt dagegen spricht (Ebene, fehlende Angaben). Schreibe deine Bewertung und den Zweifelsgrund an die "
     "Stelle (stelle_urteil_speichern); in die Begründung gehört auch „Anzeige offen: ja, nein oder unklar“ — nach dem Lesen: "
     "Hinweis „nicht mehr verfügbar“ oder „keine Bewerbungen mehr“, fehlender Bewerben-Knopf. Ist die Stelle in PBP schon "
     "als aussortiert bekannt und passt nach dem Lesen fachlich, hole sie mit stelle_reaktivieren zurück, statt sie nur im "
-    "Chat zu erwähnen. Sortiere nur aus (stelle_einordnen), was offensichtlich fachfremd oder geschlossen ist, und nenne "
-    "den Grund. Der Bericht im Chat ersetzt die Einträge in PBP nicht.")
+    "Chat zu erwähnen. Harte Grenzen gelten schon beim Anlegen, dieselben wie im Abgleich:\n" + HARTE_GRENZEN + "\n"
+    "Eine solche Stelle legst du trotzdem an: browser_treffer_uebernehmen sortiert sie mit dem Grund aus, und passt sie "
+    "fachlich (EMPFOHLEN oder BEDINGT), steht sie als Grenzfall im Dashboard, wo der Mensch sie zurückholt. Eine Stelle mit "
+    "deiner Bewertung NICHT_EMPFOHLEN bleibt nicht aktiv: gib ihr einen Grund aus der Liste mit (aussortieren_grund). "
+    "Sortiere sonst nur aus (stelle_einordnen), was offensichtlich fachfremd oder geschlossen ist, und nenne den Grund. "
+    "Der Bericht im Chat ersetzt die Einträge in PBP nicht.")
+
+#: #1288 (5): womit ein Browserlauf endet - derselbe Bericht wie am Ende des Abgleichs. Danach ist kein eigener Abgleich
+#: dieser Stellen noetig; ein spaeterer Abgleich ueberspringt sie (`ABGLEICH_UEBERSPRINGEN`).
+ABGLEICH_BERICHT = (
+    "Schließe mit einer Tabelle der Stellen aus diesem Lauf, die aktiv geblieben sind: Bewertung, Kernaussage, was vor "
+    "einer Bewerbung zu klären ist. Darunter die Grenzfälle (fachlich passend, an einer harten Grenze aussortiert). Ein "
+    "eigener Abgleich dieser Stellen ist danach nicht nötig.")
+
+#: #1288 (4): der Abgleich liest nicht noch einmal, was gerade gelesen wurde. Die Felder stehen in jeder Zeile von
+#: `stellen_anzeigen` (`analyse.grundlage`, `analyse.veraltet`); `passung.schon_gelesen` ist dieselbe Regel im Code.
+ABGLEICH_UEBERSPRINGEN = (
+    "- Schon gelesen: Trägt eine Stelle eine Bewertung aus dem Volltext\n"
+    "  (analyse.grundlage = detailanalyse, Bewertung EMPFOHLEN, BEDINGT oder\n"
+    "  NICHT_EMPFOHLEN) und ist sie nicht überholt (kein analyse.veraltet),\n"
+    "  lies die Anzeige NICHT noch einmal und schreibe keine neue Bewertung.\n"
+    "  Im Bericht steht sie nur mit Bewertung und Kernaussage. Gelesen\n"
+    "  werden die ungelesenen und die mit überholter Bewertung.")
 
 
 def _nur_im_browser(info: dict) -> bool:
@@ -273,6 +311,8 @@ def prompt(eintraege: list[dict]) -> str:
         "Duplikate und Anker.",
         "- Melde mir am Ende je Quelle: Rohtreffer, in PBP angelegt, schon "
         "bekannt, aussortiert mit Grund. Der Bericht ersetzt die Einträge nicht.",
+        # #1288 (5): der Lauf endet mit dem Abgleichbericht - ein zweiter Abgleich derselben Stellen entfaellt.
+        "- " + ABGLEICH_BERICHT,
     ]
     return "\n".join(zeilen)
 

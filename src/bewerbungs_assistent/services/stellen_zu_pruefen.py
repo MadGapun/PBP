@@ -7,6 +7,9 @@ abarbeiten. Dieser Dienst beantwortet die zwei Fragen, die das Dashboard dazu st
   (`passung.zustand`, #948): weder ein gespeichertes Urteil noch ein "angesehen". Eine Stelle mit laufender Bewerbung und
   eine Stelle einer Firma auf der Blacklist zaehlen nicht mit - die Liste blendet beide aus, und die Zahl auf der Karte
   muss die Zeilen nach dem Sprung treffen. `neu` ist die Teilmenge der letzten Tage - was der Lauf gerade gebracht hat.
+* **Welche Grenzfaelle gibt es?** (#1288) Von Claude aussortiert, fachlich aber EMPFOHLEN oder BEDINGT - meist an einer
+  harten Grenze (Entfernung, Vertragsform, Gehalt). Eigene Liste mit "Zurueckholen"; die Definition steht EINMAL in
+  `browser_uebernahme.ist_grenzfall`.
 * **Was hat Claude nach dem Lesen aussortiert?** (`dismissed_by = 'claude'`, Herkunft "von Claude"). Sie liegen in
   "Ausgeblendet" und lassen sich zurueckholen; die Karte nennt die Zahl UND die neuesten Eintraege samt Grund, damit der
   Rueckweg dort ist, wo man hinschaut (Regel "im Zweifel eintragen": aussortiert wird nur, was offensichtlich fachfremd oder
@@ -83,20 +86,37 @@ def uebersicht(db, tage: int = TAGE_NEU) -> dict:
         if str(z["found_at"] or "")[:10] >= tag_grenze:
             neu += 1
 
-    zeilen = conn.execute(
-        "SELECT hash, profile_id, title, company, dismiss_reason, dismissed_at FROM jobs "
+    alle = conn.execute(
+        "SELECT hash, profile_id, title, company, dismiss_reason, dismissed_at, dismiss_note, analyse_urteil, "
+        "analyse_begruendung, dismissed_by, is_active FROM jobs "
         "WHERE is_active=0 AND dismissed_by='claude' AND (profile_id=? OR profile_id IS NULL) "
         "ORDER BY COALESCE(dismissed_at, '') DESC, updated_at DESC", (pid,)).fetchall()
-    aussortiert = []
-    for z in zeilen[:MAX_LISTE]:
+    # #1288: der Grenzfall - von Claude aussortiert, aber fachlich EMPFOHLEN oder BEDINGT. Er steht in einem eigenen
+    # Abschnitt, damit der beste Treffer eines Laufs nicht unter den fachfremden verschwindet (Rueckweg aus #1187).
+    from .browser_uebernahme import ist_grenzfall
+    grenz = [z for z in alle if ist_grenzfall(z["analyse_urteil"], z["dismissed_by"], z["is_active"])]
+    zeilen = [z for z in alle if not ist_grenzfall(z["analyse_urteil"], z["dismissed_by"], z["is_active"])]
+
+    def _zeile(z) -> dict:
         gruende = _gruende(z["dismiss_reason"])
-        aussortiert.append({
+        return {
             "hash": db._public_job_hash(z["hash"], z["profile_id"]),
             "titel": z["title"] or "",
             "firma": z["company"] or "",
             "grund": gruende[0] if gruende else "",
             "gruende": gruende,
             "am": str(z["dismissed_at"] or "")[:10],
-        })
+        }
+
+    grenzfaelle = []
+    for z in grenz[:MAX_LISTE]:
+        eintrag = _zeile(z)
+        eintrag["urteil"] = str(z["analyse_urteil"] or "").upper()
+        # Warum er an der Grenze liegt (die Rechnung des Rahmens, z. B. "120 km liegt ueber deiner Grenze") und was
+        # fachlich fuer ihn spricht - beides kurz, die Karte ist kein Bericht.
+        eintrag["warum"] = str(z["dismiss_note"] or "")[:200]
+        eintrag["begruendung"] = str(z["analyse_begruendung"] or "")[:200]
+        grenzfaelle.append(eintrag)
     return {"ungeprueft": ungeprueft, "neu": neu, "tage": int(tage),
-            "von_claude_aussortiert": len(zeilen), "aussortiert": aussortiert}
+            "von_claude_aussortiert": len(zeilen), "aussortiert": [_zeile(z) for z in zeilen[:MAX_LISTE]],
+            "grenzfaelle_anzahl": len(grenz), "grenzfaelle": grenzfaelle}

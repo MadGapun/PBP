@@ -542,6 +542,7 @@ def build_stellen_abgleich_prompt(db, gefunden_seit: str = '') -> str:
                  "Stellen mit seite=2, 3 ... weiterblättern")
     # 1.9.0 (#1434): die Reisebereitschaft als feste Regel im Abgleich.
     from .services import reisebereitschaft as _reise
+    from .services import browser_handoff as _bh
     try:
         reise = _reise.rahmen(db.get_profile())["text"]
     except Exception:  # pragma: no cover - der Prompt entsteht immer
@@ -561,15 +562,9 @@ SCHRITT 2: LISTE HOLEN
   Ende (unter_schwelle) und gehören dazu: wenige Punkte heißt nicht gelesen.
 
 SCHRITT 3: JEDE STELLE EINORDNEN
+{_bh.ABGLEICH_UEBERSPRINGEN}
 Harte Grenzen zuerst (sofort aussortieren, ohne Rückfrage):
-- Entfernung über der Grenze des Stellentyps und kein volles Remote von
-  Anfang an -> zu_weit_entfernt. "Remote nach Einarbeitung", "Standort
-  offen" oder "hybrid" heben die Grenze NICHT auf. Nennt die Anzeige einen
-  Standort innerhalb der Grenze, zählt dieser.
-- Vertragsform nicht in den Stellentypen (z. B. Zeitarbeit, befristet)
-  -> der passende Grund (zeitarbeit, befristet)
-- Gehalt oder Tagessatz BELEGT unter dem Minimum -> gehalt_zu_niedrig.
-  Geschätzte Werte sind kein Grund.
+{_bh.HARTE_GRENZEN}
 Vorgeschichte (vor jeder inhaltlichen Bewertung):
 - Steht eine Repost-Warnung an der Stelle (repost_warnung, repost_details)?
   Läuft die Bewerbung noch (laeuft: true) und ist es dieselbe Stelle:
