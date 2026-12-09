@@ -60,6 +60,7 @@ def server(tmp_path):
     assert str(tmp_path) in str(db.db_path), f"DB nicht isoliert: {db.db_path}"
     assert str(tmp_path) in str(get_data_dir()), f"Datenordner nicht isoliert: {get_data_dir()}"
     gen.musterprofile.seed_all(db)
+    gen._pakete_hinweis_quittieren(db)  # 1.9.0-beta.2 (#1456): sonst steht nach dem Verbinden der Paket-Hinweis in der Zone
     dash._db = db
     port = _free_port()
     srv = uvicorn.Server(uvicorn.Config(dash.app, host="127.0.0.1", port=port, log_level="warning"))

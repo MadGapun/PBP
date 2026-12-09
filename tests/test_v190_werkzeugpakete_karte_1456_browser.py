@@ -176,6 +176,9 @@ def test_karte_steht_vor_dem_datenschutz_und_zeigt_die_antwort(browser, server, 
     try:
         _zur_karte(page, url)
         reiter = page.locator("[data-reiter-claude]")
+        # Auf beide Ueberschriften warten, nicht auf Zeit: unter Last stand der Datenschutz-Block noch nicht da.
+        expect(reiter.locator("h2, h3", has_text="Wie viel Claude sehen soll").first).to_be_visible(timeout=15000)
+        expect(reiter.locator("h2, h3", has_text="Was Claude bearbeiten darf").first).to_be_visible(timeout=15000)
         ueberschriften = reiter.locator("h2, h3").all_inner_texts()
         i_umfang = next(i for i, t in enumerate(ueberschriften) if "Wie viel Claude sehen soll" in t)
         i_schutz = next(i for i, t in enumerate(ueberschriften) if "Was Claude bearbeiten darf" in t)

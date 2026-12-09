@@ -44,6 +44,14 @@ MAX_KB = 200
 WEB_WIDTH = 800
 
 
+def _pakete_hinweis_quittieren(db):
+    """Musterdaten machen die DB zu einer 'bestehenden Installation'; deren einmaliger Werkzeugpakete-Hinweis (#1456)
+    stuende sonst in jedem Bild. Erst die Vorgabe festlegen (das erste Lesen setzt den Hinweis), dann quittieren."""
+    from bewerbungs_assistent.services import werkzeugpakete
+    werkzeugpakete.pakete_lesen(db)
+    werkzeugpakete.hinweis_gesehen(db)
+
+
 def _start_dashboard(db_path: str, port: int):
     """Startet das Dashboard als Hintergrund-Thread.
 
@@ -281,6 +289,7 @@ def _take_onboarding_screenshots(port: int, output_dir: Path, db_path: str):
         db.initialize()
         db.delete_profile(minimal_pid)      # Platzhalter-Anna raus
         musterprofile.seed_all(db)          # Anna komplett + Bob komplett (aktiv)
+        _pakete_hinweis_quittieren(db)      # 1.9.0-beta.2 (#1456): der einmalige Hinweis gehoert nicht ins Bild
         musterprofile.seed_firmen(db)       # v1.8 (#1080): Firmen-Eintraege fuer Bob
         db.close()
         time.sleep(0.5)
@@ -372,6 +381,7 @@ def main():
         db.initialize()
         assert tmp_dir in str(db.db_path), f"DB nicht isoliert: {db.db_path}"
         musterprofile.seed_all(db)
+        _pakete_hinweis_quittieren(db)      # 1.9.0-beta.2 (#1456): der einmalige Hinweis gehoert nicht ins Bild
         musterprofile.seed_firmen(db)
         db.close()
         time.sleep(0.5)
