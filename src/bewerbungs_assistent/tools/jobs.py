@@ -6817,8 +6817,8 @@ def register(mcp, db, logger):
                                 "job_hash": jh[-12:]})
                 _apply("INSERT OR IGNORE INTO application_jobs "
                        "(id, application_id, job_hash, is_primary, added_at) "
-                       "VALUES (?, ?, ?, 1, datetime('now'))",
-                       (_gen_id(), aid, jh))
+                       "VALUES (?, ?, ?, 1, ?)",
+                       (_gen_id(), aid, jh, _uhr.jetzt()))
                 continue
 
             if not links:
@@ -6830,15 +6830,15 @@ def register(mcp, db, logger):
             if not jh:
                 changes.append({**basis, "fall": "job_hash_leer",
                                 "job_hash_neu": primaer[-12:]})
-                _apply("UPDATE applications SET job_hash=?, updated_at=datetime('now') "
-                       "WHERE id=?", (primaer, aid))
+                _apply("UPDATE applications SET job_hash=?, updated_at=? "
+                       "WHERE id=?", (primaer, _uhr.jetzt(), aid))
             elif jh != primaer:
                 changes.append({**basis, "fall": "divergenz",
                                 "job_hash_alt": jh[-12:],
                                 "job_hash_neu": primaer[-12:],
                                 "hinweis": "Junction ist führend"})
-                _apply("UPDATE applications SET job_hash=?, updated_at=datetime('now') "
-                       "WHERE id=?", (primaer, aid))
+                _apply("UPDATE applications SET job_hash=?, updated_at=? "
+                       "WHERE id=?", (primaer, _uhr.jetzt(), aid))
 
             # Genau EIN is_primary erzwingen
             anzahl_primaer = sum(1 for l in links if l["is_primary"])

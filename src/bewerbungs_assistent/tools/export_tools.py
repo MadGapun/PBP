@@ -2,6 +2,7 @@
 
 from ..services.nutzerfuehrung import kein_profil
 from ..services import ablage
+from ..services import uhr as _uhr  # #1386: SQLites datetime-now ist UTC OHNE Zone
 
 #: #1340: die Bereiche des Profil-Reports (Schluessel, Anzeige). Jeder wirkt; leer heisst alle.
 PROFIL_BEREICHE = {
@@ -57,8 +58,8 @@ def _auto_save_job_description(db, firma: str, stelle: str, beschreibung: str):
         ).fetchone()
         if row and (not row["description"] or len(row["description"]) < len(beschreibung)):
             conn.execute(
-                "UPDATE jobs SET description=?, updated_at=datetime('now') WHERE hash=?",
-                (beschreibung, row["hash"])
+                "UPDATE jobs SET description=?, updated_at=? WHERE hash=?",
+                (beschreibung, _uhr.jetzt(), row["hash"])
             )
             conn.commit()
         # Also update application description_snapshot if exists
@@ -70,9 +71,9 @@ def _auto_save_job_description(db, firma: str, stelle: str, beschreibung: str):
         ).fetchone()
         if app_row and not app_row["description_snapshot"]:
             conn.execute(
-                "UPDATE applications SET description_snapshot=?, snapshot_date=datetime('now'), "
-                "updated_at=datetime('now') WHERE id=?",
-                (beschreibung, app_row["id"])
+                "UPDATE applications SET description_snapshot=?, snapshot_date=?, "
+                "updated_at=? WHERE id=?",
+                (beschreibung, _uhr.jetzt(), _uhr.jetzt(), app_row["id"])
             )
             conn.commit()
     except Exception:
