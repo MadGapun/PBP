@@ -288,8 +288,9 @@ def test_das_schliessen_ueber_die_oberflaeche_laesst_keinen_toten_schritt_im_ver
 def test_mit_zwei_dialogen_schliesst_die_zurueck_taste_nur_den_obersten(browser, umgebung):
     ctx, page = _timeline(browser, umgebung)
     try:
-        # die Stelle als Dialog UEBER der Timeline: die Bewerbung kennt "Stelle: <Kennung>" im Kopf der Karte
-        page.get_by_role("button", name="Stelle:", exact=False).first.click()
+        # die Stelle als Dialog UEBER der Timeline: der Knopf im Kopf der Karte (seit #1266 B6 „Zur Stelle“ statt
+        # „Stelle: <Kennung>“)
+        page.locator("[role=dialog] button[title='Stelle anzeigen']").first.click()
         assert _warte(lambda: page.locator("[role=dialog]").count() == 2)
         page.go_back()
         assert _warte(lambda: page.locator("[role=dialog]").count() == 1), "nur der oberste Dialog schließt"
