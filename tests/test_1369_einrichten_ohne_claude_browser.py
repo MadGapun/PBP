@@ -16,6 +16,7 @@ import pytest
 
 pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import expect  # noqa: E402
+from playwright.sync_api import TimeoutError as PlaywrightTimeout  # noqa: E402
 
 from test_1365_schritt_leiste_browser import _einrichtung_zu, _leiste, browser, live  # noqa: E402,F401
 
@@ -96,6 +97,12 @@ def test_einrichten_ohne_claude_vom_profil_bis_zur_ersten_suche(live, browser, m
         page.wait_for_function("() => location.hash.startsWith('#einstellungen')", timeout=15000)
         empfehlung = page.locator('[data-quellen-empfehlung]')
         expect(empfehlung).to_be_visible(timeout=15000)
+        # „leer“ steht kurz da, bis die Empfehlungen geladen sind; erst auf die Liste warten, nicht auf Zeit
+        # (CI 09.12.2026: der Knopf von „leer“ verschwand beim Umschalten unter dem Klick)
+        try:
+            page.locator('[data-quellen-empfehlung="liste"]').wait_for(state="visible", timeout=10000)
+        except PlaywrightTimeout:
+            pass
         if empfehlung.get_attribute("data-quellen-empfehlung") == "liste":
             # gesteuertes Kaestchen: der Haken folgt erst der Antwort des Servers, deshalb click statt check
             page.locator("[data-empfehlung-liste] input[data-quelle]").first.click()
