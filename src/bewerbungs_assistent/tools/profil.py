@@ -494,6 +494,14 @@ def register(mcp, db, logger):
         # H25 (#1087 A8): einmal sagen, wohin die Daten gehen.
         if hinweis:
             antwort["datenschutz"] = hinweis
+        # #1457 (H51): nennt der naechste Schritt ein Werkzeug eines ausgeschalteten Pakets, kommt der Weg zum Schalter mit.
+        try:
+            from ..services import werkzeugpakete as _wp
+            aus = _wp.verweise_aus(str(antwort), db, mcp)
+            if aus:
+                antwort["pakete_aus"] = aus
+        except Exception:  # noqa: BLE001
+            pass
         return antwort
 
     @mcp.tool()

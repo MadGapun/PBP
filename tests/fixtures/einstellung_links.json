@@ -1,0 +1,92 @@
+[
+  {
+    "eingabe": {
+      "paket": "grund"
+    },
+    "link": "#einstellungen/claude?paket=grund"
+  },
+  {
+    "eingabe": {
+      "paket": "einrichten"
+    },
+    "link": "#einstellungen/claude?paket=einrichten"
+  },
+  {
+    "eingabe": {
+      "paket": "suchen"
+    },
+    "link": "#einstellungen/claude?paket=suchen"
+  },
+  {
+    "eingabe": {
+      "paket": "bewerben"
+    },
+    "link": "#einstellungen/claude?paket=bewerben"
+  },
+  {
+    "eingabe": {
+      "paket": "dokumente"
+    },
+    "link": "#einstellungen/claude?paket=dokumente"
+  },
+  {
+    "eingabe": {
+      "paket": "nachfassen"
+    },
+    "link": "#einstellungen/claude?paket=nachfassen"
+  },
+  {
+    "eingabe": {
+      "paket": "auswerten"
+    },
+    "link": "#einstellungen/claude?paket=auswerten"
+  },
+  {
+    "eingabe": {
+      "paket": "system"
+    },
+    "link": "#einstellungen/claude?paket=system"
+  },
+  {
+    "eingabe": {
+      "ki": "jobsuche"
+    },
+    "link": "#einstellungen/claude?ki=jobsuche"
+  },
+  {
+    "eingabe": {
+      "ki": "dokumentenanalyse"
+    },
+    "link": "#einstellungen/claude?ki=dokumentenanalyse"
+  },
+  {
+    "eingabe": {
+      "ki": "stellenanalyse"
+    },
+    "link": "#einstellungen/claude?ki=stellenanalyse"
+  },
+  {
+    "eingabe": {
+      "ki": "bewerbungserstellung"
+    },
+    "link": "#einstellungen/claude?ki=bewerbungserstellung"
+  },
+  {
+    "eingabe": {
+      "ki": "coaching"
+    },
+    "link": "#einstellungen/claude?ki=coaching"
+  },
+  {
+    "eingabe": {
+      "ki": "ersterfassung"
+    },
+    "link": "#einstellungen/claude?ki=ersterfassung"
+  },
+  {
+    "eingabe": {
+      "ki": "guidance"
+    },
+    "link": "#einstellungen/claude?ki=guidance"
+  }
+]
