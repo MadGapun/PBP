@@ -1229,8 +1229,8 @@ def register(mcp, db, logger):
         gruende: list[str] = None,
         dry_run: bool = True,
         # Filter (alle optional, kombinierbar mit AND-Logik)
-        min_score: int = None,
-        max_score: int = None,
+        min_score: float = None,
+        max_score: float = None,
         min_alter_tage: int = None,
         max_alter_tage: int = None,
         quelle: str = "",
@@ -1273,7 +1273,7 @@ def register(mcp, db, logger):
             begruendung: Freitext (Pflicht bei 'sonstiges').
             dry_run: bei True (Default) wird NICHTS verändert, nur Preview.
                 Bei False: alle Treffer werden tatsächlich bewertet.
-            min_score / max_score: Score-Bereich (None = unbegrenzt)
+            min_score / max_score: Punkte wie in stellen_anzeigen, Kommazahl erlaubt
             min_alter_tage / max_alter_tage: relativ zu found_at
             quelle: Quelle als String (z.B. 'bundesagentur')
             firma: Firmenname (case-insensitive Substring-Match)
@@ -1369,14 +1369,11 @@ def register(mcp, db, logger):
                 else:
                     candidates = [j for j in candidates
                                   if q_lc in (j.get("source") or "").lower()]
-            if min_score is not None and min_score > 0:
-                candidates = [j for j in candidates if int(j.get("score") or 0) >= min_score]
         else:
             db_filters = {}
             if quelle:
                 db_filters["source"] = quelle
-            if min_score is not None and min_score > 0:
-                db_filters["min_score"] = min_score
+            # #1052: kein Vorfilter auf den gespeicherten Wert - die Grenze gilt fuer die Punkte (unten).
             # v1.6.5 (#556): Gleiche aktiv-Definition wie stellen_anzeigen —
             # Blacklist-gefilterte Stellen sollen nicht doppelt von einer
             # Bulk-Aussortierung beruehrt werden.
@@ -1413,6 +1410,10 @@ def register(mcp, db, logger):
         if _budget_left() <= 0:
             return _timeout_result("db_load")
 
+        # #1052: dieselbe Zahl wie stellen_anzeigen und firma_kontext (Punkte mit den Begriffs-Reglern).
+        from ..services import punkte as _punkte_b
+        if "min_score" in bedingungen or "max_score" in bedingungen:
+            _punkte_b.anreichern(db, candidates)
         matched = _sf.filtern(candidates, bedingungen)
         if max_treffer and max_treffer > 0:
             matched = matched[:max_treffer]
@@ -1424,7 +1425,8 @@ def register(mcp, db, logger):
                     "hash": (j.get("hash") or "")[:12],
                     "title": j.get("title"),
                     "company": j.get("company"),
-                    "score": j.get("score"),
+                    "score": (j["punkte"] if j.get("punkte") is not None
+                              else _punkte_b.fuer_gespeichert(db, j)),
                     "source": j.get("source"),
                     "found_at": (j.get("found_at") or "")[:10],
                 }
@@ -1556,7 +1558,7 @@ def register(mcp, db, logger):
     @mcp.tool()
     def stellen_anzeigen(
         filter: str = "aktiv",
-        min_score: int = 0,
+        min_score: float = 0,
         quelle: str = "",
         seite: int = 1,
         pro_seite: int = 20,
