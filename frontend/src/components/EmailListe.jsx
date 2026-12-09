@@ -22,9 +22,11 @@ import { formatDate } from "@/utils";
 import EmailDetailModal from "@/components/EmailDetailModal";
 import EmailUploadButton from "@/components/EmailUploadButton";
 
-export default function EmailListe({ pushToast, applications = [], anzahl = 8, oeffnen = "", beiGeoeffnet }) {
+export default function EmailListe({ pushToast, applications = [], anzahl = 8, oeffnen = "", oeffnenVon = null, beiGeoeffnet }) {
   const [emails, setEmails] = useState([]);
   const [detail, setDetail] = useState(null);
+  // #1262: woher der Sprung kam (Rückweg der Weg-Leiste) - nur für die angesprungene Mail
+  const [detailVon, setDetailVon] = useState(null);
   // #1412 D2: `applications` der Seite sind nur die Bewerbungen MIT Dokumenten (Filterliste).
   // Zum Zuordnen einer Mail braucht es ALLE; die Auswahl blieb sonst fast leer.
   const [alleBewerbungen, setAlleBewerbungen] = useState(null);
@@ -34,7 +36,7 @@ export default function EmailListe({ pushToast, applications = [], anzahl = 8, o
   useEffect(() => {
     if (!oeffnen) return;
     api(`/api/emails/${encodeURIComponent(oeffnen)}`)
-      .then((mail) => setDetail(mail))
+      .then((mail) => { setDetailVon(oeffnenVon || null); setDetail(mail); })
       .catch((fehler) => pushToast?.(fehler?.status === 404 ? "Diese E-Mail gibt es nicht mehr." : "Die E-Mail konnte nicht geöffnet werden.", "amber"))
       .finally(() => beiGeoeffnet?.());
   }, [oeffnen]);
@@ -77,6 +79,7 @@ export default function EmailListe({ pushToast, applications = [], anzahl = 8, o
                 type="button"
                 className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-white/[0.04] px-3 py-2 text-left transition hover:bg-white/[0.04]"
                 onClick={async () => {
+                  setDetailVon(null);
                   try {
                     setDetail(await api(`/api/emails/${em.id}`));
                   } catch {
@@ -110,6 +113,7 @@ export default function EmailListe({ pushToast, applications = [], anzahl = 8, o
         <EmailDetailModal
           email={detail}
           applications={alleBewerbungen || applications}
+          von={detailVon}
           onClose={() => setDetail(null)}
           pushToast={pushToast}
           onUpdate={() => { setDetail(null); laden(); }}

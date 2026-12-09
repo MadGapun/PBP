@@ -105,8 +105,19 @@ vor der Liste — sie IST die Arbeit des Tages, ihre erste Zeile liegt im ersten
 - **Kontakt:** erst Ansicht, dann Formular (Frage 7) — die Leiste und die Verknüpfungen stehen oben im vorhandenen Fenster; ein neuer
   Dialogtyp wäre ein eigener Umbau.
 - **„Timeline“ → „Verlauf“** (Frage 8): nicht umbenannt; die Wörter der Leiste sind einheitlich, der Name der Ansicht bleibt.
-- **Rückweg:** merkt die Ansicht, woher man kam — nicht die Folge davor (kein Verlauf mit mehr als einem Schritt, keine Adresse je
-  Dialog).
+- **Rückweg:** ~~merkt die Ansicht, woher man kam — nicht die Folge davor~~. Seit 1.9.0-beta.2 (#1262) trägt jeder Schritt seinen
+  Vorgänger mit (`mitHerkunft` in `lib/wegleiste.js`, höchstens 8 Schritte): Stelle → Bewerbung → Dokument, zweimal „Zurück“, und man
+  steht wieder bei der Stelle. Eine eigene Adresse je Dialog gibt es weiter nicht; neu ist nur `#aufgaben/<id>`.
+
+## 7. Nachtrag 1.9.0-beta.2 (#1262): Dokument, Termin, Aufgabe, Mail
+
+Dieselbe Leiste (`dokumentLeiste`, `terminLeiste`, `aufgabeLeiste`, `mailLeiste`) mit den Fällen Bewerbung · Stelle · Firma, je ein
+Klick. Neue Ein-Klick-Wege: Dokument → Stelle, Aufgabe → Stelle, Mail → Stelle, Termin → Stelle. Hauptknopf: Dokument ohne Bewerbung
+„Bewerbung zuordnen“, sonst „Analysieren“ solange offen; Aufgabe „Als erledigt markieren“ (Nachfassung mit Auftrag: „Nachfassen“);
+Mail ohne Bewerbung „Bewerbung zuordnen“, mit erkanntem Stand „Erkannten Stand übernehmen“; Termin keiner. Test:
+`tests/test_v190_wege_1262.py`, Rechnung im Knoten-Test `wegleiste.test.mjs`.
+
+Offen: Timeline → Aufgaben-Seite und → Kalender als eigene Sprünge (die Timeline zeigt Aufgaben und Termine selbst).
 
 ## 6. Wie die Tabelle geprüft wird
 

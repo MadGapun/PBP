@@ -16,7 +16,9 @@ import { Check, ClipboardCopy, Clock3, Plus, RotateCcw, Trash2, X } from "lucide
 import { api, deleteRequest, patchJson, postJson, putJson } from "@/api";
 import { AppContext } from "@/app-context";
 import { datumText, klartext } from "@/lib/anzeige";
-import { SPRUNG_WORT } from "@/lib/wege";
+import { SPRUNG_WORT, zuBewerbung } from "@/lib/wege";
+import { aufgabeLeiste } from "@/lib/wegleiste";
+import WegLeiste from "@/components/WegLeiste";
 
 const GRUPPEN = [
   ["ueberfaellig", "Überfällig", "text-coral"],
@@ -49,7 +51,7 @@ function kennung(e) {
 }
 
 export default function TasksPage() {
-  const { navigateTo, copyPrompt, geloeschtMitRueckweg } = useContext(AppContext) || {};
+  const { navigateTo, copyPrompt, geloeschtMitRueckweg, intent, clearIntent } = useContext(AppContext) || {};
   const [daten, setDaten] = useState(null);
   const [statusFilter, setStatusFilter] = useState("offen");
   const [neuOffen, setNeuOffen] = useState(false);
@@ -58,6 +60,10 @@ export default function TasksPage() {
   const [neuFaellig, setNeuFaellig] = useState("");
   const [neuBewerbung, setNeuBewerbung] = useState("");
   const [bewerbungen, setBewerbungen] = useState([]);
+  // #1262: alle Bewerbungen (auch abgeschlossene) - die Weg-Leiste einer Aufgabe braucht deren Stelle und Titel
+  const [alleBewerbungen, setAlleBewerbungen] = useState([]);
+  // #1262: woher der Sprung zu einer Aufgabe kam (Rückweg der Weg-Leiste) - gilt nur für diese Aufgabe
+  const [aufgabeVon, setAufgabeVon] = useState({ id: "", von: null });
   const [detail, setDetail] = useState(null);
   const [kopiert, setKopiert] = useState("");
   const [fehler, setFehler] = useState("");
@@ -85,13 +91,34 @@ export default function TasksPage() {
 
   useEffect(() => { laden(); }, [laden]);
   useEffect(() => {
-    api("/api/applications").then((r) => {
+    api("/api/applications?limit=500&include_archived=true").then((r) => {
       const liste = Array.isArray(r) ? r : (r?.applications || []);
+      setAlleBewerbungen(liste);
       setBewerbungen(liste.filter((a) =>
         !["abgelehnt", "abgelaufen", "zurueckgezogen", "angenommen"]
           .includes(a.status)));
     }).catch(() => {});
   }, []);
+
+  // #1262: ein Sprung mit Kennung (`#aufgaben/<id>`, ein Treffer der Suche, der Rückweg einer Weg-Leiste) öffnet GENAU diese
+  // Aufgabe. Steht sie nicht unter den offenen, sucht die Seite einmal unter allen.
+  useEffect(() => {
+    if (intent?.page !== "aufgaben" || !intent.aufgabeId || !daten) return;
+    const id = String(intent.aufgabeId);
+    const eintrag = Object.values(daten.gruppen || {}).flat().find((e) => String(e.id) === id);
+    if (!eintrag && statusFilter !== "alle") {
+      setStatusFilter("alle");
+      return;
+    }
+    const von = intent.von || null;
+    clearIntent?.();
+    if (!eintrag) {
+      setFehler("Diese Aufgabe gibt es nicht mehr.");
+      return;
+    }
+    setAufgabeVon({ id: eintrag.id, von });
+    setDetail(eintrag);
+  }, [intent, daten]);
 
   async function anlegen() {
     if (!neuTitel.trim()) return;
@@ -163,6 +190,15 @@ export default function TasksPage() {
     if (!eintrag.bewerbung_id || !navigateTo) return;
     // #815: Sprung in den Kontext — Bewerbungen-Tab + Timeline oeffnen
     navigateTo("bewerbungen", { applicationId: eintrag.bewerbung_id, focus: "timeline" });
+  }
+
+  // #1262: die Kopie für Claude - Kennung und, wo es ihn gibt, der fertige Auftrag (eine Quelle für Zeile und Weg-Leiste)
+  async function fuerClaudeKopieren(e) {
+    const text = e.claude_prompt ? `${kennung(e)}
+
+${e.claude_prompt}` : kennung(e);
+    if (e.claude_prompt) return copyPrompt(text, { erfolg: "Kennung und Auftrag kopiert — in Claude Desktop einfügen." });
+    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
   }
 
   const zeile = (e) => {
@@ -397,6 +433,33 @@ ${e.claude_prompt}`
               <button type="button" aria-label="Schließen" onClick={() => { setDetail(null); setBearbeiten(null); }}
                 className="rounded p-1 text-muted hover:text-ink"><X size={16} /></button>
             </div>
+            {/* #1262: dieselbe Weg-Leiste wie bei Stelle und Bewerbung - ein Klick zur Bewerbung, zur Stelle, zur Firma */}
+            {(() => {
+              const bew = alleBewerbungen.find((a) => a.id === detail.bewerbung_id) || null;
+              const schliessen = () => { setDetail(null); setBearbeiten(null); };
+              return (
+                <WegLeiste
+                  className="mt-3"
+                  leiste={aufgabeLeiste({
+                    bewerbungId: detail.bewerbung_id || "",
+                    bewerbungLabel: bew?.title ? `Bewerbung: ${bew.title}` : "",
+                    jobHash: bew?.job_hash || "",
+                    firma: detail.firma || bew?.company || "",
+                    herkunft: detail.herkunft,
+                    status: detail.status,
+                    hatClaudeAuftrag: Boolean(detail.claude_prompt),
+                  })}
+                  selbst={{ seite: "aufgaben", intent: { aufgabeId: detail.id }, label: `Aufgabe: ${detail.titel || "ohne Titel"}` }}
+                  von={aufgabeVon.id === detail.id ? aufgabeVon.von : null}
+                  onVerlassen={schliessen}
+                  onZurueck={schliessen}
+                  onAktion={async (was) => {
+                    if (was === "erledigt") { await aktion(detail, "erledigt"); schliessen(); }
+                    else if (was === "nachfassen") await fuerClaudeKopieren(detail);
+                  }}
+                />
+              );
+            })()}
             <div className="overflow-y-auto p-5 pt-2">
             <p className="mt-1 text-xs text-muted">
               {(HERKUNFT_BADGE[detail.herkunft] || ["Aufgabe"])[0]}
@@ -506,13 +569,7 @@ ${e.claude_prompt}`
                     Bearbeiten
                   </button>
                 )}
-                {detail.bewerbung_id && (
-                  <button
-                    onClick={() => { springeZurBewerbung(detail); setDetail(null); }}
-                    className="rounded-lg bg-sky/15 px-3 py-1.5 text-sm font-semibold text-sky hover:bg-sky/25">
-                    Zur Bewerbung
-                  </button>
-                )}
+                {/* #1262: „Zur Bewerbung“ steht jetzt in der Weg-Leiste oben (mit Stelle und Firma daneben). */}
               </div>
             )}
             </div>

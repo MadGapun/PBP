@@ -1,5 +1,5 @@
 // G65 (#1087 D2): Anzeigenamen statt Rohwerte.
-import { anzahlText, bewerbungsartText, datumText, grundText, klartext, lesbar, quelleText, zahlDe } from "./anzeige.js";
+import { anzahlText, bewerbungsartText, datumText, grundText, klartext, lesbar, nachfassArt, quelleText, zahlDe } from "./anzeige.js";
 
 let fehler = 0;
 function check(name, ist, soll) {
@@ -24,5 +24,10 @@ check("ohne Wert", zahlDe(null), "–");
 check("1 Tag", anzahlText(1, "Tag", "Tage"), "1 Tag");
 check("2 Tage", anzahlText(2, "Tag", "Tage"), "2 Tage");
 check("lesbar", lesbar("email_eingang"), "Email eingang");
+// #1266 B6: die offene Aktion sagt, was zu tun ist
+check("Nachfassen", nachfassArt("nachfass"), "Nachfassen");
+check("alter Eintrag ohne Typ", nachfassArt(""), "Nachfassen");
+check("Dankesmail", nachfassArt("danke"), "Dankesmail schreiben");
+check("unbekannt lesbar", nachfassArt("neuer_typ"), "Neuer typ");
 if (fehler) { console.error(`${fehler} Fehler`); process.exit(1); }
 console.log("anzeige: alle Faelle gruen");

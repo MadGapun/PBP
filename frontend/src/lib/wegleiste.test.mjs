@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import {
   bewerbungLeiste, bewerbungSchritt, firmaLeiste, klicksZu, kontaktLeiste, kontaktSchritt, stelleLeiste, stelleSchritt, WEG_WORT,
+  aufgabeLeiste, dokumentLeiste, mailLeiste, mitHerkunft, RUECKWEG_TIEFE, rueckwegSchritte, terminLeiste,
 } from "./wegleiste.js";
 
 const ids = (liste) => liste.map((f) => f.id);
@@ -125,5 +126,66 @@ assert.deepEqual(firmaLeiste({ zeitleiste: [] }).faelle, []);
 assert.deepEqual(firmaLeiste().faelle, []);
 // ein Eintrag ohne Sprungziel ist kein Fall
 assert.deepEqual(firmaLeiste({ zeitleiste: [{ art: "bewerbung", titel: "Ohne Ziel", ziel: {} }] }).faelle, []);
+
+// ── #1262: Dokument, Termin, Aufgabe und Mail tragen dieselbe Leiste ───────────────────────────────────
+const bezug = { bewerbungId: "app1", bewerbungLabel: "Bewerbung: Disponent", jobHash: "h1", firma: "Muster AG" };
+for (const [art, l] of [
+  ["dokument", dokumentLeiste({ ...bezug, analyseStatus: "extrahiert" })],
+  ["termin", terminLeiste(bezug)],
+  ["aufgabe", aufgabeLeiste(bezug)],
+  ["mail", mailLeiste(bezug)],
+]) {
+  assert.equal(l.art, art);
+  assert.deepEqual(ids(l.faelle), ["bewerbung", "stelle", "firma"], art);
+  // ein Klick zur Stelle — nicht über die Bewerbung
+  assert.equal(klicksZu(l, "stelle"), 1, art);
+  assert.deepEqual(l.faelle[1].eintraege[0].ziel, { seite: "stellen", intent: { focus: "job", jobHash: "h1", oeffnen: true } }, art);
+  assert.deepEqual(l.faelle[0].eintraege[0].ziel, { seite: "bewerbungen", intent: { applicationId: "app1", focus: "timeline" } }, art);
+  assert.equal(l.faelle[0].eintraege[0].label, "Bewerbung: Disponent", art);
+}
+assert.equal(dokumentLeiste().zurueck.label, "Zurück zu Dokumente");
+assert.equal(terminLeiste().zurueck.label, "Zurück zu Kalender");
+assert.equal(aufgabeLeiste().zurueck.label, "Zurück zu Aufgaben");
+// ohne Bezug: keine Fälle, und Dokument und Mail wollen zugeordnet werden
+assert.deepEqual(dokumentLeiste().faelle, []);
+assert.equal(dokumentLeiste().haupt.aktion, "zuordnen");
+assert.equal(mailLeiste().haupt.aktion, "zuordnen");
+assert.equal(terminLeiste().haupt, null, "ein Termin erfindet keinen Schritt");
+// Dokument: erst analysieren, danach kein erfundener Schritt
+assert.equal(dokumentLeiste({ bewerbungId: "app1", analyseStatus: "nicht_extrahiert" }).haupt.aktion, "analysieren");
+assert.equal(dokumentLeiste({ bewerbungId: "app1", analyseStatus: "basis_analysiert" }).haupt.mitClaude, true);
+assert.equal(dokumentLeiste({ bewerbungId: "app1", analyseStatus: "angewendet" }).haupt, null);
+// Mail: mit Bewerbung und erkanntem Stand die Übernahme
+assert.equal(mailLeiste({ bewerbungId: "app1", erkannterStatus: "absage" }).haupt.aktion, "status_uebernehmen");
+assert.equal(mailLeiste({ bewerbungId: "app1" }).haupt, null);
+// Aufgabe: erledigen; Nachfassung mit Auftrag: nachfassen, erledigen dahinter; Termin, Vorbereitung und Erledigtes: nichts
+assert.equal(aufgabeLeiste({ herkunft: "todo" }).haupt.aktion, "erledigt");
+const nf = aufgabeLeiste({ herkunft: "nachfass", hatClaudeAuftrag: true });
+assert.equal(nf.haupt.aktion, "nachfassen");
+assert.deepEqual(nf.weitere.map((w) => w.aktion), ["erledigt"]);
+assert.equal(aufgabeLeiste({ herkunft: "nachfass" }).haupt.aktion, "erledigt");
+assert.equal(aufgabeLeiste({ herkunft: "termin" }).haupt, null);
+assert.equal(aufgabeLeiste({ herkunft: "vorbereitung" }).haupt, null);
+assert.equal(aufgabeLeiste({ herkunft: "todo", status: "erledigt" }).haupt, null);
+
+// ── #1262: der Rückweg trägt mehrere Schritte ───────────────────────────────────────────
+const stelle = { seite: "stellen", intent: { focus: "job", jobHash: "h1", oeffnen: true }, label: "Stelle: Disponent" };
+const bew = { seite: "bewerbungen", intent: { applicationId: "app1", focus: "timeline" }, label: "Bewerbung: Disponent" };
+// Stelle -> Bewerbung: die Bewerbung kennt die Stelle
+const vonStelle = mitHerkunft(stelle, null);
+assert.deepEqual(vonStelle, stelle);
+assert.equal("von" in vonStelle.intent, false);
+// Bewerbung (kam von der Stelle) -> Dokument: das Dokument kennt die Bewerbung, die Bewerbung die Stelle
+const vonBew = mitHerkunft(bew, vonStelle);
+assert.equal(vonBew.label, "Bewerbung: Disponent");
+assert.equal(vonBew.intent.von.label, "Stelle: Disponent");
+assert.equal(rueckwegSchritte(vonBew), 2);
+// der Ausgangswert bleibt unberührt
+assert.equal("von" in bew.intent, false);
+// ein Kreis wächst nicht ohne Ende
+let kette = null;
+for (let i = 0; i < 30; i += 1) kette = mitHerkunft(i % 2 ? stelle : bew, kette);
+assert.equal(rueckwegSchritte(kette), RUECKWEG_TIEFE);
+assert.equal(mitHerkunft(null, vonStelle), undefined);
 
 console.log("wegleiste.test.mjs: ok");

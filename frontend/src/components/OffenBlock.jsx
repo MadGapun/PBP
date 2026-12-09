@@ -202,7 +202,8 @@ export default function OffenBlock({ navigateTo, refreshChrome, onPrompt, onAnza
                           </span>
                         ) : null}
                         <span className="font-medium">{e.titel}</span>
-                        {e.firma ? <span className="text-muted"> — {e.firma}</span> : null}
+                        {/* #1266 B5: steht die Firma schon im Titel („Nachfassen: Firma — Stelle“), nicht ein zweites Mal */}
+                        {e.firma && !String(e.titel || "").includes(e.firma) ? <span className="text-muted"> — {e.firma}</span> : null}
                       </button>
                       <span className={`shrink-0 text-xs ${key === "ueberfaellig" ? "text-coral" : "text-muted"}`} data-offen-datum={key}>
                         {datumsLabel(e)}

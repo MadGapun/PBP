@@ -5,8 +5,11 @@ import { api, apiUrl, deleteRequest, postJson, putJson } from "@/api";
 import { useApp } from "@/app-context";
 import EmailListe from "@/components/EmailListe";
 import MitClaude, { ClaudeSymbol } from "@/components/MitClaude";
+import WegLeiste from "@/components/WegLeiste";
 import { analyzeUploadedDocuments, createFileSignature, uploadDocumentFile } from "@/document-upload";
 import { ocrHinweise } from "@/lib/uploadHinweis";
+import { dokumentLeiste } from "@/lib/wegleiste";
+import { zuBewerbung } from "@/lib/wege";
 import { extractDroppedFiles } from "@/file-drop";
 import {
   Badge,
@@ -108,15 +111,20 @@ export default function DocumentsPage() {
   // und die Liste zeigt danach seinen Namen (alle anderen Filter weg, sonst verbaergen sie es). Das Suchfeld ist der Weg zurueck.
   const [dokumentZiel, setDokumentZiel] = useState("");
   const [mailZiel, setMailZiel] = useState("");       // eine Mail, deren Fenster aufgehen soll (Treffer „E-Mail“ der Suche)
+  // #1262: woher der Sprung kam — der Rückweg der Weg-Leiste (Dokument: nur für das angesprungene Dokument; Mail: für ihr Fenster)
+  const [dokumentVon, setDokumentVon] = useState({ id: "", von: null });
+  const [mailVon, setMailVon] = useState(null);
   useEffect(() => {
     if (intent?.page !== "dokumente") return;
     if (intent.mailId) {
       setMailZiel(String(intent.mailId));
+      setMailVon(intent.von || null);
       clearIntent();
       return;
     }
     if (!intent.dokumentId) return;
     const id = String(intent.dokumentId);
+    const von = intent.von || null;
     clearIntent();
     api(`/api/documents?doc_id=${encodeURIComponent(id)}&per_page=1`)
       .then((antwort) => {
@@ -134,6 +142,7 @@ export default function DocumentsPage() {
         setPage(1);
         setExpandedDoc(doc.id);
         setDokumentZiel(doc.id);
+        setDokumentVon({ id: doc.id, von });
       })
       .catch(() => pushToast("Das Dokument konnte nicht geöffnet werden.", "danger"));
   }, [intent]);
@@ -563,7 +572,11 @@ export default function DocumentsPage() {
                       {(doc.app_company || doc.app_title) ? (
                         <button
                           type="button"
-                          onClick={(e) => { e.stopPropagation(); navigateTo("bewerbungen", { applicationId: doc.linked_application_id, focus: "timeline" }); }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const z = zuBewerbung(doc.linked_application_id);
+                            if (z) navigateTo(z.seite, { ...z.intent, von: { seite: "dokumente", intent: { dokumentId: doc.id }, label: `Dokument: ${doc.filename}` } });
+                          }}
                           className="mt-0.5 flex items-center gap-1 text-sm text-sky hover:text-sky transition-colors"
                         >
                           <Link2 size={11} />
@@ -688,6 +701,26 @@ export default function DocumentsPage() {
                   {/* #390: Expanded document detail view */}
                   {isExpanded && (
                     <div className="mt-3 border-t border-white/[0.06] pt-3" onClick={(e) => e.stopPropagation()}>
+                      {/* #1262: dieselbe Weg-Leiste wie bei Stelle und Bewerbung — ein Klick zur Bewerbung, zur Stelle, zur Firma;
+                          der Rückweg führt dorthin, woher man kam (sonst klappt er die Ansicht zu). */}
+                      <WegLeiste
+                        className="-mx-1 mb-3 rounded-xl border"
+                        leiste={dokumentLeiste({
+                          bewerbungId: doc.linked_application_id || "",
+                          bewerbungLabel: doc.app_title ? `Bewerbung: ${doc.app_title}` : "",
+                          jobHash: doc.app_job_hash || "",
+                          firma: doc.app_company || "",
+                          analyseStatus: doc.extraction_status || "",
+                        })}
+                        selbst={{ seite: "dokumente", intent: { dokumentId: doc.id }, label: `Dokument: ${doc.filename}` }}
+                        von={dokumentVon.id === doc.id ? dokumentVon.von : null}
+                        onZurueck={() => setExpandedDoc(null)}
+                        onAktion={(aktion) => {
+                          if (aktion === "zuordnen") setLinkModal({ open: true, doc, value: doc.linked_application_id || "" });
+                          else if (aktion === "analysieren") reanalyzeDocument(doc.id);
+                          else if (aktion === "herunterladen") window.open(apiUrl(`/api/documents/${doc.id}/download`), "_blank");
+                        }}
+                      />
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div className="text-xs text-muted space-y-1">
                           <p><span className="text-muted">ID:</span> {doc.id.slice(0, 8)}</p>
@@ -849,7 +882,7 @@ export default function DocumentsPage() {
           07.09.2026 — "E-Mails gehoert eher in den Bereich Docs". Eine
           importierte Mail IST ein Dokument; hier sucht man danach. */}
       <div className="mt-5">
-        <EmailListe pushToast={pushToast} applications={data.applications || []} oeffnen={mailZiel} beiGeoeffnet={() => setMailZiel("")} />
+        <EmailListe pushToast={pushToast} applications={data.applications || []} oeffnen={mailZiel} oeffnenVon={mailVon} beiGeoeffnet={() => setMailZiel("")} />
       </div>
     </div>
   );

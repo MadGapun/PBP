@@ -3785,7 +3785,9 @@ def api_documents(
     # Paginate
     offset = (max(1, page) - 1) * per_page
     rows = conn.execute(
-        f"""SELECT d.*, a.company as app_company, a.title as app_title, a.status as app_status
+        # #1262: `app_job_hash` traegt den Ein-Klick-Weg Dokument -> Stelle (Weg-Leiste), ohne Umweg ueber die Bewerbung.
+        f"""SELECT d.*, a.company as app_company, a.title as app_title, a.status as app_status,
+                   a.job_hash as app_job_hash
             {base}
             ORDER BY {unanalyzed_prefix}{sort_col} {sort_dir}
             LIMIT ? OFFSET ?""",
