@@ -38,6 +38,7 @@ from .wiedergaenger import (
     _domain_tokens,
     _reasons_of,
     find_wiedergaenger_pattern,
+    grund_guete,
     ist_beleg,
     normalize_company,
 )
@@ -124,9 +125,18 @@ MESSBARE_GRUENDE = frozenset({"zu_weit_entfernt", "gehalt_zu_niedrig"})
 #: #1310: Gruende, gegen die das MUSS-Tor ANTRITT. Traegt die Stelle einen
 #: Pflichtbegriff des aktuellen Profils, ist sie nicht das falsche
 #: Fachgebiet - das Tor schlaegt das Muster, wie die Zahl in #1020.
-#: Bewusst nur das Fachgebiet: eine Branche kann trotz Pflichtbegriff
-#: die falsche sein.
-TOR_GRUENDE = frozenset({"falsches_fachgebiet"})
+#:
+#: #1395 (1.9.0-beta.2): ALLE Gruende, die nur der Anzeigentext belegen kann
+#: (`_TEXTABHAENGIGE_GRUENDE`: Fachgebiet, System, junior, senior,
+#: Hochschulabschluss) - dieselbe Menge wie die Guete-Pruefung, keine zweite
+#: Liste. Belegt am 25.11.2026: eine Stelle mit 7 Pflichttreffern fiel als
+#: `falsches_system` ueber eine Firma, die sechsmal Teamcenter-Rollen hatte;
+#: ob DIESE Anzeige das falsche System oder die falsche Stufe verlangt, sagt
+#: nur ihr eigener Text, nicht der Titel einer anderen. Mit Pflichttreffer
+#: setzt die Regel deshalb nur den Hinweis. Bewusst NICHT dabei: Branche
+#: (kann trotz Pflichtbegriff die falsche sein, #1310), Vertrag, Ort, Gehalt,
+#: Firma - sie haengen an Arbeitgeber und Ort, nicht an der Fachlichkeit.
+TOR_GRUENDE = _TEXTABHAENGIGE_GRUENDE
 
 
 def _handlungsgruende(job: dict) -> list:
@@ -236,6 +246,8 @@ def bereits_aussortierte_schluessel(dismissed: list) -> set:
         if not _handlungsgruende(j):
             continue
         if not ist_beleg(j):  # #1395: die Automatik belegt sich nicht selbst
+            continue
+        if not _belastbar(j):  # #1395: ein schwaches Urteil ignoriert nichts still
             continue
         k = _domain_schluessel(j.get("company"), j.get("title"),
                                j.get("location"))
@@ -358,10 +370,12 @@ def find_titel_muster(db, title: str, dismissed: Optional[list] = None,
                                             orte=(j.get("location"),))
         if not gemeinsam:
             continue
+        belastbar = _belastbar(j)
         for g in gruende:
             eintrag = nach_grund.setdefault(g, {"anzahl": 0, "tokens": None,
-                                                "beispiele": []})
+                                                "beispiele": [], "belegt": 0})
             eintrag["anzahl"] += 1
+            eintrag["belegt"] += 1 if belastbar else 0
             eintrag["tokens"] = (gemeinsam if eintrag["tokens"] is None
                                  else eintrag["tokens"] & gemeinsam)
             if len(eintrag["beispiele"]) < 3:
@@ -372,8 +386,77 @@ def find_titel_muster(db, title: str, dismissed: Optional[list] = None,
         # sonst war es dreimal etwas anderes.
         if e["anzahl"] >= schwellwert and e["tokens"]:
             return {"top_grund": grund, "anzahl": e["anzahl"],
+                    "belegt": e["belegt"],
                     "tokens": sorted(e["tokens"]), "beispiele": e["beispiele"]}
     return None
+
+
+def _belastbar(job: dict) -> bool:
+    """#1395: traegt dieses Urteil eine Entscheidung ohne Rueckfrage?
+
+    Dieselbe Frage wie die Gewichtung im Muster (`grund_guete`, #966): ein
+    Urteil an einem Anzeigen-Rumpf unter 200 Zeichen oder auf einem
+    geschaetzten Gehalt ist "schwach". Schwache Urteile duerfen einen
+    Hinweis setzen, aber nicht entscheiden - sechs halbe Belege sind keine
+    drei ganzen (Fall 25.11.2026: 6 Anzeigen mit 79 bis 138 Zeichen).
+    Fehlt die Laenge ganz, ist die Grundlage unbekannt, nicht schwach (#989).
+    """
+    return grund_guete(job)[0] == "belegt"
+
+
+#: #1395: Hinweis, wenn nur schwache Urteile hinter einem Muster stehen.
+SCHWACH_HINWEIS = (
+    "Gleicht früher aussortierten Stellen ({grund}), aber nur {belegt} der "
+    "{anzahl} Urteile stützen sich auf einen vollständigen Anzeigentext — "
+    "das reicht für einen Hinweis, nicht für ein Aussortieren.")
+
+
+def _schwach(muster: dict, grund: str, belegt: int, anzahl: int) -> dict:
+    return {"aktion": "anlegen", "grund": "", "beleg": "",
+            "verdacht_schwach": grund,
+            "hinweis": SCHWACH_HINWEIS.format(grund=grund, belegt=belegt,
+                                              anzahl=anzahl),
+            "muster": muster}
+
+
+def ist_sammelanbieter(firma: Optional[str]) -> bool:
+    """#1395: ist der "Firmenname" eine Jobboerse, Projektboerse oder ein
+    Personaldienstleister aus den PBP-Quellen - also kein Arbeitgeber?
+
+    Ueber eine Boerse laufen hunderte fremde Projekte; Anzeigen ohne
+    Firmenangabe tragen dort den Portalnamen (Fall 26.11.2026: zehnmal
+    "sonstiges" bei der Boerse selbst wurde zum Firmen-Wiedergaenger). Eine
+    Firma, die keine ist, kann kein Firmen-Muster stiften. Massgeblich ist die
+    Quellenliste (`SOURCE_REGISTRY`, Schluessel und Anzeigename) - keine
+    geratene Namensregel: ein fehlender Eintrag bedeutet nur das alte
+    Verhalten.
+    """
+    norm = normalize_company(firma)
+    return bool(norm) and norm in _sammelanbieter_namen()
+
+
+_SAMMELANBIETER: Optional[frozenset] = None
+
+
+def _sammelanbieter_namen() -> frozenset:
+    global _SAMMELANBIETER
+    if _SAMMELANBIETER is None:
+        import re as _re
+        namen: set = set()
+        try:
+            from ..job_scraper import SOURCE_REGISTRY
+        except Exception:  # pragma: no cover - die Automatik darf nie blockieren
+            SOURCE_REGISTRY = {}
+        for schluessel, eintrag in SOURCE_REGISTRY.items():
+            kern = schluessel.replace("jobspy_", "")
+            namen.add(normalize_company(kern.replace("_", " ")))
+            if kern.endswith("_de"):  # "freelance_de" -> "freelance", "freelance de"
+                namen.add(normalize_company(kern[:-3]))
+            anzeige = _re.sub(r"\(.*?\)", " ", str(eintrag.get("name") or ""))
+            namen.add(normalize_company(anzeige))
+        namen.discard("")
+        _SAMMELANBIETER = frozenset(namen)
+    return _SAMMELANBIETER
 
 
 
@@ -447,11 +530,20 @@ def kriterien_laden(db) -> dict:
         return {}
 
 
-#: #1310: Hinweis, wenn ein Pflichtbegriff das Muster "falsches Fachgebiet" schlaegt.
+#: #1310: Hinweis, wenn ein Pflichtbegriff das Muster schlaegt.
 TOR_HINWEIS = (
-    "Gleicht früher als falsches Fachgebiet aussortierten Stellen "
+    "Gleicht früher als {grund_text} aussortierten Stellen "
     "(gemeinsam: {gemeinsam}), trägt aber deinen Pflichtbegriff „{begriff}“ — "
     "der Pflichtbegriff schlägt das Titel-Muster.")
+
+#: Wie der Grund im Hinweis heisst (sichtbarer Text).
+_GRUND_TEXT = {
+    "falsches_fachgebiet": "falsches Fachgebiet",
+    "falsches_system": "falsches System",
+    "zu_junior": "zu junior",
+    "zu_senior": "zu senior",
+    "kein_hochschulabschluss": "ohne Hochschulabschluss",
+}
 
 
 def _tor_widerspricht(db, job: dict, grund: str, muster: Optional[dict],
@@ -474,7 +566,8 @@ def _tor_widerspricht(db, job: dict, grund: str, muster: Optional[dict],
     m = muster or {}
     woerter = m.get("tokens") or m.get("domain_tokens") or []
     return TOR_HINWEIS.format(gemeinsam=", ".join(list(woerter)[:4]) or "-",
-                              begriff=treffer[0])
+                              begriff=treffer[0],
+                              grund_text=_GRUND_TEXT.get(grund, grund))
 
 
 #: Hinweis fuer eine Stelle, die einem Muster gleicht, aber ohne
@@ -542,7 +635,10 @@ def entscheide(db, job: dict, *, dismissed: Optional[list] = None,
         bekannte_schluessel = bereits_aussortierte_schluessel(dismissed)
     k = _domain_schluessel(firma, titel, ort)
     _stufe2_schutz = ""
-    if _stufe2_trifft(job, k, bekannte_schluessel):
+    # #1395: eine Boerse oder ein Personaldienstleister aus den Quellen ist
+    # kein Arbeitgeber - Stufe 2 und Stufe 1 (dieselbe "Firma") gelten nicht.
+    sammelanbieter = ist_sammelanbieter(firma)
+    if not sammelanbieter and _stufe2_trifft(job, k, bekannte_schluessel):
         # #1334: "ignorieren" speichert nichts - die Stelle ist danach
         # spurlos weg. Deshalb gelten hier VORHER dieselben Schutzpruefungen
         # wie in Stufe 1: eine gemessene Zahl (#1020) oder ein Pflichtbegriff
@@ -566,7 +662,7 @@ def entscheide(db, job: dict, *, dismissed: Optional[list] = None,
     # v1.7.99 (#1036): "derselbe Arbeitgeber am selben Ort" (#1020) wird
     # jetzt geprueft statt angenommen.
     belege = _belege_fuer_ort(dismissed, job)
-    muster = find_wiedergaenger_pattern(
+    muster = None if sammelanbieter else find_wiedergaenger_pattern(
         db, firma, titel,
         schwellwert=AUTOMATIK_SCHWELLE,
         target_hash=job.get("hash"),
@@ -593,6 +689,10 @@ def entscheide(db, job: dict, *, dismissed: Optional[list] = None,
         if (not _widerspruch and grund in _TEXTABHAENGIGE_GRUENDE
                 and not hat_beschreibung(job)):
             return _ohne_text(job, muster, grund)
+        # #1395: nur belegte Urteile entscheiden; schwache setzen den Hinweis.
+        _belegt = anzahl - int(muster.get("schwache_urteile") or 0)
+        if not _widerspruch and _belegt < AUTOMATIK_SCHWELLE:
+            return _schwach(muster, grund, _belegt, anzahl)
         if not _widerspruch:
             return {
                 "aktion": "aussortieren",
@@ -623,6 +723,9 @@ def entscheide(db, job: dict, *, dismissed: Optional[list] = None,
                     "hinweis": _widerspruch}
         if not hat_beschreibung(job):
             return _ohne_text(job, titel_muster, grund)
+        _belegt = titel_muster.get("belegt", titel_muster["anzahl"])
+        if _belegt < TITEL_SCHWELLE:  # #1395
+            return _schwach(titel_muster, grund, _belegt, titel_muster["anzahl"])
         return {
             "aktion": "aussortieren",
             "grund": grund,

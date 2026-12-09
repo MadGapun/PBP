@@ -1032,7 +1032,11 @@ def register(mcp, db, logger):
         # Aussortieren ohne Rueckfrage hat den Preis, dass eine zu
         # scharfe Regel niemandem auffaellt — ausser der Nutzer holt die
         # Stelle zurueck. Genau dann gehoert es protokolliert.
-        war_automatik = alter_grund.startswith("auto:")
+        # #1395: die gespeicherte Herkunft, nicht nur das Praefix - die lokale
+        # KI schreibt `profil_match_negativ` ohne `auto:` und legt die Herkunft
+        # `automatik` getrennt ab; ihr Lernsignal ging sonst verloren.
+        from ..services.aussortier_protokoll import herkunft as _herkunft
+        war_automatik = _herkunft(job_before) == "automatik"
         if war_automatik:
             try:
                 db.add_activity_event({
