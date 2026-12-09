@@ -902,6 +902,9 @@ def register(mcp, db, logger):
             "status": "gespeichert",
             "urteil": urteil.strip().upper(),
             "grundlage": grundlage or "detailanalyse",
+            # #1265 A10 (#1200): "Wo finde ich es?"
+            "dashboard_link": _dashboard_link("stellen", job_hash),
+            "wo_im_dashboard": "Stellen › diese Stelle (die Bewertung steht an der Karte)",
             "hinweis": ("Der Befund hängt jetzt an der Stelle und "
                         "erscheint in der Trefferliste. Ändert sich dein "
                         "Profil, wird er als möglicherweise überholt "
@@ -5702,6 +5705,13 @@ def register(mcp, db, logger):
             profil_kompetenzen=_kompetenzen)
         if _gespeichert:
             result["gespeicherte_analyse"] = _gespeichert
+        else:
+            # #1265 A5 (#1200): ohne gespeicherte Bewertung blieb die Stelle nach
+            # dem Gespraech "nicht beurteilt", obwohl sie gerade gelesen wurde.
+            result["bewertung_festhalten"] = (
+                "Noch keine Bewertung gespeichert. Hast du Anzeige und Profil gelesen: "
+                f"stelle_urteil_speichern(job_hash='{job_hash}', urteil=..., begruendung=...) "
+                "— sonst steht die Stelle weiter als „nicht beurteilt“ in der Liste.")
         # 1.9.0 (#1434): die Reisebereitschaft als Rahmenzeile, wie Entfernung
         # und Gehalt. Bis 1.8 kannte die Analyse sie nicht, und die KI legte
         # den Reiseanteil der Anzeige nach eigenem Ermessen aus.

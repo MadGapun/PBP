@@ -207,6 +207,14 @@ def register(mcp, db, logger):
                 Bewerbung gespeichert (#674, Kategorie 'firmenrecherche').
             job_hash: Optional — speichert die Recherche an diese Stelle.
         """
+        # #1265 A9 (#1200): was Claude ueber den Bestand hinaus findet (Netz,
+        # Anzeige, Gespraech), blieb im Chat. Der Weg dafuer steht in der Antwort.
+        ziel_arg = (f"bewerbung_id='{bewerbung_id}'" if bewerbung_id else
+                    f"job_hash='{job_hash}'" if job_hash else "bewerbung_id=...")
+        netz_hinweis = (
+            "Was du über die Firma zusätzlich herausfindest (Webseite, Branche, Größe, "
+            "Nachrichten), speichere mit recherche_speichern(text=..., "
+            f"{ziel_arg}, kategorie='firmenrecherche') — sonst bleibt es im Chat.")
         jobs = db.get_company_jobs(firma)
         if not jobs:
             return {
@@ -214,6 +222,7 @@ def register(mcp, db, logger):
                 "firma": firma,
                 "hinweis": "Keine Stellen von dieser Firma in der Datenbank. "
                            "Starte eine Jobsuche oder prüfe den Firmennamen.",
+                "weitere_recherche": netz_hinweis,
             }
 
         standorte = list(set(j.get("location", "unbekannt") for j in jobs if j.get("location")))
@@ -269,6 +278,7 @@ def register(mcp, db, logger):
                                       bewerbung_id, job_hash)
             if ziel:
                 result["gespeichert_als"] = ziel
+        result["weitere_recherche"] = netz_hinweis
         return result
 
     @mcp.tool()
@@ -2701,7 +2711,7 @@ def register(mcp, db, logger):
             text: Der Analysetext / die Recherche-Ergebnisse
             job_hash: Hash der Stelle (optional, wenn stellenbezogen)
             bewerbung_id: ID der Bewerbung (optional, wenn bewerbungsbezogen)
-            kategorie: Art der Recherche (allgemein, firmenrecherche, skillgap, gehalt, markt)
+            kategorie: Art der Recherche (allgemein, firmenrecherche, skillgap, gehalt, markt, interview)
         """
         if not job_hash and not bewerbung_id:
             return {"fehler": "Entweder job_hash oder bewerbung_id muss angegeben werden."}
@@ -2739,10 +2749,19 @@ def register(mcp, db, logger):
         if ziel_job:
             saved_to.append(f"Stelle {str(ziel_job)[:8]}")
 
+        # #1265 A10 (#1200): "Wo finde ich es?" - der Link fuehrt direkt hin.
+        if ziel_bewerbung:
+            _link = _dashboard_link("bewerbungen", ziel_bewerbung)
+            _wo = "Bewerbungen › diese Bewerbung › Abschnitt „Recherchen“"
+        else:
+            _link = _dashboard_link("stellen", ziel_job)
+            _wo = "Stellen › diese Stelle"
         return {
             "status": "gespeichert",
             "id": note_id,
             "gespeichert_in": saved_to,
+            "dashboard_link": _link,
+            "wo_im_dashboard": _wo,
             "zielfeld": "research_notes-Tabelle (Bewerbungs-Detail, Abschnitt 'Recherchen')",
             "kategorie": (kategorie or "allgemein").strip().lower(),
             "laenge": len(text),

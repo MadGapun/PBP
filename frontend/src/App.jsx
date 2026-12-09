@@ -83,6 +83,7 @@ import {
 import { fehlerText, workflowPfad, zerlegePrompt } from "@/lib/promptAufloesung";
 import { initActivityTracking, track } from "@/activity-tracking";
 import { CLAUDE_BEENDEN_WEG } from "@/lib/claudeBeenden";
+import { VIDEOS_HINWEIS, VIDEOS_TITEL, VIDEOS_ZIEL } from "@/lib/videos";
 
 const DEFAULT_WORKSPACE = {
   has_profile: false,
@@ -2053,6 +2054,19 @@ export default function App() {
                   {t.label}
                 </button>
               ))}
+              {/* #1418 Stufe 2: die Videos mit einem Klick - ein gewöhnlicher Link auf das eine Ziel (lib/videos.js),
+                  der im Browser öffnet; PBP lädt nichts nach. */}
+              <a
+                href={VIDEOS_ZIEL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-hilfe-videos
+                title={VIDEOS_HINWEIS}
+                className="inline-flex shrink-0 items-center gap-1 px-3 py-1.5 rounded-lg text-sm text-muted transition-colors hover:text-ink hover:bg-white/[0.04]"
+              >
+                {VIDEOS_TITEL}
+                <ExternalLink size={12} aria-hidden="true" />
+              </a>
             </div>
 
             {helpTab === "hilfe" && (

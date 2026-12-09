@@ -1516,7 +1516,10 @@ def register(mcp, db, logger):
             "status": "gespeichert",
             "art": art_norm,
             "nachricht": f"Notiz zu '{app.get('title', '')}' bei {app.get('company', '')} hinzugefügt.",
-            "timeline_eintraege": len(app.get("events", [])) + 1
+            "timeline_eintraege": len(app.get("events", [])) + 1,
+            # #1265 A10 (#1200): "Wo finde ich es?"
+            "dashboard_link": _dashboard_link("bewerbungen", app["id"]),
+            "wo_im_dashboard": "Bewerbungen › diese Bewerbung › Verlauf",
         }
         if art_norm == "kontakt":
             # #1123: wer mit dem Arbeitgeber gesprochen hat und das meldet,
@@ -2545,6 +2548,9 @@ def register(mcp, db, logger):
             "status": "erledigt",
             "follow_up_id": follow_up_id,
             "nachricht": "Nachfass als erledigt markiert.",
+            # #1265 A10 (#1200): "Wo finde ich es?"
+            "dashboard_link": _dashboard_link("aufgaben"),
+            "wo_im_dashboard": "Aufgaben, Auswahl „Erledigte“",
         }
 
     @mcp.tool()
@@ -3137,6 +3143,9 @@ def register(mcp, db, logger):
             "bewerbung_id": bewerbung_id,
             "firma": app.get("company"),
             "stelle": app.get("title"),
+            # #1265 A10 (#1200): "Wo finde ich es?"
+            "dashboard_link": _dashboard_link("bewerbungen", app["id"]),
+            "wo_im_dashboard": "Bewerbungen › diese Bewerbung › Interview-Nachbereitung",
         }
         if len(vorhandene) > 1:
             result["hinweis"] = (

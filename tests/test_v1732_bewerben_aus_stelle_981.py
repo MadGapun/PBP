@@ -156,7 +156,7 @@ def test_981_ohne_parameter_wird_erst_geklaert():
     """Ohne konkrete Stelle entstehen keine Unterlagen — ein Lebenslauf
     ohne Ziel ist kein angepasster Lebenslauf."""
     text = _builder()()
-    assert "SCHRITT 0: KONTEXT KLAEREN" in text
+    assert "SCHRITT 0: KONTEXT KLÄREN" in text
     assert "bewerbungen_anzeigen" in text
     assert "Ohne konkrete Stelle keine Unterlagen" in text
 
@@ -164,7 +164,7 @@ def test_981_ohne_parameter_wird_erst_geklaert():
 def test_981_mit_stelle_wird_nur_der_umfang_gefragt():
     text = _builder()(stelle="Fachkraft", firma="Musterbetrieb GmbH",
                       job_hash="abc123")
-    assert "SCHRITT 0: UMFANG KLAEREN" in text
+    assert "SCHRITT 0: UMFANG KLÄREN" in text
     assert "KONTEXT (vorbefüllt)" in text
     assert "job_hash: abc123" in text
 

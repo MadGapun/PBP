@@ -20,6 +20,13 @@ assert.equal(bewerbungSchritt({ status: "beworben" }).haupt.aktion, "nachfassen"
 assert.equal(bewerbungSchritt({ status: "eingangsbestaetigung" }).haupt.aktion, "nachfassen");
 assert.equal(bewerbungSchritt({ status: "interview" }).haupt.aktion, "gespraech_vorbereiten");
 assert.equal(bewerbungSchritt({ status: "zweitgespraech" }).haupt.aktion, "gespraech_vorbereiten");
+// #1419 B1.2: im Gespräch-Status steht das Übungsgespräch als weiterer Weg, sonst nicht
+for (const s of ["interview", "zweitgespraech"]) {
+  assert.deepEqual(bewerbungSchritt({ status: s }).weitere.map((w) => [w.aktion, w.mitClaude]), [["uebungsgespraech", true]], s);
+}
+for (const s of ["beworben", "angebot", "abgelehnt", "interview_abgeschlossen"]) {
+  assert.ok(!bewerbungSchritt({ status: s }).weitere.some((w) => w.aktion === "uebungsgespraech"), s);
+}
 assert.equal(bewerbungSchritt({ status: "angebot" }).haupt.aktion, "angebot_pruefen");
 assert.equal(bewerbungSchritt({ status: "abgelehnt" }).haupt.aktion, "aus_absage_lernen");
 // ein Gespräch geht vor einer fälligen Nachfassung
