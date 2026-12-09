@@ -48,9 +48,11 @@ import {
   minScoreGesetzt,
   minScoreParameter,
   mitZahlen,
+  naechsteNachAussortieren,
   schwellenTrennerText,
   sprachFilterText,
   voreinstellungGilt,
+  wiederEinsetzen,
 } from "@/lib/stellenFilter";
 import { AnsichtAuswahl, SprachFilter, SpracheMarke } from "@/components/StellenFilterAuswahl";
 import {
@@ -1027,11 +1029,14 @@ export default function JobsPage() {
     ladeAutoAussortiert(autoLimit);
   }, [ladeAutoAussortiert, autoLimit]);
 
-  async function holeZurueck(job) {
+  async function holeZurueck(job, platz = 0) {
     try {
       await postJson("/api/jobs/restore", { hash: job.hash });
       setAutoDismissed((cur) => cur.filter((j) => String(j.hash) !== String(job.hash)));
-      setJobs((cur) => [{ ...job, status: "aktiv" }, ...cur]);
+      setDismissedJobs((cur) => cur.filter((j) => String(j.hash) !== String(job.hash)));
+      // #1368 E1: an den alten Platz (Rueckgaengig) und dorthin scrollen - sonst sucht man die Stelle.
+      setJobs((cur) => wiederEinsetzen(cur, { ...job, status: "aktiv" }, platz));
+      setPendingFocusJobHash(String(job.hash));
       refreshChrome({ quiet: true });
       pushToast("Stelle zurückgeholt — die Rücknahme ist protokolliert.", "success");
     } catch (error) {
@@ -1156,10 +1161,15 @@ export default function JobsPage() {
       // Die Stelle VOR dem Entfernen festhalten — der Rueckgaengig-Knopf
       // im Toast braucht sie noch, und aus der Liste ist sie dann weg.
       const dismissed = jobs.find((j) => String(j.hash) === String(hash));
+      // #1368 E1: die Auswahl rueckt auf die naechste Stelle (in der Reihenfolge, die der Mensch sieht), und
+      // "Rueckgaengig" setzt die Stelle an ihren alten Platz zurueck.
+      const naechste = naechsteNachAussortieren(filteredJobs, hash);
+      const platz = jobs.findIndex((j) => String(j.hash) === String(hash));
       startTransition(() => {
         setJobs((cur) => cur.filter((j) => String(j.hash) !== String(hash)));
         if (dismissed) setDismissedJobs((cur) => [{ ...dismissed, status: "aussortiert" }, ...cur]);
       });
+      if (naechste) setPendingFocusJobHash(naechste);
       refreshChrome({ quiet: true });
       // Reload dismiss reasons so custom reasons appear immediately (#302)
       try {
@@ -1181,7 +1191,7 @@ export default function JobsPage() {
         duration: gelernt || anschluss ? 14000 : 9000,
         action: {
           label: "Rückgängig",
-          onClick: () => holeZurueck(dismissed || { hash }),
+          onClick: () => holeZurueck(dismissed || { hash }, platz),
         },
       });
       setDismissDialog(EMPTY_DISMISS_DIALOG);

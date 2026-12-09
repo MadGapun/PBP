@@ -850,6 +850,10 @@ def register(mcp, db, logger):
             )
         else:
             result["nachricht"] += f" ({bewerbungsart})"
+        # #1368: ein abschliessendes Werkzeug nennt den naechsten Schritt (Waechter: nutzerfuehrung.ABSCHLIESSENDE_WERKZEUGE).
+        result["naechster_schritt"] = (
+            f"Die Bewerbung öffnen: bewerbung_details('{aid[:8]}') — dort stehen die nächsten Schritte "
+            "(Unterlagen, Nachfassen); im Dashboard: " + _dashboard_link("bewerbungen", aid))
 
         return result
 

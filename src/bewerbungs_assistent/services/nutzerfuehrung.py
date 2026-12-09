@@ -84,3 +84,16 @@ def ist_leer(wert: Any) -> bool:
     if isinstance(wert, (int, float)):
         return wert == 0
     return False
+
+
+#: #1368 (Waechter): Werkzeuge, die einen Ablauf ABSCHLIESSEN, und der Zustand, in dem sie es tun. In diesem Zustand traegt
+#: ihre Antwort `naechster_schritt` - eine Bestaetigung allein ist ein Ende ohne Anschluss. Ein Test ruft jedes Werkzeug in
+#: diesem Zustand auf; wer ein abschliessendes Werkzeug baut, traegt es hier ein (und der Test verlangt dann einen Fall).
+ABSCHLIESSENDE_WERKZEUGE = {
+    "jobsuche_status": "Suchlauf fertig",
+    "browser_treffer_uebernehmen": "echter Lauf (dry_run=False)",
+    "linkedin_treffer_uebernehmen": "echter Lauf (dry_run=False)",
+    "stellen_bulk_bewerten": "angewendet (dry_run=False)",
+    "bewerbung_erstellen": "Bewerbung angelegt",
+    "extraktion_anwenden": "Extraktion ins Profil übernommen",
+}

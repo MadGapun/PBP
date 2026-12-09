@@ -1518,6 +1518,12 @@ def register(mcp, db, logger):
             }
         if hinweise:
             result["hinweise"] = hinweise
+        # #1368: ein abschliessendes Werkzeug nennt den naechsten Schritt - aus derselben Rechnung wie das Dashboard.
+        try:
+            from ..services import workspace_service as _ws_bulk
+            result["naechster_schritt"] = _ws_bulk.naechster_schritt(db)["text"]
+        except Exception:  # noqa: BLE001 - die Bewertung steht schon
+            result["naechster_schritt"] = "Die übrigen Stellen sichten: stellen_anzeigen()."
         return result
 
     @mcp.tool()
