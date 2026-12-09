@@ -7,7 +7,7 @@
 * Mail (.eml): geht ueber den Mail-Weg und sagt, wohin sie gehoert.
 
 Isoliert ueber `_fuehrung_lage.Umgebung` (BA_DATA_DIR, Assert auf den DB-Pfad), eigener Port. Gewartet wird auf
-Zustaende (Ergebniszeilen, Hinweise, Antwort des Servers), nicht auf Zeit. Keine echten Firmen: Musterwerk GmbH.
+Zustaende (Ergebniszeilen, Hinweise, Antwort des Servers), nicht auf Zeit. Keine echten Firmen: Musterfirma GmbH.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from test_1365_schritt_leiste_browser import _einrichtung_zu, browser, live  # n
 
 ANZEIGE = (
     "Stellenanzeige: Konstrukteur (m/w/d) Sondermaschinenbau\n"
-    "Musterwerk GmbH\n"
+    "Musterfirma GmbH\n"
     "Arbeitsort: Hamburg\n"
     "Ihre Aufgaben: Konstruktion von Baugruppen mit CAD und Zeichnungserstellung.\n"
     "Ihr Profil: Studium Maschinenbau, Erfahrung mit FEM.\n"
@@ -38,7 +38,7 @@ EML = (
     "Message-ID: <ablage1459@example.com>\r\n"
     "Content-Type: text/plain; charset=utf-8\r\n"
     "\r\n"
-    "Guten Tag,\r\nvielen Dank fuer Ihre Bewerbung als Konstrukteur bei der Musterwerk GmbH.\r\n"
+    "Guten Tag,\r\nvielen Dank fuer Ihre Bewerbung als Konstrukteur bei der Musterfirma GmbH.\r\n"
 ).encode("utf-8")
 
 
@@ -127,14 +127,14 @@ def test_anzeige_als_datei_wird_zur_stelle_mit_dem_dokument_als_anker(live, brow
         zeile.locator("[data-ablage-stelle]").click()
         formular = zeile.locator("[data-stelle-aus-anzeige]")
         # PBP zeigt, was es gelesen hat — der Mensch sieht es vor dem Anlegen
-        expect(formular.locator('[data-stelle-feld="firma"]')).to_have_value("Musterwerk GmbH", timeout=15000)
+        expect(formular.locator('[data-stelle-feld="firma"]')).to_have_value("Musterfirma GmbH", timeout=15000)
         expect(formular.locator('[data-stelle-feld="titel"]')).to_have_value("Konstrukteur (m/w/d) Sondermaschinenbau")
         expect(formular.locator("[data-stelle-hinweis]")).to_contain_text("Aus der Anzeige gelesen")
         assert _stelle_zum_dokument(page, name) is None, "das Formular legt nichts an"
         formular.locator("[data-stelle-anlegen]").click()
         expect(formular.locator('[data-stelle-ergebnis="ok"]')).to_contain_text("angelegt", timeout=20000)
         stelle = _stelle_zum_dokument(page, name)
-        assert stelle and stelle["firma"] == "Musterwerk GmbH"
+        assert stelle and stelle["firma"] == "Musterfirma GmbH"
         from bewerbungs_assistent.services.stellen_anker import anker_status
         assert "dokument" in anker_status(u.db, u.db.get_job(stelle["hash"]))["anker"]
         # der naechste Schritt: die Stelle oeffnen
@@ -161,7 +161,7 @@ def test_bild_ohne_text_erst_die_auswahl_dann_die_stelle(live, browser):
         expect(formular.locator("[data-stelle-hinweis]")).to_contain_text("keinen Text lesen", timeout=15000)
         expect(formular.locator("[data-stelle-anlegen]")).to_be_disabled()   # Titel und Firma fehlen
         formular.locator('[data-stelle-feld="titel"]').fill("Technische Zeichnerin (m/w/d)")
-        formular.locator('[data-stelle-feld="firma"]').fill("Musterwerk GmbH")
+        formular.locator('[data-stelle-feld="firma"]').fill("Musterfirma GmbH")
         formular.locator("[data-stelle-anlegen]").click()
         expect(formular.locator('[data-stelle-ergebnis="ok"]')).to_contain_text("Beleg", timeout=20000)
         stelle = _stelle_zum_dokument(page, name)
@@ -175,7 +175,7 @@ def test_bild_ohne_text_erst_die_auswahl_dann_die_stelle(live, browser):
 def test_mail_geht_den_mail_weg_und_sagt_wohin(live, browser):
     u = live
     u.profil_voll(); u.suchbegriffe(); u.quellen("bundesagentur")
-    u.db.add_application({"title": "Konstrukteur", "company": "Musterwerk GmbH", "status": "beworben"})
+    u.db.add_application({"title": "Konstrukteur", "company": "Musterfirma GmbH", "status": "beworben"})
     page, eingabe = _seite(u, browser)
     try:
         _ablegen(eingabe, "antwort.eml", "message/rfc822", EML)

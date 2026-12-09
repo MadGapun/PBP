@@ -15,7 +15,7 @@ WURZEL = Path(__file__).resolve().parent.parent
 SRC = WURZEL / "src" / "bewerbungs_assistent"
 
 ANZEIGE = """Stellenanzeige: Konstrukteur (m/w/d) Sondermaschinenbau
-Musterwerk GmbH
+Musterfirma GmbH
 Arbeitsort: Hamburg
 Ihre Aufgaben: Konstruktion von Baugruppen mit CAD, Zeichnungserstellung.
 Ihr Profil: Studium Maschinenbau, Erfahrung mit FEM.
@@ -43,7 +43,7 @@ def test_kopf_aus_dem_text_und_was_nicht_dasteht_bleibt_leer():
     from bewerbungs_assistent.services.stelle_aus_dokument import kopf_aus_text
     k = kopf_aus_text(ANZEIGE)
     assert k["titel"] == "Konstrukteur (m/w/d) Sondermaschinenbau"
-    assert k["firma"] == "Musterwerk GmbH"
+    assert k["firma"] == "Musterfirma GmbH"
     assert k["ort"] == "Hamburg"
     assert k["url"] == "https://karriere.example.com/stellen/4711"
     leer = kopf_aus_text("Hallo,\nanbei die Unterlagen.\nGruss")
@@ -54,7 +54,7 @@ def test_vorschlag_schreibt_nichts(u):
     did = _hochladen(u)
     vorher = len(u.db.get_active_jobs(exclude_applied=False))
     v = u.client.get(f"/api/document/{did}/stelle-vorschlag").json()
-    assert v["status"] == "ok" and v["felder"]["firma"] == "Musterwerk GmbH"
+    assert v["status"] == "ok" and v["felder"]["firma"] == "Musterfirma GmbH"
     assert set(v["gefunden"]) == {"titel", "firma", "ort", "url"}
     assert v["schon_angelegt"] is None
     assert len(u.db.get_active_jobs(exclude_applied=False)) == vorher
@@ -64,7 +64,7 @@ def test_anlegen_macht_das_dokument_zum_anker(u):
     did = _hochladen(u)
     # ohne Adresse: der einzige Anker ist das Dokument
     r = u.client.post(f"/api/document/{did}/stelle-anlegen",
-                      json={"titel": "Konstrukteur (m/w/d)", "firma": "Musterwerk GmbH", "ort": ""}).json()
+                      json={"titel": "Konstrukteur (m/w/d)", "firma": "Musterfirma GmbH", "ort": ""}).json()
     assert r["status"] == "angelegt", r
     assert r["anker"] == ["dokument"]
     h = r["stelle"]["hash"]
@@ -78,7 +78,7 @@ def test_anlegen_macht_das_dokument_zum_anker(u):
     assert anker_status(u.db, job)["hat_anker"] is True
     # ein zweiter Klick legt keine zweite Stelle an
     zweit = u.client.post(f"/api/document/{did}/stelle-anlegen",
-                          json={"titel": "Konstrukteur (m/w/d)", "firma": "Musterwerk GmbH"}).json()
+                          json={"titel": "Konstrukteur (m/w/d)", "firma": "Musterfirma GmbH"}).json()
     assert zweit["status"] == "schon_angelegt" and zweit["stelle"]["hash"] == job["hash"]
     assert u.client.get(f"/api/document/{did}/stelle-vorschlag").json()["schon_angelegt"]["hash"] == job["hash"]
 
@@ -94,11 +94,11 @@ def test_ohne_titel_oder_firma_wird_nichts_angelegt(u):
 def test_dublette_wird_genannt_und_die_anzeige_kann_an_die_vorhandene(u):
     erste = _hochladen(u)
     r1 = u.client.post(f"/api/document/{erste}/stelle-anlegen",
-                       json={"titel": "Konstrukteur (m/w/d)", "firma": "Musterwerk GmbH"}).json()
+                       json={"titel": "Konstrukteur (m/w/d)", "firma": "Musterfirma GmbH"}).json()
     assert r1["status"] == "angelegt"
     zweite = _hochladen(u, "anzeige_kopie.txt", ANZEIGE + "\nNoch einmal veroeffentlicht.\n")
     r2 = u.client.post(f"/api/document/{zweite}/stelle-anlegen",
-                       json={"titel": "Konstrukteur (m/w/d)", "firma": "Musterwerk GmbH"}).json()
+                       json={"titel": "Konstrukteur (m/w/d)", "firma": "Musterfirma GmbH"}).json()
     assert r2["status"] == "nicht_angelegt", r2
     assert r2["vorhandene_stelle"]["hash"] == r1["stelle"]["hash"]
     r3 = u.client.post(f"/api/document/{zweite}/stelle-anlegen", json={"job_hash": r1["stelle"]["hash"]}).json()
