@@ -24,22 +24,19 @@ def _kennung(h) -> str:
     return str(h or "").split(":")[-1]
 
 
-_WO = ("WHERE is_active=1 AND COALESCE(description,'') != '' "
-       "AND (found_at IS NULL OR found_at >= ?)")
-
-
 def _bedingung(db, tage):
     grenze = (datetime.now() - timedelta(days=tage)).date().isoformat()
-    pid = db.get_active_profile_id()
-    if pid:
-        return _WO + " AND (profile_id = ? OR profile_id IS NULL)", [grenze, pid]
-    return _WO, [grenze]
+    pid = db.get_active_profile_id() or None
+    return [grenze, pid, pid]
 
 
 def kandidaten_laden(db, tage: int = TAGE) -> list:
     """Die aktiven Stellen des aktiven Profils mit Anzeigentext."""
-    wo, werte = _bedingung(db, tage)
-    sql = "SELECT hash, title, company, description, remote_level, location, url FROM jobs " + wo
+    werte = _bedingung(db, tage)
+    sql = ("SELECT hash, title, company, description, remote_level, location, url FROM jobs "
+           "WHERE is_active=1 AND COALESCE(description,'') != '' "
+           "AND (found_at IS NULL OR found_at >= ?) "
+           "AND (? IS NULL OR profile_id = ? OR profile_id IS NULL)")
     return [dict(r) for r in db.connect().execute(sql, werte).fetchall()]
 
 
@@ -52,10 +49,13 @@ _VORRAT: dict = {}
 
 def _vorbereitet(db, tage: int = TAGE):
     from ..duplicate_detection import projekt_vorbereiten
-    wo, werte = _bedingung(db, tage)
+    werte = _bedingung(db, tage)
     zeile = db.connect().execute(
         "SELECT COUNT(*), COALESCE(SUM(LENGTH(description)), 0), MAX(found_at), "
-        "COALESCE(SUM(LENGTH(company)), 0) FROM jobs " + wo, werte).fetchone()
+        "COALESCE(SUM(LENGTH(company)), 0) FROM jobs "
+        "WHERE is_active=1 AND COALESCE(description,'') != '' "
+        "AND (found_at IS NULL OR found_at >= ?) "
+        "AND (? IS NULL OR profile_id = ? OR profile_id IS NULL)", werte).fetchone()
     schluessel = (str(getattr(db, "db_path", "")), tuple(werte), tuple(zeile))
     treffer = _VORRAT.get("schluessel") == schluessel and _VORRAT.get("wert")
     if treffer:
