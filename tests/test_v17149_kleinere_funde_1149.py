@@ -168,9 +168,10 @@ def test_1149_cmd_der_hinweis_kommt_einmal_und_danach_wird_noch_einmal_gesucht(t
     ("1", "1", "1", ["[GRUEN]"], ["[GELB]", "wurde nicht gefunden"]),
 ])
 def test_1149_cmd_der_abschluss_nennt_den_echten_grund(tmp_path, gefunden, claude_ok, dash_ok, muss, darf_nicht):
-    abschnitt = _abschnitt('set "AMPEL=GRUEN"', ":ampel_gelb_dash")
-    abschnitt = abschnitt.rsplit(":ampel_gelb_dash", 1)[0] + ":ampel_gelb_dash\n:ampel_details"
-    kopf = (f'set "CLAUDE_FOUND={gefunden}"\nset "CLAUDE_OK={claude_ok}"\nset "DASH_OK={dash_ok}"')
+    # Seit #1351 haengen auch Funktionstest und Sicherung an der Ampel: der Abschnitt reicht bis :ampel_details.
+    abschnitt = _abschnitt('set "AMPEL=GRUEN"', ":ampel_details")
+    kopf = (f'set "CLAUDE_FOUND={gefunden}"\nset "CLAUDE_OK={claude_ok}"\nset "DASH_OK={dash_ok}"\n'
+            'set "SELFTEST_OK=1"\nset "SICHERUNG_OK=1"')
     aus = _cmd(tmp_path, kopf, abschnitt)
     assert "ENDE" in aus, aus
     for text in muss:

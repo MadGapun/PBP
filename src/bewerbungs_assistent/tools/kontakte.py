@@ -5,6 +5,7 @@ Meetings und Mails. Rollen als JSON-Array Tags.
 """
 
 from ..services.nutzerfuehrung import leer
+from ..services import profilgrenze as _pg  # #1338
 
 
 def register(mcp, db, logger):
@@ -954,7 +955,7 @@ def register(mcp, db, logger):
                 for link in db.get_contact_links(r["id"]):
                     if link.get("target_kind") != "application":
                         continue
-                    app = db.get_application(link.get("target_id") or "")
+                    app = _pg.bewerbung_des_aktiven_profils(db, link.get("target_id") or "")
                     if app and app["id"][:8] not in {
                         v["bewerbung_id"] for v in vorgaenge
                     }:

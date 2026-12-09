@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ..services import werkzeug_katalog as _werkzeug_katalog
 from ..services.dashboard_link import dashboard_link as _dashboard_link
+from ..services import profilgrenze as _pg  # #1338
 
 
 def _werkzeugzahlen(mcp) -> tuple:
@@ -47,7 +48,7 @@ def register(mcp, db, logger):
             return None
         ziel_job = job_hash
         if bewerbung_id and not job_hash:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if app and app.get("job_hash"):
                 ziel_job = app["job_hash"]
         nid = db.add_research_note(
@@ -401,8 +402,8 @@ def register(mcp, db, logger):
         # echten Anforderungen (Systems Engineering, IEC 62304) fehlten
         # oder als abgerissenes Fragment dastanden.
         from ..services.stellen_skills import (
-            MINDEST_BEGRIFFE, extrahiere_skills, grundform, quote_belastbar,
-            vokabular,
+            MINDEST_BEGRIFFE, extrahiere_skills, grundform, ist_stellentitel_wort,
+            quote_belastbar, vokabular,
         )
         # v1.7.30 (#971): das Vokabular kommt aus Profil und Bestand,
         # nicht mehr nur aus der kuratierten Liste. Fuer Pflege,
@@ -422,6 +423,9 @@ def register(mcp, db, logger):
             _txt = ((job.get("description") or "") + chr(10)
                     + (job.get("title") or ""))
             for begriff in extrahiere_skills(_txt, _vok):
+                # #1417 T5: der eigene Stellentitel ist keine fehlende Kompetenz
+                if ist_stellentitel_wort(begriff, job.get("title") or ""):
+                    continue
                 _je_gruppe.setdefault(grundform(begriff), Counter())[begriff] += 1
         required_skills = Counter()
         for _formen in _je_gruppe.values():
@@ -742,7 +746,7 @@ def register(mcp, db, logger):
             # und wurde bisher nie zusammengefuehrt.
             app = {}
             try:
-                app = db.get_application(f.get("application_id")) or {}
+                app = _pg.bewerbung_des_aktiven_profils(db, f.get("application_id")) or {}
             except Exception:
                 app = {}
 
@@ -1124,7 +1128,7 @@ def register(mcp, db, logger):
         }
 
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if app:
                 context_data["stelle"] = app.get("title", "")
                 context_data["firma"] = app.get("company", "")
@@ -1161,7 +1165,7 @@ def register(mcp, db, logger):
             dokument_id: ID des Dokuments (von dokumente_zur_analyse)
             bewerbung_id: ID der Bewerbung (von bewerbungen_anzeigen)
         """
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
 
@@ -1528,6 +1532,13 @@ def register(mcp, db, logger):
             "adjustments": result.get("adjustments", []),
             "adjustment_total": result.get("adjustment_total", 0),
             "final_score": result.get("final_score", 0),
+            # 1.9.0 (#1421 Punkt 4): die Zahl der Stellenliste steht daneben,
+            # mit dem Satz, warum sie von final_score abweicht.
+            "punkte_in_der_liste": result.get("fach_score", result.get("final_score", 0)),
+            "punkte_erklaerung": (
+                "Die Stellenliste zeigt die Punkte: Suchbegriffe samt deinen "
+                "Begriffs-Reglern. final_score rechnet Entfernung, Remote und "
+                "Gehalt dazu (Rahmen) und bestimmt nur die Reihenfolge."),
             "ignoriert": result.get("ignored", False),
             "entfernung_guete": _guete,
             "hinweis": "Passe die Regler mit scoring_konfigurieren('setzen', ...) an."
@@ -2755,7 +2766,7 @@ def register(mcp, db, logger):
         ziel_bewerbung = None
         ziel_job = None
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if not app:
                 return {"fehler": f"Bewerbung {bewerbung_id} nicht gefunden."}
             ziel_bewerbung = bewerbung_id
@@ -2816,11 +2827,18 @@ def register(mcp, db, logger):
         Args:
             an: True zeigt die Werkzeuge, False blendet sie aus.
         """
-        ergebnis = _werkzeug_katalog.expertenmodus_setzen(db, bool(an))
+        ergebnis = _werkzeug_katalog.expertenmodus_setzen(db, bool(an), mcp=mcp)
+        # #1454: die eigene Sitzung bekommt die Meldung auch dann, wenn der Server sie noch nicht kennt
+        # (das Werkzeug laeuft in einem Worker-Thread von anyio; `from_thread` erreicht die Schleife der Sitzung).
         try:
-            _werkzeug_katalog.sichtbarkeit_anwenden(mcp, bool(an))
-        except Exception as exc:
-            logger.debug("Sichtbarkeit nicht sofort umgestellt: %s", exc)
+            from fastmcp.server.dependencies import get_context
+            import anyio.from_thread
+            sitzung = get_context().session
+            if not _werkzeug_katalog.sitzung_bekannt(sitzung):
+                anyio.from_thread.run(sitzung.send_tool_list_changed)
+                ergebnis["gemeldet"] = (ergebnis.get("gemeldet") or 0) + 1
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Aenderung der Werkzeugliste nicht gemeldet: %s", exc)
         return ergebnis
 
     @mcp.tool()
@@ -3065,6 +3083,24 @@ def register(mcp, db, logger):
             tools_gesamt, tools_sichtbar = _werkzeugzahlen(mcp)
         except Exception:
             tools_gesamt = tools_sichtbar = None
+        # #1453 (H48): die Grundlast, die bei jeder Nachricht mitgeht (eine Rechnung: services/grundlast.py)
+        grundlast_info = None
+        try:
+            from ..services import grundlast as _grundlast
+            _m = _grundlast.messen_sync(mcp)
+            grundlast_info = {
+                "zeichen_sichtbar": _m["sichtbar"]["zeichen"],
+                "zeichen_alle": _m["alle"]["zeichen"],
+                "werkzeuge_sichtbar": _m["sichtbar"]["werkzeuge"],
+                "tokens_geschaetzt": _m["sichtbar"]["tokens_geschaetzt"],
+                "einheit": "Zeichen",
+                "bedeutung": (
+                    "So viel Text schickt PBP bei jeder Nachricht als Werkzeugliste an die KI, bevor etwas gefragt "
+                    "wurde. Ob ein Programm die Liste vollständig mitschickt oder Werkzeuge erst bei Bedarf "
+                    "nachlädt, hängt vom Programm ab."),
+            }
+        except Exception:
+            grundlast_info = None
 
         if not kategorie:
             if tools_gesamt:
@@ -3089,6 +3125,7 @@ def register(mcp, db, logger):
                 "tools_gesamt": tools_gesamt,
                 "tools_sichtbar": tools_sichtbar,
                 "tools_kuratiert": tools_kuratiert,
+                "grundlast": grundlast_info,
                 "tools_hinweis": (
                     f"{tools_kuratiert} kuratierte Haupt-Tools sind in den "
                     f"Kategorien gelistet. Die restlichen "
@@ -3166,7 +3203,7 @@ def register(mcp, db, logger):
             log_path.parent.mkdir(parents=True, exist_ok=True)
             with open(log_path, "a", encoding="utf-8") as f:
                 f.write(
-                    f"[{_dt.now().isoformat()}] v{_ver}\n"
+                    f"[{_dt.now().strftime('%Y-%m-%d %H:%M:%S')}] v{_ver}\n"
                     f"  Was: {was_versucht}\n"
                     f"  Warum nicht: {warum_pbp_nicht_passt}\n"
                     f"  Vorschlag: {vorschlag or '(keiner)'}\n"
@@ -3990,7 +4027,9 @@ def register(mcp, db, logger):
                 damit Belegketten über mehrere Issues lesbar bleiben.
 
         Quellennamen (Jobportale), Job-Hashes und der eigene Klarname
-        lösen bewusst keinen Treffer aus.
+        lösen bewusst keinen Treffer aus. Produktnamen (Claude, Claude
+        Desktop, Ollama, GitHub, PBP ...) ebenso, außer im Satz über eine
+        Bewerbung; ohne erkennbaren Bezug gelten sie als unsicher.
         """
         from ..services import pii_bestand
 
@@ -4046,7 +4085,7 @@ def register(mcp, db, logger):
 
         Ein von Hand gesetzter Wert **überlebt jeden automatischen
         Lauf**: weder `gehalt_extrahieren` noch
-        `gehaelter_neu_auswerten` noch ein erneuter Suchlauf
+        `gehaelter_neu_auswerten` (Expertenmodus) noch ein erneuter Suchlauf
         überschreiben ihn. Er gilt als belegt, weil ein Mensch ihn
         gelesen hat.
 

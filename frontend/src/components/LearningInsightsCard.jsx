@@ -12,7 +12,7 @@
  */
 import { useEffect, useState } from "react";
 
-import { api } from "@/api";
+import { api, deleteRequest } from "@/api";
 import { Card } from "@/components/ui";
 
 // v1.7.0-beta.27 (#594 Stufe 2): „Was PBP ueber dich gelernt hat"
@@ -41,11 +41,11 @@ export default function LearningInsightsCard({ pushToast, navigateTo }) {
 
   const dismissInsight = async (id) => {
     try {
-      const r = await fetch(`/api/learning/insights/${id}`, { method: "DELETE" });
-      if (r.ok) {
-        setLlmInsights((cur) => cur.filter((x) => x.id !== id));
-      }
-    } catch {}
+      await deleteRequest(`/api/learning/insights/${id}`);
+      setLlmInsights((cur) => cur.filter((x) => x.id !== id));
+    } catch {
+      /* #1347: abgelehnt -> der Eintrag bleibt sichtbar, nichts wird als erledigt gezeigt */
+    }
   };
 
   if (!data) return null;

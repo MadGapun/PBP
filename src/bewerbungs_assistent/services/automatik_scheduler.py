@@ -267,6 +267,14 @@ def _tick(db) -> None:
         # 'laeuft_bereits' NICHT markieren, dann beim naechsten Tick erneut.
         if res.get("status") in ("gestartet", "keine_internen_quellen", "keine_suchbegriffe"):
             db.mark_automatik_run("jobsuche")
+    # #1320: nach einem Update, das die Bewertung aendert, einmal die Punkte
+    # nachrechnen - nach den anderen Starts, damit `laufende_arbeit` sie sieht
+    # und die Rechnung nie neben anderer Hintergrundarbeit laeuft.
+    try:
+        from . import bewertung_stand
+        bewertung_stand.tick(db)
+    except Exception as exc:  # pragma: no cover - nie den Tick stoppen
+        logger.warning("Punkte nachrechnen: %s", exc)
     # #1396: "KI lernt nach" - als LETZTER Schritt, damit er nie neben einer eben
     # gestarteten Jobsuche oder Aufraeum-Runde laeuft (die Automatik laeuft nie
     # neben anderer Hintergrundarbeit). Bei ausgeschalteter KI: sofort zurueck.

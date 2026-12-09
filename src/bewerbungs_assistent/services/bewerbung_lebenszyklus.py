@@ -143,7 +143,7 @@ def status_wechseln(db, app_id: str, neu: str, notizen: str = "",
     applied_gesetzt = None
     nachgetragen = None
     if neu == "beworben" and not applied_vorher.strip():
-        applied_gesetzt = datetime.now().isoformat()[:10]
+        applied_gesetzt = _uhr.heute().isoformat()  # #1399: das Datum des Tages (Ortszeit)
         db.update_application(app_id, {"applied_at": applied_gesetzt})
     elif neu in SETZT_BEWERBUNG_VORAUS and not applied_vorher.strip():
         # #779: aeltestes Timeline-Ereignis, sonst Anlagedatum
@@ -261,7 +261,11 @@ def anlegen(db, daten: dict, force: bool = False) -> dict:
     url, job_hash, status, applied_at, notes, bewerbungsart,
     lebenslauf_variante, ansprechpartner, kontakt_email, portal_name,
     stellenbeschreibung, endkunde). Liefert `ok=True` mit `id`, oder
-    `ok=False` mit `grund` ('pflichtfeld', 'status', 'duplikat')."""
+    `ok=False` mit `grund` ('pflichtfeld', 'status', 'datum', 'duplikat').
+
+    #1339: ein Bewerbungsdatum in der Zukunft oder mehr als zwei Jahre zurueck
+    fuehrt zu einer Rueckfrage (`grund='datum'`, `rueckfrage_datum`), bis
+    `daten['datum_bestaetigt']` gesetzt ist."""
     title = str(daten.get("title") or "").strip()
     company = str(daten.get("company") or "").strip()
     if not title or not company:
@@ -272,6 +276,11 @@ def anlegen(db, daten: dict, force: bool = False) -> dict:
     absage = status_pruefen(status)
     if absage:
         return {**absage, "ok": False, "grund": "status"}
+    if status != "in_vorbereitung" and not daten.get("datum_bestaetigt"):
+        from . import datum_pruefung
+        frage = datum_pruefung.rueckfrage(daten.get("applied_at"))
+        if frage:
+            return {"ok": False, "grund": "datum", "fehler": frage, "rueckfrage_datum": frage}
     url = str(daten.get("url") or "")
     ansprech = str(daten.get("ansprechpartner") or "")
     email = str(daten.get("kontakt_email") or "")
@@ -307,7 +316,7 @@ def anlegen(db, daten: dict, force: bool = False) -> dict:
     if status == "in_vorbereitung":
         applied = ""
     elif not applied:
-        applied = datetime.now().isoformat()[:10]  # #602
+        applied = _uhr.heute().isoformat()  # #602, #1399
 
     felder = {k: daten[k] for k in ("bewerbungsart", "lebenslauf_variante",
                                      "portal_name", "cover_letter_path", "cv_path")

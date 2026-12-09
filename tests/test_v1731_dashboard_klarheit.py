@@ -196,9 +196,10 @@ def test_974_und_984_node_kipptest_laeuft():
 
 def test_984_jede_stufe_ist_im_katalog():
     """Sieben Stufen aus `build_workspace_summary`, alle greifbar."""
-    erwartet = {"onboarding", "im_fluss", "profil_aufbauen",
-                "quellen_aktivieren", "jobsuche_erneuern", "bewerben",
-                "nachfassen"}
+    # #1364/#1366/#1367: dazu suchbegriffe, browser_quellen, sichten, bewerten
+    erwartet = {"onboarding", "im_fluss", "profil_aufbauen", "suchbegriffe",
+                "quellen_aktivieren", "jobsuche_erneuern", "browser_quellen",
+                "sichten", "bewerten", "bewerben", "nachfassen"}
     assert set(READINESS_STUFEN) == erwartet
 
 

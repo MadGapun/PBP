@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   FILTER_SERVERNAMEN,
   SPEICHER_SCHLUESSEL,
+  istSchwellenTrenner,
+  schwellenTrennerText,
   filterAusSpeicher,
   filterAusVoreinstellung,
   filterFuerSpeicher,
@@ -189,5 +191,14 @@ assert.equal(spracheAbzeichen({}), null);
 assert.equal(spracheAbzeichen({ sprache: "en" }).text, "Englisch");
 assert.equal(spracheAbzeichen({ sprache: "en", deutsch_verlangt: true }).text, "Englisch · verlangt Deutsch");
 assert.equal(spracheAbzeichen({ sprache: "gemischt" }).text, "Deutsch/Englisch");
+
+// #1116: der Trenner steht genau einmal, vor der ersten Stelle unter der Schwelle (angepinnte zählen nicht)
+const liste = [{ is_pinned: 1, unter_schwelle: true }, { score: 9 }, { unter_schwelle: true }, { unter_schwelle: true }];
+assert.deepEqual(liste.map((_, i) => istSchwellenTrenner(liste, i)), [false, false, true, false]);
+assert.equal(istSchwellenTrenner([{ unter_schwelle: true }], 0), true);
+assert.equal(istSchwellenTrenner([{ score: 1 }], 0), false);
+assert.equal(schwellenTrennerText(3), "Ab hier unter deiner Schwelle: 3 Stellen");
+assert.equal(schwellenTrennerText(1), "Ab hier unter deiner Schwelle: 1 Stelle");
+assert.equal(schwellenTrennerText(0), "Ab hier unter deiner Schwelle");
 
 console.log("stellenFilter: ok");

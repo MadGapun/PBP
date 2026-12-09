@@ -220,10 +220,52 @@ def check_badge(fix=False):
                 ok(f"Badge von {badge_count} auf {real_count} korrigiert")
             else:
                 warn(f"Badge zeigt {badge_count}, gesammelt werden {real_count}")
+            _check_testzahlen_weiterer_dateien(real_count, fix)
     except Exception as e:
         warn(f"Test-Zaehlung fehlgeschlagen: {e}")
 
     _check_readme_version(readme_file, readme, fix)
+
+
+#: #1354: Dateien, die die Testzahl tragen DUERFEN (und dann stimmen muessen), und solche, die keine nennen sollen -
+#: eine Zahl, die nicht bei jedem Release neu geschrieben wird, ist nach dem ersten falsch (README 10342, CLAUDE.md 9814).
+TESTZAHL_PFLEGEN = ("CLAUDE.md",)
+TESTZAHL_VERBOTEN = ("CONTRIBUTING.md", "AGENTS.md", "docs/architecture.md")
+_TESTZAHL = re.compile(r"\b(\d{1,2}\.?\d{3})\s+Tests\b")
+
+
+def testzahl_befunde(texte: dict, echte_zahl: int) -> list:
+    """Befunde zu Testzahlen in Texten {Datei: Inhalt} gegen die gesammelte Zahl (#1354)."""
+    befunde = []
+    for datei, text in texte.items():
+        for treffer in _TESTZAHL.finditer(text):
+            zahl = int(treffer.group(1).replace(".", ""))
+            if datei in TESTZAHL_VERBOTEN:
+                befunde.append(f"{datei} nennt eine Testzahl ({treffer.group(0)}); dort gehoert keine hin")
+            elif zahl != echte_zahl:
+                befunde.append(f"{datei} nennt {zahl} Tests, gesammelt werden {echte_zahl}")
+    return befunde
+
+
+def _check_testzahlen_weiterer_dateien(real_count, fix):
+    texte = {}
+    for datei in TESTZAHL_PFLEGEN + TESTZAHL_VERBOTEN:
+        pfad = PROJECT_DIR / datei
+        if pfad.exists():
+            texte[datei] = pfad.read_bytes().decode("utf-8")  # Zeilenenden erhalten
+    if fix:
+        for datei in TESTZAHL_PFLEGEN:
+            if datei in texte:
+                neu = _TESTZAHL.sub(f"{real_count} Tests", texte[datei])
+                if neu != texte[datei]:
+                    (PROJECT_DIR / datei).write_bytes(neu.encode("utf-8"))
+                    texte[datei] = neu
+                    ok(f"{datei}: Testzahl auf {real_count} gesetzt")
+    befunde = testzahl_befunde(texte, real_count)
+    for befund in befunde:
+        warn(befund)
+    if not befunde:
+        ok("CLAUDE.md, CONTRIBUTING.md, AGENTS.md: Testzahl stimmt bzw. fehlt")
 
 
 def _check_readme_version(readme_file, readme, fix):

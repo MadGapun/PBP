@@ -19,10 +19,13 @@ import { useApp } from "@/app-context";
 import { berlinDayDiff, berlinTimeOfDay } from "@/lib/relativeDate";
 import { buildAnnualSalaryMetrics, gehaltsKacheln, grundlagenText } from "@/lib/gehaltsKennzahl";
 import { readinessWirdVomBlockGetragen, zeigeProfilKpi } from "@/lib/dashboardRegeln";
+import SchrittLeiste from "@/components/SchrittLeiste";
 import { punkteText, punkteWert, scoreText } from "@/lib/score";
 import { bewerbungenProWoche, KEIN_GEHALT, topStellen, WOCHEN_ANSICHTEN } from "@/lib/kennzahlen";
 import { FILTER_TOP_STELLEN, listenParameter } from "@/pages/JobsPage";
-import { createFileSignature, uploadDocumentFile } from "@/document-upload";
+import { createFileSignature, uploadDocumentFile, uploadEmailFile } from "@/document-upload";
+import { ablageWeg, ergebnisAusDokument, ergebnisAusMail, ergebnisMailDoppelt } from "@/lib/ablage";
+import AblageErgebnisse from "@/components/AblageErgebnisse";
 import { extractDroppedFiles } from "@/file-drop";
 import {
   Badge,
@@ -40,12 +43,12 @@ import {
   cn,
   extractEmailAddress,
   formatDate,
-  readinessTone,
 } from "@/utils";
 import AdaptiveHintBanner from "@/components/AdaptiveHintBanner";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
 import HinweisZone from "@/components/HinweisZone";
 import { STARTSATZ } from "@/lib/startsatz";
+import { CLAUDE_BEENDEN_WEG } from "@/lib/claudeBeenden";
 import { hinweisFuer } from "@/lib/hinweisZone";
 import { vorabNeu } from "@/lib/autoUpdate";
 import { neueLinieHinweis } from "@/lib/updateStand";
@@ -247,8 +250,6 @@ export default function DashboardPage() {
   // auf der Stellen-Seite (lib/gehaltsKennzahl), nicht eine zweite Kopie.
   const gehaltsKachel = gehaltsKacheln(salaryMetrics, "—");
   const lastSearchAt = chrome.searchStatus?.last_search || "";
-  const searchDaysAgo = Number(chrome.searchStatus?.days_ago);
-  const hasSearchDays = Number.isFinite(searchDaysAgo);
   const appliedCoverage = activeJobsCount > 0 ? applicationsCount / activeJobsCount : 0;
   const activeSourceCount = Number(chrome.workspace?.sources?.active || 0);
   const needsMoreSourcesTodo = activeJobsCount >= 3 && appliedCoverage >= 0.6 && activeSourceCount < 2;
@@ -315,27 +316,18 @@ export default function DashboardPage() {
   async function bereicheSpeichern(neu) {
     setBereiche(neu);
     try {
-      await fetch("/api/dashboard/bereiche", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bereiche: neu }),
-      });
-    } catch {
-      pushToast?.("Anordnung konnte nicht gespeichert werden.", "danger");
+      await putJson("/api/dashboard/bereiche", { bereiche: neu });
+    } catch (err) {
+      pushToast?.(`Anordnung nicht gespeichert: ${err.message}`, "danger");
     }
   }
 
   async function bereicheZuruecksetzen() {
     try {
-      const r = await fetch("/api/dashboard/bereiche", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ zuruecksetzen: true }),
-      });
-      const d = await r.json();
+      const d = await putJson("/api/dashboard/bereiche", { zuruecksetzen: true });
       setBereiche(d.bereiche || []);
-    } catch {
-      pushToast?.("Zurücksetzen fehlgeschlagen.", "danger");
+    } catch (err) {
+      pushToast?.(`Nicht zurückgesetzt: ${err.message}`, "danger");
     }
   }
 
@@ -414,8 +406,7 @@ export default function DashboardPage() {
                       </p>
                       <ol className="mt-1 ml-4 list-decimal space-y-0.5 text-muted">
                         <li>
-                          Claude Desktop <strong>komplett beenden</strong>: Rechtsklick auf das
-                          Claude-Symbol unten rechts in der Taskleiste → „Beenden"
+                          Claude Desktop <strong>komplett beenden</strong>: {CLAUDE_BEENDEN_WEG}
                           (Fenster schließen reicht nicht).
                         </li>
                         <li>Claude Desktop neu starten und einen Moment warten.</li>
@@ -522,9 +513,8 @@ export default function DashboardPage() {
     verbunden: mcpStand === "connected" ? true : mcpStand === "disconnected" ? false : null,
     hatProfil: Boolean(chrome.status?.has_profile),
     quellenAktiv: activeSourceCount,
-    letzteSucheAm: lastSearchAt,
-    sucheStatus: chrome.searchStatus?.status,
-    sucheTage: hasSearchDays ? searchDaysAgo : undefined,
+    // #1364: die Stufe der gemeinsamen Führung, keine eigene Grenze
+    fuehrung: chrome.workspace?.readiness,
     updateBekannt: updateInfo?.update_available && !updateSchonInstalliert
       ? { version: updateInfo.latest_version, url: updateInfo.release_url }
       : null,
@@ -591,49 +581,18 @@ export default function DashboardPage() {
             Nachfassaktionen". #976 verlangte, keine ZAEHLUNGEN zu
             wiederholen; das war zu eng gelesen. Eine Wiederholung
             ohne Zahl ist immer noch eine. */}
-        {readinessWirdVomBlockGetragen(workspaceReadiness.stage, offenAnzahl) ? null : (
+        {/* #1365: der aktuelle Schritt steht in der Schritt-Leiste (ganzer Weg, Hauptknopf, Weg mit Claude). Die Karte
+            darunter traegt nur noch die Empfehlungen; sie entfaellt weiter, wenn der Block "Offen" ihre Aussage traegt. */}
+        <SchrittLeiste ort="start" satz={!readinessWirdVomBlockGetragen(workspaceReadiness.stage, offenAnzahl)} />
+        {zeigeVollstaendigkeit || jobsWithoutDescription > 0 ? (
+          <p className="mt-2 flex flex-wrap gap-3 px-1 text-xs" data-schritt-zusatz>
+            {zeigeVollstaendigkeit ? <span className="text-muted">{profileCompleteness}% Profil vollständig</span> : null}
+            {jobsWithoutDescription > 0 ? <span className="text-amber">{jobsWithoutDescription} Treffer mit unsicherem Score</span> : null}
+          </p>
+        ) : null}
+        {readinessWirdVomBlockGetragen(workspaceReadiness.stage, offenAnzahl) || !(todoItems.length > 0 || workspaceTodos.length > 0) ? null : (
         <Card className="rounded-2xl">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={readinessTone(workspaceReadiness.tone)}>{workspaceReadiness.label || "Nächster Schritt"}</Badge>
-                {zeigeVollstaendigkeit ? (
-                  <span className="text-xs text-muted">{profileCompleteness}% Profil vollständig</span>
-                ) : null}
-                {jobsWithoutDescription > 0 ? (
-                  <span className="text-xs text-amber">{jobsWithoutDescription} Treffer mit unsicherem Score</span>
-                ) : null}
-              </div>
-              {/* #976 Befund 1 / #984: vier Etiketten fuer eine Aussage
-                  (Badge, Kicker, Headline, Beschreibung). Der Kicker
-                  erklaerte die Karte, das Badge wiederholte das Thema,
-                  die Beschreibung sagte die Headline in anderen Worten.
-                  Uebrig bleibt, was Information traegt: die Aussage und
-                  die Aktion daneben. */}
-              <h2 className="mt-3 text-base font-semibold text-ink">{workspaceReadiness.headline || "Weiter im Prozess"}</h2>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              {/* #1371: bei "Jobsuche erneuern" dieselbe Hauptaktion wie der Banner
-                  (Suche in PBP); der Weg über Claude steht daneben. */}
-              {workspaceReadiness.stage === "jobsuche_erneuern" ? (
-                <>
-                  <Button size="sm" variant="secondary" onClick={() => startJobsuche()}>
-                    Jobsuche in PBP starten
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => runWorkspaceAction(workspaceReadiness)}>
-                    {workspaceReadiness.action_label}
-                  </Button>
-                </>
-              ) : workspaceReadiness.action_label && workspaceReadiness.action_target !== "dashboard" ? (
-                <Button size="sm" variant="secondary" onClick={() => runWorkspaceAction(workspaceReadiness)}>
-                  {workspaceReadiness.action_label}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
-          {(todoItems.length > 0 || workspaceTodos.length > 0) && (
-            <div className="mt-4 grid gap-2">
+            <div className="grid gap-2">
               {todoItems.map((todo) => (
                 <div
                   key={todo.id}
@@ -677,7 +636,6 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
-          )}
         </Card>
         )}
       </>
@@ -1178,28 +1136,49 @@ function DashboardDocumentImport({ pushToast, refreshChrome }) {
   const fileRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  // #1459: je Datei, was PBP erkannt hat und was als Naechstes kommt (statt nur "3 Dokumente hochgeladen").
+  const [ablage, setAblage] = useState([]);
 
   async function processFiles(files) {
     if (!files?.length) return;
     setUploading(true);
-    let count = 0;
+    const ergebnisse = [];
     try {
       const signatures = new Set();
       for (const file of files) {
         const sig = createFileSignature(file);
         if (signatures.has(sig)) continue;
         signatures.add(sig);
-        await uploadDocumentFile(file);
-        count++;
-      }
-      if (count > 0) {
-        pushToast(`${count} Dokument${count > 1 ? "e" : ""} hochgeladen`, "success");
-        await refreshChrome({ forceReload: true });
+        // #1459: eine Mail geht ueber den Mail-Weg (Zuordnung, Kontakt, Anhaenge), egal wo sie abgelegt wird.
+        if (ablageWeg(file.name) === "mail") {
+          try {
+            ergebnisse.push(ergebnisAusMail(file.name, await uploadEmailFile(file)));
+          } catch (err) {
+            if (err?.status === 409) ergebnisse.push(ergebnisMailDoppelt(file.name, err));
+            else throw err;
+          }
+        } else {
+          ergebnisse.push(ergebnisAusDokument(file.name, await uploadDocumentFile(file)));
+        }
       }
     } catch (err) {
-      pushToast(`Upload-Fehler: ${err.message}`, "danger");
+      pushToast(`Nicht alles abgelegt: ${err.message}`, "danger");
     } finally {
       setUploading(false);
+      if (ergebnisse.length) {
+        setAblage(ergebnisse);
+        await refreshChrome({ forceReload: true });
+      }
+    }
+  }
+
+  // #1459: PBP raet nicht — bei "nicht sicher" waehlt der Mensch die Art, erst dann kommt der naechste Schritt.
+  async function artGewaehlt(ergebnis, wahl) {
+    try {
+      if (ergebnis.dokumentId) await putJson(`/api/document/${ergebnis.dokumentId}/doc-type`, { doc_type: wahl.typ });
+      setAblage((liste) => liste.map((e) => (e === ergebnis ? { ...e, art: wahl.art, typ: wahl.typ, sicher: true } : e)));
+    } catch (err) {
+      pushToast(`Art nicht gespeichert: ${err.message}`, "danger");
     }
   }
 
@@ -1212,7 +1191,7 @@ function DashboardDocumentImport({ pushToast, refreshChrome }) {
         </div>
         <div className="flex items-center gap-2">
           <EmailUploadButton pushToast={pushToast} />
-          <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.doc,.txt,.csv,.json,.xml,.rtf,.pptx,.xlsx,.odt,.odp,.ods" className="hidden"
+          <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.doc,.txt,.csv,.json,.xml,.rtf,.pptx,.xlsx,.odt,.odp,.ods,.eml,.msg" className="hidden"
             onChange={async (e) => { await processFiles(Array.from(e.target.files || [])); if (fileRef.current) fileRef.current.value = ""; }} />
           <Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()} disabled={uploading}>
             {uploading ? "Importiere..." : "Dateien auswählen"}
@@ -1228,8 +1207,9 @@ function DashboardDocumentImport({ pushToast, refreshChrome }) {
         onDragLeave={(e) => { e.preventDefault(); if (e.currentTarget.contains(e.relatedTarget)) return; setDragActive(false); }}
         onDrop={async (e) => { e.preventDefault(); setDragActive(false); const files = await extractDroppedFiles(e.dataTransfer); await processFiles(files); }}
       >
-        {dragActive ? "Loslassen zum Hochladen" : "Dokumente oder E-Mails per Drag & Drop hier ablegen"}
+        {dragActive ? "Loslassen zum Hochladen" : "Stellenanzeigen, Lebensläufe, Zeugnisse oder E-Mails hier ablegen — PBP sagt dir, was es erkannt hat"}
       </div>
+      <AblageErgebnisse ergebnisse={ablage} onArtGewaehlt={artGewaehlt} onSchliessen={() => setAblage([])} />
     </Card>
   );
 }

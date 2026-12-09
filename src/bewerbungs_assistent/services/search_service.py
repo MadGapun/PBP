@@ -10,6 +10,10 @@ logger = logging.getLogger(__name__)
 # #1371: EINE Grenze fuer "die Suche ist ueberfaellig". Karte, Banner und der
 # Satz fuer Claude lesen den Status von hier, nicht von einer eigenen Zahl.
 SUCHE_DRINGEND_NACH_TAGEN = 7
+# #1364 (Entscheidung nach der Empfehlung im Issue): zwei Stufen. Ab einem
+# Tag ist die Suche "veraltet" - ein ruhiger Hinweis, neue Stellen koennten
+# da sein; ab SUCHE_DRINGEND_NACH_TAGEN wird sie zum Hauptknopf der Fuehrung.
+SUCHE_RUHIG_AB_TAGEN = 1
 
 
 def alter_der_suche_text(days_ago) -> str:
@@ -39,7 +43,8 @@ def get_search_status(last_search_at: str | None, now: datetime | None = None) -
     except (ValueError, TypeError):
         return {"last_search": last_search_at, "days_ago": None, "status": "unbekannt"}
 
-    status = "aktuell" if days == 0 else "veraltet" if days < SUCHE_DRINGEND_NACH_TAGEN else "dringend"
+    status = ("aktuell" if days < SUCHE_RUHIG_AB_TAGEN
+              else "veraltet" if days < SUCHE_DRINGEND_NACH_TAGEN else "dringend")
     return {"last_search": last_search_at, "days_ago": days, "status": status}
 
 

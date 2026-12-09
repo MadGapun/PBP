@@ -11,9 +11,9 @@
  * gruppiert nach Faelligkeit, bedienbar aus der Zeile.
  */
 import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
-import { Button, useDialogFokus } from "@/components/ui";
+import { Button, DatumFeld, useDialogFokus } from "@/components/ui";
 import { Check, ClipboardCopy, Clock3, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { api, deleteRequest, postJson } from "@/api";
+import { api, deleteRequest, patchJson, postJson, putJson } from "@/api";
 import { AppContext } from "@/app-context";
 import { datumText, klartext } from "@/lib/anzeige";
 import { SPRUNG_WORT } from "@/lib/wege";
@@ -46,26 +46,6 @@ const HERKUNFT_BADGE = {
 function kennung(e) {
   const art = (HERKUNFT_BADGE[e?.herkunft] || ["Eintrag"])[0];
   return `${art} ${e?.id || "?"}`;
-}
-
-async function putJson(url, body) {
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${res.status}`);
-  return res.json();
-}
-
-async function patchJson(url, body) {
-  const res = await fetch(url, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${res.status}`);
-  return res.json();
 }
 
 export default function TasksPage() {
@@ -246,11 +226,14 @@ export default function TasksPage() {
         <div className="flex shrink-0 items-center gap-1">
           {e.herkunft !== "termin" && e.status !== "erledigt" && (
             <>
-              <input
-                type="date"
-                title="Verschieben"
+              <DatumFeld
+                beimVerlassen
+                value=""
+                title="Verschieben (TT.MM.JJJJ, dann Enter)"
+                aria-label="Verschieben auf"
                 className="w-[7.5rem] rounded border border-white/10 bg-shell/60 px-1 py-0.5 text-xs text-muted"
-                onChange={(ev) => verschieben(e, ev.target.value)}
+                onClick={(ev) => ev.stopPropagation()}
+                onChange={(iso) => verschieben(e, iso)}
               />
               <button aria-label="Hinfällig (gegenstandslos geworden)"
                 onClick={() => aktion(e, "hinfaellig")}
@@ -353,8 +336,8 @@ ${e.claude_prompt}`
             className="rounded-lg border border-white/10 bg-shell/60 px-3 py-2 text-sm text-ink outline-none focus:border-teal/40"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <input type="date" value={neuFaellig}
-              onChange={(e) => setNeuFaellig(e.target.value)}
+            <DatumFeld value={neuFaellig} aria-label="Fällig am"
+              onChange={(iso) => setNeuFaellig(iso)}
               className="rounded-lg border border-white/10 bg-shell/60 px-2 py-1.5 text-sm text-ink" />
             <select value={neuBewerbung}
               onChange={(e) => setNeuBewerbung(e.target.value)}

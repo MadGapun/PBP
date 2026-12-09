@@ -7,13 +7,13 @@
     "url": "https://github.com/MadGapun/PBP",
     "source": "github"
   },
-  "version": "1.8.14",
+  "version": "1.9.0-beta.1",
   "websiteUrl": "https://github.com/MadGapun/PBP",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "bewerbungs-assistent",
-      "version": "1.8.14",
+      "version": "1.9.0-beta.1",
       "transport": {
         "type": "stdio"
       },

@@ -135,6 +135,10 @@ class ApiRequestLoggingMiddleware:
 
 app.add_middleware(ApiRequestLoggingMiddleware)
 
+# #1338: eine Kennung (Bewerbung, Aufgabe) aus einem anderen Profil gilt als unbekannt.
+from .services.profilgrenze import ProfilgrenzeMiddleware  # noqa: E402
+app.add_middleware(ProfilgrenzeMiddleware, db_getter=lambda: _db)
+
 # #1093: ist die Datenbank NEUER als dieses Programm (ein Update hat sie umgestellt, dieser Prozess laeuft noch in
 # der alten Fassung), schreibt dieser Prozess nichts mehr. Vor dem lokalen Zugriff eingehaengt = danach geprueft.
 from .services.schema_schutz import SchemaSchutzMiddleware  # noqa: E402
@@ -145,6 +149,7 @@ app.add_middleware(SchemaSchutzMiddleware, db_getter=lambda: _db)
 # text/plain) das Profil ueberschreiben, Ordner einlesen, die Datenbank
 # leeren und den Deinstaller starten. Zuletzt hinzugefuegt = zuerst geprueft.
 from .services.lokaler_zugriff import LokalerZugriffMiddleware  # noqa: E402
+from .services import profilgrenze as _pg  # noqa: E402  #1338
 app.add_middleware(LokalerZugriffMiddleware)
 
 
@@ -229,6 +234,12 @@ def _build_workspace_summary() -> dict:
     # seinen naechsten Schritt liest.
     from .services.workspace_service import workspace_aus_db
     summary = workspace_aus_db(_db)
+    # #1370: Elwosa liest dieselbe Fuehrung und meldet einen abgeschlossenen Schritt (einmal je Wechsel).
+    try:
+        from .services import elwosa as _elwosa
+        _elwosa.schritt_melden(_db, summary.get("readiness"))
+    except Exception as exc:  # pragma: no cover - die Zusammenfassung darf daran nie scheitern
+        logger.debug("Elwosa-Schrittmeldung: %s", exc)
     # #683: ueberfaellige offene Aufgaben fuer die Dashboard-Warnung
     try:
         summary["ueberfaellige_aufgaben"] = _db.get_overdue_tasks()
@@ -298,7 +309,7 @@ def _build_live_update_token_payload() -> dict:
     return {
         "token": token,
         "profile_id": profile_id or None,
-        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "generated_at": _uhr.jetzt(),  # #1399
     }
 
 
@@ -676,6 +687,10 @@ async def api_add_position(request: Request):
         return JSONResponse({"error": "Firma ist ein Pflichtfeld"}, status_code=400)
     if not data.get("title", "").strip():
         return JSONResponse({"error": "Titel ist ein Pflichtfeld"}, status_code=400)
+    from .services import datum_pruefung as _dp
+    falsch = _dp.station_fehler(_db, data)  # #1339: Ende vor Beginn
+    if falsch:
+        return JSONResponse({"error": falsch}, status_code=400)
     pid = _db.add_position(data)
     return {"status": "ok", "id": pid}
 
@@ -737,6 +752,10 @@ async def api_add_skill(request: Request):
 async def api_update_position(position_id: str, request: Request):
     data = await request.json()
     profile_id = _get_active_profile_id()
+    from .services import datum_pruefung as _dp
+    falsch = _dp.station_fehler(_db, data, position_id)  # #1339: Ende vor Beginn
+    if falsch:
+        return JSONResponse({"error": falsch}, status_code=400)
     if not profile_id or not _db.update_position(position_id, data, profile_id=profile_id):
         return JSONResponse({"error": "Position nicht gefunden"}, status_code=404)
     return {"status": "ok"}
@@ -770,6 +789,10 @@ async def api_delete_education(education_id: str):
 @app.put("/api/skill/{skill_id}")
 async def api_update_skill(skill_id: str, request: Request):
     data = await request.json()
+    # #1379: eine Aenderung im Dashboard ist eine Einschaetzung des Menschen. Ein mitgeschicktes
+    # `eingeschaetzt: 0` (die Karte schickt den ganzen Skill zurueck) darf das nicht ueberschreiben.
+    if isinstance(data, dict) and not data.get("eingeschaetzt"):
+        data.pop("eingeschaetzt", None)
     profile_id = _get_active_profile_id()
     if not profile_id or not _db.update_skill(skill_id, data, profile_id=profile_id):
         return JSONResponse({"error": "Skill nicht gefunden"}, status_code=404)
@@ -1996,12 +2019,24 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     notes = [e for e in events if e.get("status") == "notiz" or (e.get("notes") and not e.get("status"))]
 
     # Build unified chronological entries (kompletter Zeitstrahl)
+    # #1417 T2: das Blatt geht in die Mappe zum Gespraech — Woerter statt
+    # Schluessel, deutsches Datum, Gehalt mit Tausenderpunkt und Waehrung.
+    from .services.anzeigenamen import (
+        bewerbungsart_text, datum_text, gehalt_text, quelle_text, status_text, tage_text,
+    )
+
+    def _notiz(e):
+        # Aeltere Eintraege tragen die Umschrift aus der Datenbank.
+        import re as _re
+        return _re.sub(r"^Dokument verkn(?:ue|ü)pft", "Dokument verknüpft",
+                       e.get("notes") or e.get("description") or "")
+
     entries = []
     for e in events:
         entries.append({
             "date": e.get("event_date", ""),
             "type": "Status" if e.get("status") and e.get("status") != "notiz" else "Notiz",
-            "text": (f"{e.get('status', '')}: " if e.get("status") and e.get("status") != "notiz" else "") + (e.get("notes") or e.get("description") or ""),
+            "text": (f"{status_text(e.get('status'))}: " if e.get("status") and e.get("status") != "notiz" else "") + _notiz(e),
         })
     for em in emails:
         direction = "Eingehend" if em.get("direction") == "eingang" else "Ausgehend"
@@ -2021,7 +2056,7 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     # ── HTML rendern ────────────────────────────────────────────────
     title = _esc(str(app_data.get("title", "Bewerbung")))
     company = _esc(str(app_data.get("company", "")))
-    status = _esc(str(app_data.get("status", "")))
+    status = _esc(status_text(app_data.get("status", "")))
     applied_at = app_data.get("applied_at", "")
     from .services.web_adresse import web_adresse_oder_leer  # v1.7.145
     url = _esc(web_adresse_oder_leer(
@@ -2031,11 +2066,11 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
         return f"""<div class="stat"><div class="stat-label">{_esc(label)}</div><div class="stat-value">{_esc(str(value))}</div>{f'<div class="stat-hint">{_esc(hint)}</div>' if hint else ''}</div>"""
 
     stats_blocks = [
-        _stat("Bewerbung gesendet", applied_at[:10] if applied_at else "—",
-              f"vor {days_since_applied} Tagen" if days_since_applied is not None else None),
+        _stat("Bewerbung gesendet", datum_text(applied_at) if applied_at else "—",
+              f"vor {tage_text(days_since_applied)}" if days_since_applied is not None else None),
         _stat("Letzte Aktivität", last_activity.strftime("%d.%m.%Y") if last_activity else "—",
-              f"vor {days_since_activity} Tagen" if days_since_activity is not None else None),
-        _stat("Reaktionszeit", f"{response_days} Tage" if response_days is not None else "Noch keine Reaktion",
+              f"vor {tage_text(days_since_activity)}" if days_since_activity is not None else None),
+        _stat("Reaktionszeit", tage_text(response_days) if response_days is not None else "Noch keine Reaktion",
               first_response_dt.strftime("%d.%m.%Y") if first_response_dt else None),
         _stat("Aktueller Status", status, None),
         _stat("Status-Wechsel", str(len(status_changes))),
@@ -2043,7 +2078,7 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
         _stat("Termine", str(len(meetings))),
         _stat("Dokumente", str(len(documents))),
         _stat("Notizen", str(len(notes))),
-        _stat("Timeline-Eintraege", str(len(entries))),
+        _stat("Einträge im Verlauf", str(len(entries))),
     ]
 
     stats_html = '<div class="stat-grid">' + "".join(stats_blocks) + "</div>"
@@ -2053,9 +2088,9 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     if status_changes:
         history_html = "<h2>Status-Historie</h2><ol class='status-history'>"
         for ev in status_changes:
-            d = ev.get("event_date", "")[:10] or "—"
-            st = _esc(str(ev.get("status", "")))
-            note = _esc(str(ev.get("notes") or ev.get("description") or ""))
+            d = datum_text(ev.get("event_date", "")) or "—"
+            st = _esc(status_text(ev.get("status", "")))
+            note = _esc(_notiz(ev))
             history_html += f"<li><strong>{d}</strong> — <span class='badge'>{st}</span>"
             if note:
                 history_html += f"<div class='note-text'>{note}</div>"
@@ -2065,14 +2100,14 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     # Chronologie (komplett)
     rows_html = ""
     for e in entries:
-        rows_html += f"<tr><td class='date-col'>{_esc(e['date'][:10] if e['date'] else '-')}</td><td><strong>{_esc(e['type'])}</strong></td><td>{_esc(e['text'])}</td></tr>\n"
+        rows_html += f"<tr><td class='date-col'>{_esc(datum_text(e['date']) if e['date'] else '-')}</td><td><strong>{_esc(e['type'])}</strong></td><td>{_esc(e['text'])}</td></tr>\n"
 
     # E-Mails-Block
     emails_html = ""
     if emails:
         emails_html = "<h2>E-Mail-Korrespondenz</h2><table><tr><th>Datum</th><th>Richtung</th><th>Von / An</th><th>Betreff</th></tr>"
         for em in sorted(emails, key=lambda x: x.get("received_at") or x.get("sent_date") or ""):
-            d = (em.get("received_at") or em.get("sent_date") or "")[:10]
+            d = datum_text(em.get("received_at") or em.get("sent_date") or "")
             direction = "Eingehend" if em.get("direction") == "eingang" else "Ausgehend"
             partner = em.get("sender") if em.get("direction") == "eingang" else em.get("recipients")
             emails_html += f"<tr><td class='date-col'>{_esc(d)}</td><td>{_esc(direction)}</td><td>{_esc(partner or '')}</td><td>{_esc(em.get('subject') or '(Kein Betreff)')}</td></tr>"
@@ -2083,7 +2118,7 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     if meetings:
         meetings_html = "<h2>Termine</h2><table><tr><th>Datum</th><th>Titel</th><th>Plattform</th></tr>"
         for m in sorted(meetings, key=lambda x: x.get("meeting_date") or ""):
-            d = (m.get("meeting_date") or "")[:10]
+            d = datum_text(m.get("meeting_date") or "")
             meetings_html += f"<tr><td class='date-col'>{_esc(d)}</td><td>{_esc(m.get('title') or 'Termin')}</td><td>{_esc(m.get('platform') or '—')}</td></tr>"
         meetings_html += "</table>"
 
@@ -2092,8 +2127,8 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     if documents:
         docs_html = "<h2>Verknüpfte Dokumente</h2><table><tr><th>Datei</th><th>Typ</th><th>Hinzugefügt</th></tr>"
         for d in documents:
-            created = (d.get("created_at") or "")[:10]
-            docs_html += f"<tr><td>{_esc(d.get('filename') or '')}</td><td>{_esc(d.get('doc_type') or '—')}</td><td class='date-col'>{_esc(created)}</td></tr>"
+            created = datum_text(d.get("created_at") or "")
+            docs_html += f"<tr><td>{_esc(d.get('filename') or '')}</td><td>{_esc(_document_type_label(d.get('doc_type')) if d.get('doc_type') else '—')}</td><td class='date-col'>{_esc(created)}</td></tr>"
         docs_html += "</table>"
 
     # Notizen-Block
@@ -2101,8 +2136,8 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
     if notes:
         notes_html = "<h2>Notizen</h2><div class='notes'>"
         for n in notes:
-            d = (n.get("event_date") or "")[:10]
-            text = _esc(n.get("notes") or n.get("description") or "")
+            d = datum_text(n.get("event_date") or "")
+            text = _esc(_notiz(n))
             notes_html += f"<div class='note'><div class='note-date'>{d}</div><div class='note-text'>{text}</div></div>"
         notes_html += "</div>"
 
@@ -2113,9 +2148,9 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
         if job and job.get("location"):
             job_html += f"<dt>Standort</dt><dd>{_esc(job['location'])}</dd>"
         if job and job.get("source"):
-            job_html += f"<dt>Quelle</dt><dd>{_esc(job['source'])}</dd>"
+            job_html += f"<dt>Quelle</dt><dd>{_esc(quelle_text(job['source']))}</dd>"
         if job and job.get("salary_min"):
-            sal = f"{job.get('salary_min')}{' – ' + str(job.get('salary_max')) if job.get('salary_max') else ''}"
+            sal = gehalt_text(job.get("salary_min"), job.get("salary_max"))
             job_html += f"<dt>Gehalt</dt><dd>{_esc(sal)}</dd>"
         if url:
             job_html += f"<dt>Link</dt><dd><a href='{url}'>{url[:80]}</a></dd>"
@@ -2130,7 +2165,7 @@ def _render_application_print_html(app_id, app_row, profile_id, _esc):
             )
             job_html += f"<dt>Ansprechpartner</dt><dd>{_esc(contact_partner)}{mail_link}</dd>"
         if app_data.get("bewerbungsart"):
-            job_html += f"<dt>Bewerbungsart</dt><dd>{_esc(app_data['bewerbungsart'])}</dd>"
+            job_html += f"<dt>Bewerbungsart</dt><dd>{_esc(bewerbungsart_text(app_data['bewerbungsart']))}</dd>"
         if app_data.get("lebenslauf_variante"):
             job_html += f"<dt>Lebenslauf</dt><dd>{_esc(app_data['lebenslauf_variante'])}</dd>"
         job_html += "</dl>"
@@ -2156,7 +2191,7 @@ h2 {{ font-size: 1.1rem; margin-top: 1.8rem; margin-bottom: 0.6rem;
 .stat-label {{ font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em;
                color: #718096; margin-bottom: 0.2rem; }}
 .stat-value {{ font-size: 1.05rem; font-weight: 600; color: #2d3748; }}
-.stat-hint {{ font-size: 0.72rem; color: #a0äc0; margin-top: 0.15rem; }}
+.stat-hint {{ font-size: 0.72rem; color: rgb(160 174 192); margin-top: 0.15rem; }}
 table {{ width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 0.4rem; }}
 th, td {{ text-align: left; padding: 0.5rem 0.7rem; border-bottom: 1px solid #edf2f7; vertical-align: top; }}
 th {{ background: #edf2f7; font-weight: 600; color: #2d3748; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }}
@@ -2171,13 +2206,13 @@ ol.status-history li::before {{ content: counter(step); display: inline-block;
           border-radius: 4px; font-size: 0.78rem; font-weight: 500; }}
 .note-text {{ margin-top: 0.3rem; margin-left: 2.2rem; color: #4a5568; font-style: italic; font-size: 0.85rem; }}
 .notes .note {{ background: #fffaf0; border-left: 3px solid #ed8936; padding: 0.5rem 0.8rem; margin-bottom: 0.6rem; border-radius: 0 4px 4px 0; }}
-.notes .note-date {{ font-size: 0.75rem; color: #a0äc0; margin-bottom: 0.2rem; font-variant-numeric: tabular-nums; }}
+.notes .note-date {{ font-size: 0.75rem; color: rgb(160 174 192); margin-bottom: 0.2rem; font-variant-numeric: tabular-nums; }}
 .notes .note-text {{ margin: 0; color: #2d3748; font-style: normal; font-size: 0.88rem; }}
 dl.kv {{ display: grid; grid-template-columns: 9rem 1fr; gap: 0.4rem 1rem; margin: 0.5rem 0; }}
 dl.kv dt {{ color: #718096; font-size: 0.85rem; }}
 dl.kv dd {{ margin: 0; color: #2d3748; font-size: 0.9rem; }}
 a {{ color: #3182ce; }}
-.footer {{ margin-top: 2.5rem; font-size: 0.72rem; color: #a0äc0;
+.footer {{ margin-top: 2.5rem; font-size: 0.72rem; color: rgb(160 174 192);
            border-top: 1px solid #edf2f7; padding-top: 0.6rem; text-align: center; }}
 @media print {{
   body {{ padding: 1cm; max-width: none; }}
@@ -2191,7 +2226,7 @@ a {{ color: #3182ce; }}
 <header>
   <h1>Bewerbungsprotokoll</h1>
   <p class="subtitle"><strong>{title}</strong> bei {company}</p>
-  <p class="meta">ID {_esc(app_id[:8])} | Erstellt {datetime.now().strftime('%d.%m.%Y %H:%M')}</p>
+  <p class="meta">Kennung {_esc(app_id[:8])} | Erstellt {datetime.now().strftime('%d.%m.%Y %H:%M')}</p>
 </header>
 
 <h2>Kennzahlen</h2>
@@ -2209,10 +2244,10 @@ a {{ color: #3182ce; }}
 
 {docs_html}
 
-<h2>Vollständige Chronologie ({len(entries)} Eintraege)</h2>
+<h2>Vollständige Chronologie ({len(entries)} {'Eintrag' if len(entries) == 1 else 'Einträge'})</h2>
 <table>
 <tr><th>Datum</th><th>Typ</th><th>Beschreibung</th></tr>
-{rows_html if rows_html else '<tr><td colspan="3" style="text-align:center;color:#a0äc0;">Keine Einträge.</td></tr>'}
+{rows_html if rows_html else '<tr><td colspan="3" style="text-align:center;color:rgb(160 174 192);">Keine Einträge.</td></tr>'}
 </table>
 
 <div class="footer">Erstellt von PBP Bewerbungs-Assistent — {datetime.now().strftime('%d.%m.%Y %H:%M')}</div>
@@ -2478,7 +2513,10 @@ def _render_termine_ics(app_data: dict, meetings: list) -> str:
     ]
     for i, m in enumerate(meetings):
         start = _ics_dt(m.get("meeting_date"))
-        end = _ics_dt(m.get("meeting_end")) or start
+        # #1339: ohne Ende Beginn + Dauer (Vorgabe eine Stunde), nie DTEND = DTSTART
+        from .services.termin_zeit import ende_fuer_kalender as _ende_fk
+        end = _ics_dt(m.get("meeting_end")) or _ics_dt(
+            _ende_fk(m.get("meeting_date"), None, m.get("duration_minutes"))) or start
         if not start:
             continue
         uid = f"{app_data.get('id', 'app')[:8]}-meeting-{i}@pbp"
@@ -3126,6 +3164,8 @@ async def api_add_application(request: Request):
     force = bool(data.pop("force", False))
     erg = _lz.anlegen(_db, data, force=force)
     if not erg["ok"]:
+        if erg["grund"] == "datum":  # #1339: Rueckfrage, `datum_bestaetigt: true` speichert
+            return JSONResponse({"error": erg["fehler"], "datum_rueckfrage": erg["rueckfrage_datum"]}, status_code=409)
         if erg["grund"] == "duplikat":
             return JSONResponse({
                 "error": erg["fehler"] + " Trotzdem anlegen, wenn es eine eigene, neue Bewerbung ist.",
@@ -3378,6 +3418,12 @@ async def api_update_application(app_id: str, request: Request):
     ).fetchone()
     if not app_row:
         return JSONResponse({"error": "Bewerbung nicht gefunden"}, status_code=404)
+    if data.get("applied_at") and not data.get("datum_bestaetigt"):
+        # #1339: dieselbe Datumspruefung wie im Chat
+        from .services import datum_pruefung as _bd
+        frage = _bd.rueckfrage(data.get("applied_at"))
+        if frage:
+            return JSONResponse({"error": frage, "datum_rueckfrage": frage}, status_code=409)
 
     changes = []
     for field in allowed:
@@ -4740,8 +4786,10 @@ def api_meetings_calendar(days: int = 90):
     # Also include past meetings (last 30 days) for context
     conn = _db.connect()
     pid = _db.get_active_profile_id()
-    past_cutoff = (datetime.now() - timedelta(days=30)).isoformat()
-    now = datetime.now().isoformat()
+    # #1399: Termine stehen in Ortszeit ohne Zone - verglichen wird mit der Uhr der Termine.
+    from .services import termin_zeit as _tz
+    past_cutoff = _tz._format(datetime.now().replace(microsecond=0) - timedelta(days=30))
+    now = _tz.jetzt_lokal()
     past_rows = conn.execute(
         """SELECT m.*, a.title as app_title, a.company as app_company
            FROM application_meetings m
@@ -5573,6 +5621,39 @@ def api_dismiss_reasons():
     return zeilen
 
 
+@app.get("/api/weiterverbreiter")
+def api_weiterverbreiter():
+    """#1125: die Liste der Kopier-Seiten (eingebaut mit Beleg + eigene) und Vorschlaege aus dem Titel-Muster."""
+    from .services import weiterverbreiter as _wv
+    return {"eintraege": _wv.liste(_db), "vorschlaege": _wv.vorschlaege(_db), "min_grund": _wv.MIN_GRUND}
+
+
+@app.post("/api/weiterverbreiter")
+async def api_weiterverbreiter_aendern(request: Request):
+    """#1125: eine Aenderung an der Liste. `aktion`: hinzufuegen (name, grund) | abschalten | einschalten |
+    entfernen (name) | neu_pruefen. Wirkt auf neue Treffer; bestehende nur ueber `neu_pruefen`."""
+    from .services import weiterverbreiter as _wv
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    aktion = str(data.get("aktion") or "")
+    name = str(data.get("name") or "")
+    if aktion == "hinzufuegen":
+        erg = _wv.hinzufuegen(_db, name, str(data.get("grund") or ""))
+    elif aktion in ("abschalten", "einschalten"):
+        erg = _wv.schalten(_db, name, aktion == "einschalten")
+    elif aktion == "entfernen":
+        erg = _wv.entfernen(_db, name)
+    elif aktion == "neu_pruefen":
+        erg = _wv.neu_pruefen(_db)
+    else:
+        return JSONResponse({"status": "fehler", "fehler": "Unbekannte Aktion."}, status_code=400)
+    if erg.get("status") == "fehler":
+        return JSONResponse(erg, status_code=400)
+    return erg
+
+
 @app.post("/api/dismiss-reasons")
 async def api_add_dismiss_reason(request: Request):
     """Add a custom dismiss reason (#108)."""
@@ -5762,7 +5843,7 @@ async def api_update_task(task_id: str, request: Request):
     ok = _db.update_task(task_id, daten)
     if not ok:
         return JSONResponse({"error": "Nicht gefunden"}, status_code=404)
-    return {"status": "ok", "task": _db.get_task(task_id)}
+    return {"status": "ok", "task": _pg.aufgabe_des_aktiven_profils(_db, task_id)}
 
 
 @app.post("/api/tasks/{task_id}/hinfaellig")
@@ -6256,7 +6337,7 @@ async def api_upload_document(
         from .services.email_service import status_angebot
         aktuell = None
         if linked_app:
-            app_row = _db.get_application(linked_app)
+            app_row = _pg.bewerbung_des_aktiven_profils(_db, linked_app)
             aktuell = (app_row or {}).get("status")
         erkannt = {
             "status": email_context.get("detected_status"),
@@ -7386,10 +7467,42 @@ def api_jobsuche_browser_quellen():
     from .services.search_service import aktive_quellen
     auswahl = aktive_quellen(_db) or []
     eintraege = browser_handoff.browser_quellen(_db, auswahl=auswahl)
+    # #1367: der Weg ohne Claude — je Quelle die Suche der Boerse mit dem
+    # ersten eigenen Suchbegriff (dieselbe Adresse wie im Auftrag an Claude).
+    from .job_scraper.handoff import build_handoff
+    ersatz = browser_handoff._suchkriterien_begriffe(_db)
+    for e in eintraege:
+        begriff = ((e.get("suchbegriffe") or ersatz or [""])[0])
+        try:
+            paket = build_handoff(e["key"], begriff)
+        except Exception:  # pragma: no cover - ein fehlender Link stoppt die Karte nicht
+            paket = {}
+        e["such_link"] = paket.get("url", "") if paket.get("status") == "handoff" else ""
+    # #1367: ausstehend seit dem letzten Suchlauf, und ob der Mensch den Teil uebersprungen hat
+    from .services.workspace_service import browser_stand
+    stand = browser_stand(_db, _db.get_profile_setting("last_search_at"), auswahl=auswahl)
     # #1436: Einklapp-Zustand der Karte und der Auftrag "Suche pflegen mit Claude".
     return {"quellen": eintraege, "prompt": browser_handoff.prompt(eintraege),
+            "ausstehend": stand["keys"], "uebersprungen": stand["uebersprungen"],
             "offen": browser_handoff.karte_offen(_db),
             "pflege_prompt": browser_handoff.pflege_prompt(browser_handoff.pflegbare_quellen(_db, auswahl=auswahl))}
+
+
+@app.put("/api/jobsuche/browser-quellen/ueberspringen")
+async def api_jobsuche_browser_quellen_ueberspringen(request: Request):
+    """Den Browser-Teil der Suche fuer den aktuellen Suchlauf ueberspringen (#1367).
+
+    Gilt bis zum naechsten Suchlauf; `ueberspringen: false` nimmt es zurueck.
+    """
+    from .services.workspace_service import browser_ueberspringen
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("ueberspringen"), bool):
+        return JSONResponse({"error": "ueberspringen muss true oder false sein"}, status_code=400)
+    stand = browser_ueberspringen(_db, body["ueberspringen"])
+    return {"status": "ok", "uebersprungen": stand["uebersprungen"], "offen": stand["offen"]}
 
 
 @app.put("/api/jobsuche/browser-quellen/offen")
@@ -7582,7 +7695,7 @@ async def api_follow_up_reschedule(follow_up_id: str, payload: dict = Body(...))
 @app.post("/api/applications/{app_id}/adopt-position")
 async def api_adopt_position(app_id: str, payload: dict = Body(default={})):
     """Uebernimm Stelle/Firma als neue Profil-Position. #455 / v1.5.7"""
-    app_row = _db.get_application(app_id)
+    app_row = _pg.bewerbung_des_aktiven_profils(_db, app_id)
     if not app_row:
         return JSONResponse({"error": "application_not_found"}, status_code=404)
     if not app_row.get("title") or not app_row.get("company"):
@@ -7627,9 +7740,15 @@ def api_salary_stats():
 
 @app.get("/api/next-steps")
 def api_next_steps():
-    """Get personalized next action recommendations."""
-    steps = _db.get_next_steps()
-    return {"steps": steps}
+    """Der naechste Schritt aus der EINEN Rechnung (#1364).
+
+    Bis 1.8 lieferte der Endpunkt eine dritte, eigene Liste
+    (`database.get_next_steps`), die keine Oberflaeche aufrief. Jetzt liefert
+    er die Fuehrung aus `services/workspace_service.py` — dieselbe wie Karte,
+    Schritt-Leiste und `profil_status`.
+    """
+    from .services.workspace_service import fuehrung_aus_db
+    return {"readiness": fuehrung_aus_db(_db)}
 
 
 @app.get("/api/rejection-patterns")
@@ -8857,7 +8976,14 @@ async def api_link_app_job(app_id: str, request: Request):
         version_label=data.get("version_label") or "",
         is_primary=bool(data.get("is_primary", False)),
     )
-    return {"status": "linked", "id": link_id}
+    # 1.9.0 (#1324): die Notizen der Stelle gehen mit, wie beim Anlegen; nichts doppelt.
+    uebernommen = 0
+    try:
+        from .services import stellen_notizen as _sn
+        uebernommen = _sn.in_bewerbung_uebernehmen(_db, app_id, job_hash)
+    except Exception as exc:  # noqa: BLE001 - die Verknuepfung steht schon
+        logger.debug("Stellennotizen beim Verknuepfen (#1324): %s", exc)
+    return {"status": "linked", "id": link_id, "stellen_notizen_uebernommen": uebernommen}
 
 
 @app.delete("/api/applications/{app_id}/jobs/{job_hash:path}")
@@ -9064,6 +9190,25 @@ async def api_job_notiz_anlegen(job_hash: str, request: Request):
     data = await request.json()
     erg = _sn.anlegen(_db, job_hash, (data or {}).get("text"), herkunft="mensch")
     return {"status": "ok", "notiz": erg["notiz"]} if erg["ok"] else _notiz_fehler(erg)
+
+
+@app.get("/api/notizteile")
+def api_notizteile_vorschau():
+    """Sammel-Vorschau (#1324): alle aktiven Stellen mit einem alten Notizteil hinter '---'."""
+    from .services import stellen_notizen as _sn
+    stellen = _sn.sammel_vorschau(_db)
+    return {"stellen": stellen, "anzahl": len(stellen)}
+
+
+@app.post("/api/notizteile/uebernehmen")
+async def api_notizteile_uebernehmen(request: Request):
+    """Sammel-Uebernahme (#1324) nach der Vorschau; `hashes` grenzt ein, sonst alle aus der Vorschau."""
+    from .services import stellen_notizen as _sn
+    try:
+        data = await request.json()
+    except Exception:  # noqa: BLE001 - leerer Rumpf heisst: alle
+        data = {}
+    return {"status": "ok", **_sn.sammel_uebernehmen(_db, (data or {}).get("hashes"))}
 
 
 @app.post("/api/jobs/{job_hash}/notizen/aus-beschreibung")
@@ -9879,8 +10024,19 @@ async def api_firma_zusammenfuehren(firma_id: str, request: Request):
     if ziel is None or quelle is None:
         return JSONResponse({"error": "Eine der beiden Firmen gibt es nicht (mehr)."}, status_code=404)
     if data.get("bestaetigt") is not True:
-        return JSONResponse({"error": "Bestätigung fehlt.", "status": "bestaetigung_noetig", "ziel": ziel["name"], "quelle": quelle["name"]}, status_code=400)
+        vorschau = firmen_stamm.zusammenfuehren_vorschau(_db, firma_id, data.get("quelle_id"))
+        return JSONResponse({"error": "Bestätigung fehlt.", **vorschau}, status_code=400)
     return _firmen_antwort(firmen_stamm.zusammenfuehren(_db, firma_id, data.get("quelle_id")))
+
+
+@app.get("/api/firmen/{firma_id}/zusammenfuehren-vorschau")
+def api_firma_zusammenfuehren_vorschau(firma_id: str, quelle_id: str = ""):
+    """Was beim Zusammenführen übernommen wird und welche Angaben sich widersprechen (#1341). Schreibt nichts."""
+    from .services import firmen_stamm
+    vorschau = firmen_stamm.zusammenfuehren_vorschau(_db, firma_id, quelle_id)
+    if vorschau["status"] == "nicht_gefunden":
+        return JSONResponse({"error": vorschau["text"]}, status_code=404)
+    return vorschau
 
 
 @app.delete("/api/firmen/{firma_id}")
@@ -9969,6 +10125,16 @@ def api_global_search(q: str = "", limit: int = 8):
     # #1106: eine Gruppe, deren Abfrage scheitert, wird benannt (#989).
     luecken = []
     total = 0
+
+    # 0. Kennung (#1416): sieht die Eingabe aus wie eine Kennung, kommen die Objekte mit dieser Kennung
+    # zuerst — aus allen Arten, bei mehreren Treffern alle (PBP waehlt nie still eins).
+    from .services.kennung_suche import suche_kennung
+    nach_kennung = suche_kennung(_db, q, limit=max(limit, 10))
+    luecken.extend(nach_kennung["nicht_lesbar"])
+    if nach_kennung["treffer"]:
+        groups.append({"label": "Passt zur Kennung", "kind": "kennung",
+                       "items": nach_kennung["treffer"], "eindeutig": nach_kennung["eindeutig"]})
+        total += len(nach_kennung["treffer"])
 
     # 1. Bewerbungen
     apps = conn.execute(
@@ -10161,7 +10327,9 @@ def _run_auto_expire(now_iso: str) -> dict:
     except Exception:
         d_eb = 30
 
-    now = datetime.fromisoformat(now_iso) if isinstance(now_iso, str) else datetime.now()
+    # #1399: der Tag zaehlt in Ortszeit, gespeichert wird `now_iso` (UTC mit Zone).
+    now = (_uhr.zeitpunkt(now_iso) or datetime.now().astimezone()).astimezone()
+    stempel = now_iso if isinstance(now_iso, str) and now_iso else _uhr.jetzt()
     pid = _db.get_active_profile_id()
     conn = _db.connect()
 
@@ -10184,12 +10352,12 @@ def _run_auto_expire(now_iso: str) -> dict:
             if last_seen and last_seen < cutoff:
                 conn.execute(
                     "UPDATE applications SET status='abgelaufen', updated_at=? WHERE id=?",
-                    (now.isoformat(), r["id"])
+                    (stempel, r["id"])
                 )
                 conn.execute(
                     "INSERT INTO application_events "
                     "(application_id, status, event_date, notes) VALUES (?, ?, ?, ?)",
-                    (r["id"], "abgelaufen", now.isoformat(),
+                    (r["id"], "abgelaufen", stempel,
                      f"Auto-Expire: {threshold}d ohne Aktivitaet "
                      f"(letzter Stand {last_seen}, vorher: {status}).")
                 )
@@ -10254,7 +10422,8 @@ def _run_auto_followup_reconciler(now_iso: str) -> dict:
     except Exception:
         default_days = 7
 
-    now = datetime.fromisoformat(now_iso) if isinstance(now_iso, str) else datetime.now()
+    # #1399: Tag und Terminvergleich in Ortszeit (Termine stehen ohne Zone in Ortszeit).
+    now = (_uhr.zeitpunkt(now_iso) or datetime.now().astimezone()).astimezone().replace(tzinfo=None)
     today = now.date()
     pid = _db.get_active_profile_id()
     conn = _db.connect()
@@ -10608,6 +10777,7 @@ def _run_check_stale_applications(now_iso: str) -> dict:
             "count": len(stale_14d),
             "first_company": stale_14d[0]["company"] if stale_14d else "",
             "first_days": stale_14d[0]["tage_seit_letztem_event"] if stale_14d else 0,
+            "ref": stale_14d[0]["id"] if len(stale_14d) == 1 else "",  # #1443: eine Bewerbung = direkt dorthin
         })
 
     return {
@@ -10630,6 +10800,15 @@ def _elwosa_speak_safe(trigger_kind: str, ctx: dict = None,
     try:
         from .services import elwosa as _elwosa
         _elwosa.speak(_db, trigger_kind, ctx=ctx or {}, cluster=cluster)
+    except Exception:
+        pass
+
+
+def _elwosa_arbeit_beginnt(art: str, count: int) -> None:
+    """#1443: "Ich mache gerade ..." - stoert die Arbeit nie."""
+    try:
+        from .services import elwosa as _elwosa
+        _elwosa.arbeit_beginnt(_db, art, count)
     except Exception:
         pass
 
@@ -10670,6 +10849,8 @@ def _run_auto_classify_emails(now_iso: str, max_emails: int = 30) -> dict:
 
     classified = 0
     errors = 0
+    if rows:
+        _elwosa_arbeit_beginnt("mails", len(rows))  # #1443
     for r in rows:
         try:
             result = svc.run(TaskKind.CLASSIFY_EMAIL, {
@@ -10735,6 +10916,8 @@ def _run_auto_classify_documents(now_iso: str, max_docs: int = 30) -> dict:
 
     classified = 0
     errors = 0
+    if rows:
+        _elwosa_arbeit_beginnt("dokumente_einordnen", len(rows))  # #1443
     for r in rows:
         try:
             result = svc.run(TaskKind.CLASSIFY_DOCUMENT, {
@@ -10755,7 +10938,7 @@ def _run_auto_classify_documents(now_iso: str, max_docs: int = 30) -> dict:
     conn.commit()
     # v1.7.0-beta.40 (#609): Elwosa-Hook
     if classified > 0:
-        _elwosa_speak_safe("mail_classify", ctx={"count": classified})
+        _elwosa_speak_safe("dokumente_eingeordnet", ctx={"count": classified})  # #1443: vorher "Mails"
     return {
         "skipped": False,
         "checked": len(rows),
@@ -10820,6 +11003,8 @@ def _run_auto_deep_analysis(now_iso: str, max_docs: int = 3) -> dict:
     classified_anders = 0
     failures = 0
     skipped_backoff = 0
+    if rows:
+        _elwosa_arbeit_beginnt("dokumente", min(len(rows), max_docs))  # #1443
     for r in rows:
         if processed >= max_docs:
             break
@@ -11092,9 +11277,10 @@ def _run_extract_contacts(now_iso: str, max_items: int = 20) -> dict:
             if _befund.get("status") == "angelegt":
                 extracted += 1
 
-    # v1.7.0-beta.40 (#609): Elwosa-Hook
+    # v1.7.0-beta.40 (#609): Elwosa-Hook. #1443: eigener Anlass - bis 1.9 stand hier "auto_dismiss_ran", und
+    # erkannte Kontakte erschienen als "Auto-Aussortierung: N Stellen geprueft".
     if extracted > 0:
-        _elwosa_speak_safe("auto_dismiss_ran", ctx={"count": extracted})
+        _elwosa_speak_safe("kontakte_erkannt", ctx={"count": extracted})
     return {
         "skipped": False,
         "checked": len(new_apps),
@@ -11169,8 +11355,8 @@ def _run_elwosa_speak(now_iso: str) -> dict:
     if last_at:
         try:
             from datetime import datetime, timedelta
-            last_dt = datetime.fromisoformat(last_at)
-            if (datetime.now() - last_dt) > timedelta(hours=4):
+            alter = _uhr.alter(last_at)  # #1399
+            if alter is not None and alter > timedelta(hours=4):
                 is_long_idle = True
         except Exception:
             pass
@@ -11292,7 +11478,7 @@ def run_auto_actions(ausloeser: str = "knopf") -> dict:
     if not _auto_actions_sperre.acquire(blocking=False):
         return {"status": "laeuft_bereits"}
     try:
-        now = datetime.now().isoformat()
+        now = _uhr.jetzt()  # #1399: UTC mit Zone; die Schritte rechnen ueber uhr
         # #708: Engine-Steps schreiben viel — ein abgebrochener Step darf keine
         # offene Transaktion (= dauerhaften Write-Lock fuer den MCP-Server-
         # Writer) hinterlassen. Netz am Ende des Zyklus, siehe finally.
@@ -11780,8 +11966,18 @@ async def api_hilfe_frage(request: Request):
 
     def _antworten():
         wissen = hilfe_suche.laden()
-        erg = hilfe_suche.antwort(data.get("frage", ""), vorherige, wissen)
-        erg["ki"] = hilfe_ki.anstossen(_db, erg, wissen, mit_ki=bool(data.get("mit_ki")))
+        # #1370: "Was jetzt?" beantwortet die gemeinsame Fuehrung (#1364); mit der
+        # lokalen KI geht die Lage (Stufe und Zahlen) als Kontext mit.
+        fuehrung = None
+        if hilfe_suche.ist_schrittfrage(data.get("frage", "")) or data.get("mit_ki"):
+            try:
+                from .services.workspace_service import fuehrung_aus_db
+                fuehrung = fuehrung_aus_db(_db)
+            except Exception:  # pragma: no cover - ohne Lage bleibt die Hilfe die Hilfe
+                fuehrung = None
+        erg = hilfe_suche.antwort(data.get("frage", ""), vorherige, wissen, fuehrung=fuehrung)
+        erg["ki"] = hilfe_ki.anstossen(_db, erg, wissen, mit_ki=bool(data.get("mit_ki")),
+                                       lage=hilfe_ki.lage_text(fuehrung))
         return erg
 
     return await run_in_threadpool(_antworten)
@@ -12618,7 +12814,7 @@ async def api_run_learning_analysis(request: Request):
     from datetime import datetime
     # v1.7.147 (#1143): die Analyse fragt die lokale KI - Minuten, nicht Millisekunden.
     return await run_in_threadpool(
-        _run_analyze_user_patterns, datetime.now().isoformat(),
+        _run_analyze_user_patterns, _uhr.jetzt(),
         days=days, min_events=min_events)
 
 

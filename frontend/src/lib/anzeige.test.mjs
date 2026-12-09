@@ -1,5 +1,5 @@
 // G65 (#1087 D2): Anzeigenamen statt Rohwerte.
-import { bewerbungsartText, datumText, grundText, klartext, quelleText } from "./anzeige.js";
+import { anzahlText, bewerbungsartText, datumText, grundText, klartext, lesbar, quelleText, zahlDe } from "./anzeige.js";
 
 let fehler = 0;
 function check(name, ist, soll) {
@@ -17,5 +17,12 @@ check("Quelle unbekannt lesbar", quelleText("neue_boerse"), "neue boerse");
 check("Quelle manuell", quelleText("manuell"), "Von Hand");
 check("Datum", datumText("2026-09-04T10:00:00"), "04.09.2026");
 check("Klartext", klartext("hinfaellig"), "hinfällig");
+// #1344: Zahl mit Komma, Einzahl/Mehrzahl, Schluessel lesbar
+check("Dezimalkomma", zahlDe(41.66), "41,7");
+check("Tausenderpunkt", zahlDe(56000), "56.000");
+check("ohne Wert", zahlDe(null), "–");
+check("1 Tag", anzahlText(1, "Tag", "Tage"), "1 Tag");
+check("2 Tage", anzahlText(2, "Tag", "Tage"), "2 Tage");
+check("lesbar", lesbar("email_eingang"), "Email eingang");
 if (fehler) { console.error(`${fehler} Fehler`); process.exit(1); }
 console.log("anzeige: alle Faelle gruen");

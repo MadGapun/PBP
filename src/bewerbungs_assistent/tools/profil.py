@@ -42,6 +42,7 @@ from ..services.umlaute import (  # noqa: E402
     KANDIDAT_RE as _UMLAUT_KANDIDAT_RE,
     umlaute_reparieren as _umlaute_im_text_reparieren,
 )
+from ..services import profilgrenze as _pg  # #1338
 
 
 def _ungemappte_kandidaten(text, zaehler):
@@ -85,7 +86,8 @@ _SCHREIBFELDER = {
     # Dinge gleichzeitig, und die neue Meldung "nicht_gefunden" waere in
     # der Haelfte der Faelle die falsche Auskunft.
     "skill": ("name", "category", "level", "years_experience",
-              "last_used_year", "start_year", "end_year", "level_current"),
+              "last_used_year", "start_year", "end_year", "level_current",
+              "eingeschaetzt"),  # #1379
 }
 
 _FELD_ALIASE = {
@@ -486,7 +488,9 @@ def register(mcp, db, logger):
         if profil is None:
             antwort = {**kein_profil(), "dashboard_url": antwort["dashboard_url"]}
         else:
-            antwort["naechster_schritt"] = _ws.naechster_schritt(db)["text"]
+            schritt = _ws.naechster_schritt(db)
+            antwort["naechster_schritt"] = schritt["text"]
+            antwort["naechste_stufe"] = schritt["stufe"]  # #1364: dieselbe Stufe wie die Karte
         # H25 (#1087 A8): einmal sagen, wohin die Daten gehen.
         if hinweis:
             antwort["datenschutz"] = hinweis
@@ -1362,7 +1366,7 @@ def register(mcp, db, logger):
                     _bezug = _nr.bewerbungsbezug(db, daten.get("sektion", ""), text)
                     if _bew_id or (_bezug and _bezug["sicherheit"] == _nr.EINDEUTIG):
                         _app_id = _bew_id or _bezug["kandidaten"][0]["bewerbung_id"]
-                        _app = db.get_application(_app_id)
+                        _app = _pg.bewerbung_des_aktiven_profils(db, _app_id)
                         if not _app:
                             return {"fehler": f"Bewerbung '{_app_id}' nicht gefunden."}
                         db.add_application_note(
@@ -1563,6 +1567,10 @@ def register(mcp, db, logger):
                     return _nichts_zu_schreiben(
                         db, "position", element_id,
                         ignoriert or list(daten.keys()))
+                from ..services import datum_pruefung as _dp
+                _falsch = _dp.station_fehler(db, felder, element_id)  # #1339
+                if _falsch:
+                    return {"fehler": _falsch}
                 _ah = _stationsart(felder)
                 ok = db.update_position(element_id, felder)
                 return _schreibbefund(db, "position", element_id, ok,
@@ -1577,6 +1585,10 @@ def register(mcp, db, logger):
                 _schon = _doppelt(db, "position", felder)  # #1148
                 if _schon:
                     return _schon
+                from ..services import datum_pruefung as _dp
+                _falsch = _dp.station_fehler(db, felder)  # #1339
+                if _falsch:
+                    return {"fehler": _falsch}
                 _ah = _stationsart(felder)
                 pid = db.add_position(felder)
                 return _hinweis_dazu(_feld_rueckmeldung("position", {
@@ -1897,6 +1909,11 @@ def register(mcp, db, logger):
                 if value != _PREF_DEFAULTS[key] or key not in merged_prefs:
                     merged_prefs[key] = value
             preferences = merged_prefs
+        # 1.9.0 (#1434): ein ausdruecklich genannter Wert (nicht die Vorgabe
+        # "mittel") ist bestaetigt - sonst behandelt die Analyse ihn wie
+        # unbekannt, statt eine Bereitschaft zu behaupten.
+        if reisebereitschaft and reisebereitschaft != "mittel":
+            preferences["reisebereitschaft_bestaetigt"] = True
         # H30 (#1087 G12): beim ersten Profil uebernimmt save_profile die
         # vorher hochgeladenen Dokumente — bis v1.7.134 still, und die
         # Antwort forderte danach, Positionen von Hand einzutragen, die im
@@ -1986,6 +2003,10 @@ def register(mcp, db, logger):
                                            "start_date": start_date})
         if _schon:
             return _schon
+        from ..services import datum_pruefung as _dp
+        _falsch = _dp.ende_vor_beginn(start_date, end_date)  # #1339
+        if _falsch:
+            return {"fehler": _falsch}
         from ..services import stationsart as _sa
         employment_type, _ah = _sa.pruefen(employment_type)
         pid = db.add_position({

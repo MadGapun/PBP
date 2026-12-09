@@ -806,6 +806,11 @@ class Database:
             from .services import stellen_notizen as _stellen_notizen
             _stellen_notizen.tabelle_anlegen(conn)
 
+            # #1125: die gepflegte Weiterverbreiter-Liste. Additive Tabelle, Safety-Net statt Schema-Bump;
+            # Loeschbereich "einstellungen" (services/loeschbereiche.py, Guard #1025).
+            from .services import weiterverbreiter as _weiterverbreiter
+            _weiterverbreiter.tabelle_anlegen(conn)
+
             # v1.7.96 (#811): welche Firma nutzt welches Bewerbermanagement-
             # System — geprueft und gespeichert, damit nicht jeder Suchlauf
             # neu raet. Additive Tabelle, Safety-Net statt Schema-Bump.
@@ -1331,6 +1336,21 @@ class Database:
                             "nachgezogen (#799)")
         except Exception as e:
             logger.warning("learning_insights-Kuratier-Spalte (#799): %s", e)
+
+        # #1379: ob die Stufe eines Skills vom Menschen stammt. 0 = noch nicht
+        # eingeschaetzt (aus einem Import, die Stufe ist ein Platzhalter),
+        # 1 = eingeschaetzt, NULL = Bestand von vor 1.9 (unbekannt; gilt wie
+        # bisher als Angabe — rueckwirkend raten waere eine Datenmigration).
+        # Additiv, ohne Versionssprung.
+        try:
+            cols = {r["name"] for r in conn.execute(
+                "PRAGMA table_info(skills)").fetchall()}
+            if cols and "eingeschaetzt" not in cols:
+                conn.execute("ALTER TABLE skills ADD COLUMN eingeschaetzt INTEGER")
+                conn.commit()
+                logger.info("Safety-Net: skills.eingeschaetzt nachgezogen (#1379)")
+        except Exception as e:
+            logger.warning("skills.eingeschaetzt (#1379): %s", e)
 
         # Bestand aus der Fehl-Tabelle uebernehmen und sie danach entfernen.
         # Idempotent: existiert `learned_insights` nicht (mehr), passiert
@@ -3824,7 +3844,12 @@ class Database:
         conn = self.connect()
         # #511: start_year, end_year, level_current dazu
         fields = ["name", "category", "level", "years_experience", "last_used_year",
-                  "start_year", "end_year", "level_current"]
+                  "start_year", "end_year", "level_current", "eingeschaetzt"]
+        # #1379: wer die Stufe setzt, hat sie eingeschaetzt (ausser es steht ausdruecklich anders da).
+        if ("level" in data or "level_current" in data) and "eingeschaetzt" not in data:
+            data = {**data, "eingeschaetzt": 1}
+        if "eingeschaetzt" in data and data["eingeschaetzt"] is not None:
+            data = {**data, "eingeschaetzt": 1 if data["eingeschaetzt"] else 0}
         sets, vals = [], []
         for f in fields:
             if f in data:
@@ -4114,16 +4139,23 @@ class Database:
         if end_year is None and last_used_year:
             # nur als Hinweis — bleibt offen, wenn Skill aktiv ist
             pass
+        # #1379: eine Stufe aus einem Import (Lebenslauf, Extraktion) ist ein
+        # Platzhalter, keine Angabe des Menschen. Eingeschaetzt ist sie nur bei
+        # einer ausdruecklichen Eingabe mit Stufe — oder wenn es dasteht.
+        if "eingeschaetzt" in data:
+            eingeschaetzt = None if data["eingeschaetzt"] is None else (1 if data["eingeschaetzt"] else 0)
+        else:
+            eingeschaetzt = 1 if (quelle == "eingabe" and data.get("level") is not None) else 0
         conn.execute("""
             INSERT INTO skills (id, name, category, level, years_experience,
                                 last_used_year, profile_id,
-                                start_year, end_year, level_current)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                start_year, end_year, level_current, eingeschaetzt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             sid, name, category,
             data.get("level", 3), years_experience,
             last_used_year, profile_id,
-            start_year, end_year, level_current
+            start_year, end_year, level_current, eingeschaetzt
         ))
         conn.commit()
         return sid, None
@@ -5776,7 +5808,7 @@ class Database:
         conn.execute("""
             INSERT INTO application_events (application_id, status, event_date, notes)
             VALUES (?, 'dokument', ?, ?)
-        """, (str(application_id), _now(), f"Dokument verknuepft: {filename}"))
+        """, (str(application_id), _now(), f"Dokument verknüpft: {filename}"))
         conn.commit()
         return True
 
@@ -6152,7 +6184,7 @@ class Database:
                 from .services import stellen_dublette
                 if job_pid not in kandidaten_je_profil:
                     kandidaten_je_profil[job_pid] = [dict(r) for r in conn.execute(
-                        "SELECT hash, title, company, url FROM jobs "
+                        "SELECT hash, title, company, url, location FROM jobs "
                         "WHERE is_active=1 AND (profile_id=? OR profile_id IS NULL)",
                         (job_pid,)
                     ).fetchall()]
@@ -6392,8 +6424,8 @@ class Database:
                 # v1.7.84 (#1023): die ERKANNTE Form, nicht die rohe
                 # Angabe der Quelle — sonst bleibt `festanstellung`
                 # stehen, obwohl der Titel "Werkstudent" sagt.
-                _employment_type or job.get("employment_type",
-                                            "festanstellung"),
+                # #1335: nicht angegeben bleibt "", nie still "festanstellung".
+                _employment_type or job.get("employment_type") or "",
                 new_pinned, job.get("lat"), job.get("lon"),
                 job.get("veroeffentlicht_am"),
                 1 if job.get("is_search_url") else 0,
@@ -6506,6 +6538,9 @@ class Database:
                     "title": job.get("title"),
                     "company": job.get("company"),
                     "url": job.get("url"),
+                    # #1333: ohne den Ort galt der zweite Standort im
+                    # selben Lauf als Dublette des ersten.
+                    "location": job.get("location"),
                 })
         conn.commit()
         # #1250: die behaltene Kopie bekommt den Volltext ihrer Dublette.
@@ -7328,6 +7363,17 @@ class Database:
                 conn.commit()
             except Exception:
                 pass
+        else:
+            # #1339: zurueck VOR das Gespraech (im Chat wie im Dashboard) heisst, die
+            # Interview-Stufe war ein Fehlgriff; die Markierung folgt dem Verlauf.
+            from .services import status_rueckweg as _rw
+            if new_status in _rw.VOR_INTERVIEW:
+                try:
+                    conn = self.connect()
+                    _rw.interview_markierung_neu_rechnen(conn, app_id)
+                    conn.commit()
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Interview-Markierung nicht neu gerechnet: %s", exc)
         # #1123: hat der Arbeitgeber geantwortet (Eingangsbestaetigung,
         # Interview, Angebot ...), erledigt sich die Routine-Nachfrage —
         # nicht erst beim Lesen als "ueberholt" markiert. Terminale Status
@@ -7940,7 +7986,7 @@ class Database:
                     conn.execute(
                         "UPDATE scraper_health SET reactivate_at=?, "
                         "reactivate_attempt=? WHERE scraper_name=?",
-                        ((_dt.now() + _td(hours=_stunden)).isoformat(),
+                        (_uhr.jetzt_plus(stunden=_stunden),  # #1399
                          _stufe + 1, name))
                     logger.info(
                         "Scraper %s: Probelauf blieb still, naechste Probe "
@@ -7952,7 +7998,7 @@ class Database:
                     # geplant. Bei Erfolg wird der Scraper reaktiviert,
                     # sonst exponential Backoff (48h, 72h, 168h).
                     from datetime import datetime, timedelta
-                    next_probe = (datetime.now() + timedelta(hours=24)).isoformat()
+                    next_probe = _uhr.jetzt_plus(stunden=24)  # #1399
                     # v1.7.17 (#906): Grund + Zeitpunkt als eigene Felder —
                     # 'auto_deaktiviert' ist NICHT 'deprecated'.
                     conn.execute(
@@ -8090,18 +8136,15 @@ class Database:
         """Liefert die Scraper, deren Probe-Run faellig ist (reactivate_at <= jetzt
         und is_active=0). Wird vom Auto-Engine-Tick abgefragt — der ruft dann
         die jeweiligen Adapter im Probe-Mode auf."""
-        from datetime import datetime
-        now = datetime.now().isoformat()
+        # #1399: verglichen wird als Zeitpunkt, nicht als Text - der Bestand
+        # mischt Ortszeit ohne Zone und UTC mit Zone.
         conn = self.connect()
         try:
             rows = conn.execute(
                 "SELECT * FROM scraper_health "
-                "WHERE is_active=0 AND reactivate_at IS NOT NULL "
-                "AND reactivate_at <= ? "
-                "ORDER BY reactivate_at",
-                (now,)
-            ).fetchall()
-            return [dict(r) for r in rows]
+                "WHERE is_active=0 AND reactivate_at IS NOT NULL").fetchall()
+            faellig = [dict(r) for r in rows if _uhr.erreicht(r["reactivate_at"])]
+            return sorted(faellig, key=lambda r: _uhr.zeit_schluessel(r["reactivate_at"]))
         except Exception:
             return []
 
@@ -8134,7 +8177,7 @@ class Database:
         if hours is None:
             idx = min(attempt - 1, len(self._REACTIVATE_BACKOFF_HOURS) - 1)
             hours = self._REACTIVATE_BACKOFF_HOURS[idx]
-        next_probe = (datetime.now() + timedelta(hours=hours)).isoformat()
+        next_probe = _uhr.jetzt_plus(stunden=hours)  # #1399
         conn.execute(
             "UPDATE scraper_health SET reactivate_at=?, "
             "reactivate_attempt=? WHERE scraper_name=?",
@@ -12534,178 +12577,6 @@ class Database:
             } for r in rejections[:20]],
         }
 
-    def get_next_steps(self) -> list:
-        """Get personalized next steps based on profile completeness and activity.
-
-        Returns list of dicts with keys:
-          aktion, beschreibung, prioritaet (hoch/mittel/info),
-          prompt (optional), action_type (dashboard/prompt),
-          action_target (JS function for dashboard), action_label (button text)
-        """
-        steps = []
-        profile = self.get_profile()
-        conn = self.connect()
-        profile_id = self.get_active_profile_id()
-
-        if not profile:
-            steps.append({"aktion": "Profil erstellen", "prioritaet": "hoch",
-                          "beschreibung": "Erstelle dein Bewerberprofil — per Gespräch, Dokument-Upload oder manuell.",
-                          "action_type": "dashboard", "action_target": "wizardDocUpload()",
-                          "action_label": "Lebenslauf hochladen",
-                          "prompt": "/ersterfassung"})
-            return steps
-
-        # Check completeness — profile building
-        if not profile.get("summary"):
-            steps.append({"aktion": "Zusammenfassung ergänzen", "prioritaet": "hoch",
-                          "beschreibung": "Dein Profil braucht eine Zusammenfassung für Anschreiben und CV.",
-                          "action_type": "dashboard", "action_target": "showProfileForm()",
-                          "action_label": "Profil bearbeiten", "prompt": "/profil_überprüfen"})
-        if not profile.get("positions"):
-            steps.append({"aktion": "Berufserfahrung hinzufügen", "prioritaet": "hoch",
-                          "beschreibung": "Berufserfahrung ist für Bewerbungen essentiell.",
-                          "action_type": "dashboard", "action_target": "showPage('profil'); setTimeout(showPositionForm, 200)",
-                          "action_label": "+ Position", "prompt": "/ersterfassung"})
-        if not profile.get("skills"):
-            steps.append({"aktion": "Skills hinzufügen", "prioritaet": "mittel",
-                          "beschreibung": "Skills helfen beim Job-Matching und Fit-Score.",
-                          "action_type": "dashboard", "action_target": "showPage('profil'); setTimeout(showSkillForm, 200)",
-                          "action_label": "+ Skill"})
-        if not profile.get("education"):
-            steps.append({"aktion": "Ausbildung ergänzen", "prioritaet": "mittel",
-                          "beschreibung": "Für ein vollständiges Bewerberprofil.",
-                          "action_type": "dashboard", "action_target": "showPage('profil'); setTimeout(showEducationForm, 200)",
-                          "action_label": "+ Ausbildung"})
-
-        # Check documents for extraction.
-        # v1.7.0-beta.64 (#640): basis_analysiert ist ein ZWISCHEN-Status
-        # (nur Regex-Basics gelaufen, KI-Tiefenanalyse fehlt noch) — muss
-        # genauso als "zu analysieren" gelten wie nicht_extrahiert. Vorher
-        # wurde nur nicht_extrahiert gezaehlt, sodass basis_analysiert-Docs
-        # als "fertig" galten und nie tief analysiert wurden.
-        docs = profile.get("documents", [])
-        unextracted = [d for d in docs
-                       if d.get("extraction_status") in ("nicht_extrahiert", "basis_analysiert", "", None)
-                       and d.get("extracted_text")]
-        if unextracted:
-            steps.append({"aktion": f"{len(unextracted)} Dokument(e) analysieren",
-                          "prioritaet": "hoch",
-                          "beschreibung": "Hochgeladene Dokumente warten auf die KI-Tiefenanalyse — Claude kann die Daten extrahieren.",
-                          "action_type": "prompt", "prompt": "/dokumente_verarbeiten"})
-        elif not docs:
-            # No documents at all — suggest upload
-            steps.append({"aktion": "Dokumente hochladen", "prioritaet": "mittel",
-                          "beschreibung": "Lade Lebenslauf oder Zeugnisse hoch für automatische Profil-Erweiterung.",
-                          "action_type": "dashboard", "action_target": "wizardDocUpload()",
-                          "action_label": "Dokument hochladen"})
-
-        # Check follow-ups
-        due_followups = conn.execute("""
-            SELECT COUNT(*)
-            FROM follow_ups f
-            JOIN applications a ON a.id = f.application_id
-            WHERE f.status = 'geplant'
-              -- 'localtime': scheduled_date ist ein LOKALES Datum
-              -- (die Aufrufer rechnen mit datetime.now()), waehrend
-              -- SQLites date('now') UTC liefert. In Sommerzeit lagen
-              -- dazwischen zwei Stunden: zwischen 00:00 und 02:00
-              -- meldete PBP 'keine faelligen Nachfassungen', obwohl
-              -- eine fuer heute anstand. Die Schwester-Pruefung in
-              -- get_statistics rechnet bereits lokal.
-              AND f.scheduled_date <= date('now', 'localtime')
-              AND (? IS NULL OR a.profile_id=? OR a.profile_id IS NULL)
-        """, (profile_id, profile_id)).fetchone()[0]
-        if due_followups:
-            steps.append({"aktion": f"{due_followups} faellige(s) Follow-up(s)",
-                          "prioritaet": "hoch",
-                          "beschreibung": "Nachfass-Aktionen sind fällig — nicht vergessen!",
-                          "action_type": "dashboard",
-                          "action_target": "showPage('bewerbungen')",
-                          "action_label": "Bewerbungen ansehen"})
-
-        # Check sources
-        try:
-            # #1039: eine Auswahl aus lauter defekten Quellen ist keine.
-            from .services.search_service import aktive_quellen
-            active_sources = aktive_quellen(self) or []
-        except Exception:
-            active_sources = self.get_profile_setting("active_sources", [])
-        if not active_sources:
-            steps.append({"aktion": "Jobquellen aktivieren", "prioritaet": "hoch",
-                          "beschreibung": "Ohne aktive Quellen kann keine Jobsuche gestartet werden.",
-                          "action_type": "dashboard",
-                          "action_target": "showPage('einstellungen')",
-                          "action_label": "Einstellungen"})
-
-        # Check job search recency
-        last_search = self.get_profile_setting("last_search_at")
-        if last_search:
-            try:
-                from datetime import datetime
-                days = (datetime.now() - datetime.fromisoformat(last_search)).days
-                if days >= 7:
-                    steps.append({"aktion": "Neue Jobsuche starten",
-                                  "prioritaet": "hoch" if days > 14 else "mittel",
-                                  "beschreibung": f"Letzte Suche war vor {days} Tagen. Neue Stellen warten!",
-                                  "action_type": "prompt", "prompt": "/jobsuche_workflow"})
-            except (ValueError, TypeError):
-                pass
-
-        # Check active jobs without applications
-        where_profile = "AND (profile_id = ? OR profile_id IS NULL)" if profile_id else ""
-        params_profile = (profile_id,) if profile_id else ()
-        active_jobs = conn.execute(
-            f"SELECT COUNT(*) FROM jobs WHERE is_active=1 {where_profile}",
-            params_profile
-        ).fetchone()[0]
-        high_score_jobs = conn.execute(
-            f"SELECT COUNT(*) FROM jobs WHERE is_active=1 AND score >= 8 {where_profile}",
-            params_profile
-        ).fetchone()[0]
-        apps_count = conn.execute(
-            f"SELECT COUNT(*) FROM applications {('WHERE (profile_id = ? OR profile_id IS NULL)' if profile_id else '')}",
-            params_profile
-        ).fetchone()[0]
-
-        if high_score_jobs > 0 and apps_count == 0:
-            steps.append({"aktion": "Erste Bewerbung schreiben", "prioritaet": "hoch",
-                          "beschreibung": f"{high_score_jobs} gut passende Stelle(n) warten auf deine Bewerbung!",
-                          "action_type": "dashboard",
-                          "action_target": "showPage('stellen')",
-                          "action_label": "Stellen ansehen"})
-        elif active_jobs == 0 and not last_search and active_sources:
-            steps.append({"aktion": "Erste Jobsuche starten", "prioritaet": "mittel",
-                          "beschreibung": "Quellen sind aktiv — starte jetzt deine erste Suche.",
-                          "action_type": "prompt", "prompt": "/jobsuche_workflow"})
-
-        # Check rejections — suggest pattern analysis
-        rejections = conn.execute(
-            f"SELECT COUNT(*) FROM applications WHERE status='abgelehnt' {where_profile}",
-            params_profile
-        ).fetchone()[0]
-        if rejections >= 3:
-            steps.append({"aktion": "Ablehnungen analysieren", "prioritaet": "mittel",
-                          "beschreibung": f"{rejections} Absagen erhalten — analysiere die Muster für bessere Chancen.",
-                          "action_type": "prompt", "prompt": "/profil_analyse"})
-
-        # Suggest interview prep when interviews scheduled
-        interviews = conn.execute(
-            f"SELECT COUNT(*) FROM applications WHERE status IN ('interview','zweitgespraech','interview_abgeschlossen') {where_profile}",
-            params_profile
-        ).fetchone()[0]
-        if interviews > 0:
-            steps.append({"aktion": "Interview vorbereiten", "prioritaet": "hoch",
-                          "beschreibung": f"{interviews} Interview(s) stehen an — bereite dich vor!",
-                          "action_type": "prompt", "prompt": "/interview_vorbereitung"})
-
-        if not steps:
-            steps.append({"aktion": "Alles auf dem neuesten Stand", "prioritaet": "info",
-                          "beschreibung": "Weiter so! Prüfe regelmässig deine Bewerbungen und starte neue Suchen.",
-                          "prompt": ""})
-        return steps
-
-    # === Extraction History (PBP v0.8.0) ===
-
     def add_extraction_history(self, data: dict) -> str:
         """Record an extraction operation."""
         conn = self.connect()
@@ -12938,6 +12809,9 @@ class Database:
         for skill in skills:
             skill.pop("id", None)
             skill["profile_id"] = pid
+            # #1379: eine PBP-Sicherung bringt ihren Stand mit; eine aeltere ohne
+            # das Feld ist Altbestand (NULL), kein frischer Import.
+            skill.setdefault("eingeschaetzt", None)
             self.add_skill(skill)
 
         # Import document metadata. #1099: der Pfad aus der Exportdatei
@@ -13293,7 +13167,18 @@ class Database:
             params.append(profile_id)
         query += " ORDER BY meeting_date ASC"
         rows = conn.execute(query, params).fetchall()
-        return [dict(r) for r in rows]
+        # #1339: ein vergangener Termin ohne eingetragenen Ausgang wird als solcher genannt, nicht als "geplant"
+        from .services import termin_zeit as _tz
+        jetzt = _tz.jetzt_lokal()
+        termine = []
+        for r in rows:
+            m = dict(r)
+            if _tz.ausgang_offen(m, jetzt):
+                m["ausgang_offen"] = True
+                m["ausgang_hinweis"] = ("Der Termin ist vorbei, sein Ausgang ist noch nicht eingetragen "
+                                        "(durchgeführt, abgesagt oder verschoben).")
+            termine.append(m)
+        return termine
 
     def update_meeting(self, meeting_id: str, data: dict, profile_id: str = None) -> bool:
         """Update meeting fields."""
@@ -13803,7 +13688,8 @@ CREATE TABLE IF NOT EXISTS skills (
     profile_id TEXT,
     start_year INTEGER,                 -- v28 (#511): Anfang der Skill-Nutzung
     end_year INTEGER,                   -- v28: Ende; NULL = laeuft noch
-    level_current INTEGER               -- v28: aktuelles Niveau (NULL = wie peak)
+    level_current INTEGER,              -- v28: aktuelles Niveau (NULL = wie peak)
+    eingeschaetzt INTEGER               -- #1379: 0 = Stufe aus Import (Platzhalter), 1 = vom Menschen, NULL = Altbestand
 );
 
 CREATE TABLE IF NOT EXISTS suggested_job_titles (

@@ -258,6 +258,22 @@ def _stufe2_trifft(job: dict, k: Optional[tuple], bekannte: set) -> bool:
     return (k + (_ort(job) or _ORT_BEKANNT,)) in bekannte
 
 
+def _stufe2_gruende(dismissed: list, k: tuple) -> list:
+    """Die Urteile hinter einem Stufe-2-Schluessel (#1334) - fuer die
+    Schutzpruefungen, bevor eine Stelle still ignoriert wird."""
+    gruende: list = []
+    for j in dismissed or []:
+        if not ist_beleg(j):
+            continue
+        kj = _domain_schluessel(j.get("company"), j.get("title"), j.get("location"))
+        if kj != k[:2]:
+            continue
+        for g in _handlungsgruende(j):
+            if g not in gruende:
+                gruende.append(g)
+    return gruende
+
+
 def _belege_fuer_ort(dismissed: list, job: dict) -> list:
     """Stufe 1: ein Beleg, dessen EINZIGES Urteil am Ort haengt, zaehlt
     nicht fuer eine Anzeige an einem anderen, bekannten Ort.
@@ -525,13 +541,26 @@ def entscheide(db, job: dict, *, dismissed: Optional[list] = None,
     if bekannte_schluessel is None:
         bekannte_schluessel = bereits_aussortierte_schluessel(dismissed)
     k = _domain_schluessel(firma, titel, ort)
+    _stufe2_schutz = ""
     if _stufe2_trifft(job, k, bekannte_schluessel):
-        return {
-            "aktion": "ignorieren",
-            "grund": "duplikat",
-            "beleg": (f"Diese Firma-Fachgebiet-Kombination wurde bereits "
-                      f"aussortiert ({titel[:60]})."),
-        }
+        # #1334: "ignorieren" speichert nichts - die Stelle ist danach
+        # spurlos weg. Deshalb gelten hier VORHER dieselben Schutzpruefungen
+        # wie in Stufe 1: eine gemessene Zahl (#1020) oder ein Pflichtbegriff
+        # (#1310), die dem frueheren Urteil widersprechen, schlagen es.
+        for _g in _stufe2_gruende(dismissed, k):
+            _stufe2_schutz = (_zahl_widerspricht(db, job, _g)
+                              or _tor_widerspricht(db, job, _g,
+                                                   {"tokens": sorted(k[1])},
+                                                   kriterien))
+            if _stufe2_schutz:
+                break
+        if not _stufe2_schutz:
+            return {
+                "aktion": "ignorieren",
+                "grund": "duplikat",
+                "beleg": (f"Diese Firma-Fachgebiet-Kombination wurde bereits "
+                          f"aussortiert ({titel[:60]})."),
+            }
 
     # Stufe 1: erstmalig als Wiedergaenger erkannt -> aussortieren.
     # v1.7.99 (#1036): "derselbe Arbeitgeber am selben Ort" (#1020) wird
@@ -575,7 +604,7 @@ def entscheide(db, job: dict, *, dismissed: Optional[list] = None,
         muster = None
         _stufe1_widerspruch = _widerspruch
     else:
-        _stufe1_widerspruch = ""
+        _stufe1_widerspruch = _stufe2_schutz
 
     # Stufe 1b: dieselbe Art Stelle, andere Firma (#941-Regressionsfall).
     titel_muster = find_titel_muster(db, titel, dismissed,

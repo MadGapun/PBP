@@ -24,6 +24,12 @@ from ..services.dashboard_link import dashboard_link as _dashboard_link
 # ans Nadeloehr).
 # #1103: die Liste steht in services/bewerbung_status.py.
 from ..services import bewerbung_status as _bewerbung_status
+from typing import Annotated as _Annotated
+from pydantic import Field as _Field
+from ..services import profilgrenze as _pg  # #1338
+
+# #1419 B5: Werkzeug- und Parameterbeschreibung nennen dieselbe Liste (services/bewerbung_status.ALLE).
+_STATUS_TEXT = ", ".join(_bewerbung_status.ALLE)
 VALID_STATUSES = set(_bewerbung_status.ALLE)
 
 # Die zwei Werte, mit denen eine Bewerbung ENTSTEHT (#170). Alles andere
@@ -394,6 +400,7 @@ def firma_kontext_daten(db, firmenname: str, logger, roh: bool = False) -> dict:
     # 10 Monaten schon beworben wurde, ohne dass es jemand sah.
     from ..services import bewerbungs_hinweis as _bh
     _apps_fuer_repost = db.get_applications()
+    _texte_fuer_repost = _bh.texte_laden(_apps_fuer_repost, db)  # #1444
     aktive_stellen = []
     for j in db.get_active_jobs():
         via_st = _via_von(j.get("company", ""))
@@ -406,7 +413,8 @@ def firma_kontext_daten(db, firmenname: str, logger, roh: bool = False) -> dict:
         if via_st != "direkt":
             eintrag_st["via"] = via_st
         try:
-            _rp = _bh.fuer_stelle(j, _apps_fuer_repost, db=db)
+            _rp = _bh.fuer_stelle(j, _apps_fuer_repost, db=db,
+                                  texte=_texte_fuer_repost)
             if _rp:
                 eintrag_st.update(_bh.als_felder(_rp))
         except Exception:
@@ -629,7 +637,8 @@ def register(mcp, db, logger):
         bereits_beworben: bool = True,
         stellenbeschreibung: str = "",
         endkunde: str = "",
-        force: bool = False
+        force: bool = False,
+        datum_bestaetigt: bool = False,
     ) -> dict:
         """Erstellt eine neue Bewerbung (manuell oder aus einer gefundenen Stelle).
 
@@ -661,6 +670,7 @@ def register(mcp, db, logger):
                 getrennt erfassbar.
             force: True überstimmt die Duplikat-Erkennung bewusst (#709) —
                 nutzen wenn es wirklich eine eigene, neue Bewerbung ist.
+            datum_bestaetigt: True, wenn der Mensch ein ungewöhnliches Datum bestätigt hat.
         """
         # #170: Wenn der User sich noch nicht beworben hat → in_vorbereitung
         # #506: Aber NUR, wenn der Aufrufer keinen expliziten Status gesetzt hat.
@@ -705,9 +715,12 @@ def register(mcp, db, logger):
             "lebenslauf_variante": lebenslauf_variante,
             "ansprechpartner": ansprechpartner, "kontakt_email": kontakt_email,
             "portal_name": portal_name, "stellenbeschreibung": stellenbeschreibung,
-            "endkunde": endkunde,
+            "endkunde": endkunde, "datum_bestaetigt": datum_bestaetigt,
         }, force=force)
         if not erg["ok"]:
+            if erg["grund"] == "datum":  # #1339: nachfragen, nicht still speichern
+                return {"status": "rueckfrage", "rueckfrage_datum": erg["rueckfrage_datum"],
+                        "naechster_schritt": "Den Menschen fragen. Stimmt das Datum: dasselbe mit datum_bestaetigt=True."}
             if erg["grund"] != "duplikat":
                 return {k: v for k, v in erg.items() if k in ("fehler", "vorschlag_status")}
             antwort = {
@@ -844,7 +857,7 @@ def register(mcp, db, logger):
     @time_tool(logger, "bewerbung_status_aendern")
     def bewerbung_status_aendern(
         bewerbung_id: str,
-        neuer_status: str,
+        neuer_status: _Annotated[str, _Field(description=_STATUS_TEXT)],
         notizen: str = "",
         ablehnungsgrund: str = "",
         auto_follow_up: bool = True,
@@ -860,10 +873,8 @@ def register(mcp, db, logger):
 
         Args:
             bewerbung_id: ID der Bewerbung
-            neuer_status: in_vorbereitung, offen, beworben, eingangsbestaetigung, interview, zweitgespraech, angebot, angenommen, abgelehnt, zurueckgezogen, abgelaufen, arbeitgeber_ausgefallen
-                (arbeitgeber_ausgefallen seit v1.7.10/#779: Insolvenz, Stellenstreichung,
-                Einstellungsstopp — der Prozess endete ohne Zutun des Bewerbers.
-                KEIN Rückzug, KEINE Absage.)
+            neuer_status: einer aus services/bewerbung_status.ALLE (die Beschreibung im
+                Schema kommt von dort, #1419 B5).
             notizen: Optionale Notizen zum Statuswechsel
             ablehnungsgrund: Grund der Ablehnung (nur bei status=abgelehnt). Wird für Musteranalyse gespeichert.
             auto_follow_up: Default True. Wenn False, wird beim Wechsel auf
@@ -1188,7 +1199,7 @@ def register(mcp, db, logger):
             bestaetigung: Muss True sein um die Löschung zu bestätigen
         """
         from ..services import abhaengige_zeilen
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
         if not bestaetigung:
@@ -1237,6 +1248,7 @@ def register(mcp, db, logger):
         stellenbeschreibung_original: str = "",
         notizen_ersetzen: bool = False,
         ablehnungsgrund: str = "",
+        datum_bestaetigt: bool = False,
     ) -> dict:
         """Bearbeitet eine bestehende Bewerbung (Felder nachträglich ändern/ergänzen).
 
@@ -1283,7 +1295,7 @@ def register(mcp, db, logger):
                 nachtragen, in den Worten der Firma — nie erfinden. Speist
                 ablehnungs_muster und die Absage-Auswertung.
         """
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
 
@@ -1308,6 +1320,12 @@ def register(mcp, db, logger):
             applied_at_norm = _normalize_date(applied_at)
             if not applied_at_norm:
                 return {"fehler": f"applied_at '{applied_at}' nicht erkannt. Erwartet YYYY-MM-DD oder DD.MM.YYYY."}
+            # #1339: dieselbe Datumspruefung wie beim Anlegen
+            from ..services import datum_pruefung as _bd
+            frage = "" if datum_bestaetigt else _bd.rueckfrage(applied_at_norm)
+            if frage:
+                return {"status": "rueckfrage", "rueckfrage_datum": frage, "geaendert": False,
+                        "naechster_schritt": "Den Menschen fragen. Stimmt das Datum: dasselbe mit datum_bestaetigt=True."}
 
         # H29 (#1087 G11): `notes` ueberschrieb bis v1.7.134 die bisherigen
         # Notizen — ein "bearbeiten" mit einer neuen Zeile loeschte alles,
@@ -1485,7 +1503,7 @@ def register(mcp, db, logger):
                             "bleibt), kontakt = Gespräch oder Antwort des Arbeitgebers, "
                             "nachfrage = du hast selbst nachgefragt."),
             }
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
 
@@ -1544,7 +1562,7 @@ def register(mcp, db, logger):
             return {"fehler": str(e),
                     "hinweis": "Du hast eine ID des falschen Typs übergeben. "
                                "Bewerbungs-IDs haben das Präfix 'APP-'."}
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
 
@@ -1824,41 +1842,44 @@ def register(mcp, db, logger):
         except Exception as e:
             logger.warning("Erweiterte Statistik (#781) fehlgeschlagen: %s", e)
 
-        # Zeitraumfilter (#173)
+        # Zeitraumfilter (#173). #1339: derselbe Zeitraum und dieselben Quoten
+        # wie im Bericht (`bericht_zeitraum`) — vorher zaehlte dieser Zweig
+        # Gespraeche nach dem AKTUELLEN Status (Gesamtweg: je erreicht), liess
+        # Absage-, Ablauf- und Rueckzugsquote auf dem Gesamtbestand stehen und
+        # schrieb 0 statt "keine Angabe".
         if zeitraum_von or zeitraum_bis:
-            apps = db.get_applications()
-            filtered = []
-            for a in apps:
-                date = a.get("applied_at") or a.get("created_at") or ""
-                if zeitraum_von and date < zeitraum_von:
-                    continue
-                if zeitraum_bis and date > zeitraum_bis + "T23:59:59":
-                    continue
-                filtered.append(a)
-            # Recalculate stats for filtered period
-            by_status = {}
-            for a in filtered:
-                s = a.get("status", "offen")
-                by_status[s] = by_status.get(s, 0) + 1
-            total = len(filtered)
-            in_vorb = by_status.get("in_vorbereitung", 0)
-            submitted = total - in_vorb  # exclude in_vorbereitung from rate basis (#198)
-            interviews = by_status.get("interview", 0) + by_status.get("zweitgespraech", 0)
-            offers = by_status.get("angebot", 0) + by_status.get("angenommen", 0)
-            stats["zeitraum"] = {"von": zeitraum_von, "bis": zeitraum_bis}
-            stats["total_applications"] = total
-            stats["applications_by_status"] = by_status
-            stats["interview_rate"] = round(interviews / submitted * 100, 1) if submitted else 0
-            stats["offer_rate"] = round(offers / submitted * 100, 1) if submitted else 0
+            from ..services import bericht_zeitraum as _bz
+            filtered = [a for a in db.get_applications()
+                        if _bz.im_zeitraum(a, zeitraum_von, zeitraum_bis)]
+            teil = _bz._statistik_fuer(db, filtered, stats)
+            q = teil["quoten"]["gesamt"]
+            stats["zeitraum"] = {"von": zeitraum_von, "bis": zeitraum_bis,
+                                 "hinweis": "Bewerbungen ohne Bewerbungsdatum liegen in keinem Zeitraum."}
+            stats["total_applications"] = teil["total_applications"]
+            stats["applications_by_status"] = teil["applications_by_status"]
+            for k in ("interview_rate", "offer_rate", "expired_rate", "rejection_rate", "withdrawal_rate"):
+                stats[k] = q.get(k)
+            stats["interview_count_total"] = q.get("interview", 0)
+            stats["quoten"] = {**(stats.get("quoten") or {}), "zeitraum": q}
+            try:
+                from ..services import statistik_erweitert as _se
+                stats["zeitliche_kennzahlen"] = _se.zeitliche_kennzahlen(db, apps=filtered)
+                stats["kanal_auswertung"] = _se.kanal_auswertung(db, apps=filtered)
+                stats["ablehnungs_kategorien"] = _se.ablehnungs_kategorien(db, apps=filtered)
+            except Exception as e:  # nie die Statistik kippen
+                logger.warning("Erweiterte Statistik im Zeitraum fehlgeschlagen: %s", e)
 
         # Pipeline-Zusammenfassung (#170)
         by_status = stats.get("applications_by_status", {})
         pipeline = {
             "in_vorbereitung": by_status.get("in_vorbereitung", 0),
             "beworben": by_status.get("beworben", 0),
+            # #1339: auch "Gespräch geführt, Antwort steht aus" ist im Prozess
             "im_prozess": (by_status.get("eingangsbestaetigung", 0)
+                           + by_status.get("in_pruefung", 0)
                            + by_status.get("interview", 0)
-                           + by_status.get("zweitgespraech", 0)),
+                           + by_status.get("zweitgespraech", 0)
+                           + by_status.get("interview_abgeschlossen", 0)),
             "angebote": by_status.get("angebot", 0) + by_status.get("angenommen", 0),
         }
         stats["pipeline"] = pipeline
@@ -1942,7 +1963,7 @@ def register(mcp, db, logger):
                 nie überschreiben; 'trotzdem_neu' = zweiten Termin anlegen
                 (echte Doppeltermine am selben Tag gibt es).
         """
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden. Prüfe die ID mit bewerbungen_anzeigen()."}
         if not datum:
@@ -2301,7 +2322,7 @@ def register(mcp, db, logger):
                 "hinweis": "Setze bestaetigung=True um den Termin unwiderruflich zu loeschen.",
             }
             try:
-                app = db.get_application(termin.get("application_id") or "")
+                app = _pg.bewerbung_des_aktiven_profils(db, termin.get("application_id") or "")
                 if app:
                     vorschau["bewerbung"] = f"{app.get('title', '')} bei {app.get('company', '')}"
                 zaehler = _az.mit_bezuegen_loeschen(
@@ -2328,7 +2349,7 @@ def register(mcp, db, logger):
         """
         profile_id = db.get_active_profile_id()
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if not app:
                 return {"fehler": "Bewerbung nicht gefunden."}
             meetings = db.get_meetings_for_application(bewerbung_id, profile_id=profile_id)
@@ -2383,7 +2404,7 @@ def register(mcp, db, logger):
             # gefunden" pruefen wir ob es ein Mail-DOKUMENT mit der ID gibt
             # und verknuepfen transparent ueber linked_application_id.
             if bewerbung_id:
-                app = db.get_application(bewerbung_id)
+                app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
                 if not app:
                     return {"fehler": "Bewerbung nicht gefunden."}
                 try:
@@ -2421,7 +2442,7 @@ def register(mcp, db, logger):
             }
 
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if not app:
                 return {"fehler": "Bewerbung nicht gefunden."}
             changed = db.update_email(
@@ -2481,7 +2502,7 @@ def register(mcp, db, logger):
         """
         profile_id = db.get_active_profile_id()
         if bewerbung_id:
-            app = db.get_application(bewerbung_id)
+            app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
             if not app:
                 return {"fehler": "Bewerbung nicht gefunden."}
             emails = db.get_emails_for_application(bewerbung_id, profile_id=profile_id)
@@ -2642,7 +2663,7 @@ def register(mcp, db, logger):
         from datetime import datetime as _dt
         _app_id = strip_prefix(bewerbung_id) if bewerbung_id else None
         # #1148: eine erfundene Bewerbungs-ID legte eine verwaiste Zeile an.
-        if _app_id and not db.get_application(_app_id):
+        if _app_id and not _pg.bewerbung_des_aktiven_profils(db, _app_id):
             return {"fehler": ("Bewerbung nicht gefunden — die Kosten wurden nicht "
                                "gespeichert. Prüfe die ID mit bewerbungen_anzeigen().")}
         # #1148: dieselbe Zahlung, eben erst erfasst, ist eine Wiederholung.
@@ -2820,7 +2841,7 @@ def register(mcp, db, logger):
             grund: Dismiss-Reason für die Stelle (default 'war_nur_anfrage')
             bestaetigung: Muss True sein, damit wirklich umgewandelt wird
         """
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
         if app.get("status") not in ("zurueckgezogen", "abgelehnt", "in_vorbereitung"):
@@ -2925,7 +2946,7 @@ def register(mcp, db, logger):
         # Funktion wie bewerbung_loeschen)
         befund = db.delete_application(bewerbung_id)
         # Verifikation: ist sie wirklich weg?
-        check = db.get_application(bewerbung_id)
+        check = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         antwort = {
             "status": "konvertiert" if check is None else "fehlgeschlagen",
             "bewerbung_id": bewerbung_id[:8],
@@ -2974,7 +2995,7 @@ def register(mcp, db, logger):
             start_date: Start-Datum (YYYY-MM-DD). Leer = heute.
             description: Optionale Beschreibung der Rolle.
         """
-        app = db.get_application(bewerbung_id)
+        app = _pg.bewerbung_des_aktiven_profils(db, bewerbung_id)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden."}
         if not app.get("title") or not app.get("company"):
@@ -3058,7 +3079,7 @@ def register(mcp, db, logger):
         """
         from ..services.typed_ids import strip_prefix
         bid = strip_prefix(bewerbung_id)
-        app = db.get_application(bid)
+        app = _pg.bewerbung_des_aktiven_profils(db, bid)
         if not app:
             return {"fehler": "Bewerbung nicht gefunden",
                     "bewerbung_id": bewerbung_id}

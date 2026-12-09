@@ -1,5 +1,6 @@
 ﻿import { lokalesDatum } from "./lib/lokaleZeit.js";
 import { ansichtAusKennung } from "./lib/firmen.js";
+import { EREIGNIS_TEXT, lesbar } from "./lib/anzeige.js";
 export const PAGE_IDS = [
   "dashboard",
   "profil",
@@ -198,13 +199,10 @@ export function isTemplateDoc(doc) {
 export function statusLabel(status) {
   const found = STATUS_OPTIONS.find((opt) => opt.value === status);
   if (found) return found.label;
-  // Also handle eingangsbestaetigung which is not in STATUS_OPTIONS
-  const extra = {
-    eingangsbestaetigung: "Eingangsbestätigung",
-    notiz: "Notiz",
-    bearbeitet: "Bearbeitet",
-  };
-  return extra[status] || status || "Unbekannt";
+  // #1344: Eintraege des Verlaufs (Notiz, Dokument, Mail ...) und Unbekanntes
+  // lesbar — ein Schluessel mit Unterstrich sah aus wie ein Fehler.
+  if (!status) return "Unbekannt";
+  return EREIGNIS_TEXT[status] || lesbar(status);
 }
 
 export function normalizeMonthDate(value) {

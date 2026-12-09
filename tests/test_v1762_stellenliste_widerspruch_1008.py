@@ -179,7 +179,7 @@ def test_1008_hinweis_steht_ueber_der_liste_und_ist_aufhebbar():
     quelltext = JOBS_PAGE.read_text(encoding="utf-8")
     # G62 (#1087 E3): ein Wort fuer "nicht in der Liste" — ausgeblendet.
     hinweis = quelltext.index("durch Filter ausgeblendet")
-    liste = quelltext.index("filteredJobs.map((job) => (")
+    liste = quelltext.index("filteredJobs.map((job")
     assert hinweis < liste, "Der Hinweis gehoert VOR die Liste, nicht dahinter."
     assert "Filter zurücksetzen" in quelltext[hinweis:liste]
 

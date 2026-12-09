@@ -50,6 +50,24 @@ LOKALE_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]", "testserver"})
 
 SCHREIBENDE_METHODEN = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
+#: #1348: Lesende Adressen, die trotzdem etwas anlegen (eine Sicherung, eine Datei im Ausgabeordner). Ein Browser auf einer
+#: fremden Seite darf sie nicht ausloesen (z. B. als Bildadresse): fuenf solche Aufrufe verdraengten frueher die
+#: Schutzsicherung des Tages. Muster wie in den Routen ({name} = ein Pfadteil). Ein Waechter-Test haelt die Liste gegen
+#: alle GET-Routen in dashboard.py, die schreiben.
+GET_MIT_NEBENWIRKUNG = (
+    "/api/backup",
+    "/api/profile/export",
+    "/api/applications/export",
+    "/api/bericht/nachweis",
+    "/api/bericht/auswertung",
+    "/api/cv/export/{fmt}",
+    "/api/privacy/self-disclosure.pdf",
+    "/api/lernen/export",
+)
+
+#: Sec-Fetch-Site-Werte der eigenen Seite (oder ohne Seite: Adresszeile, Lesezeichen).
+EIGENE_FETCH_HERKUNFT = frozenset({"same-origin", "none"})
+
 #: Pfade mit eigener Anmeldung (Schluessel in der Kopfzeile X-PBP-API-Key).
 AUSGENOMMENE_PRAEFIXE = ("/api/v1/ingest/",)
 
@@ -121,14 +139,53 @@ def herkunft_erlaubt(origin: str | None, host_kopf: str | None) -> bool:
     return bool(eigen) and o in (f"http://{eigen}", f"https://{eigen}")
 
 
+def _pfad_passt(pfad: str, muster: str) -> bool:
+    teile, m_teile = pfad.rstrip("/").split("/"), muster.rstrip("/").split("/")
+    return len(teile) == len(m_teile) and all(
+        (m.startswith("{") and m.endswith("}") and bool(t)) or m == t for t, m in zip(teile, m_teile))
+
+
+def get_mit_nebenwirkung(pfad: str) -> bool:
+    """Legt dieser lesende Aufruf etwas an (#1348)?"""
+    return any(_pfad_passt(pfad or "", m) for m in GET_MIT_NEBENWIRKUNG)
+
+
+def _herkunft_aus_referer(referer: str) -> str:
+    """'http://localhost:PORT/#x' -> 'http://localhost:PORT'."""
+    r = referer.strip().lower()
+    schema, _, rest = r.partition("://")
+    return f"{schema}://{rest.split('/', 1)[0].split('?', 1)[0].split('#', 1)[0]}" if rest else r
+
+
+def get_herkunft_erlaubt(origin: str | None, host_kopf: str | None,
+                         fetch_site: str | None = None, referer: str | None = None) -> bool:
+    """Stammt ein lesender Aufruf mit Nebenwirkung von der eigenen Seite (#1348)?
+
+    Browser nennen die Herkunft in `Sec-Fetch-Site` (eine fremde Seite ist cross-site oder same-site, auch ein anderer
+    Port auf localhost), aeltere Browser hoechstens im Referer. Fehlen alle drei Kopfzeilen (curl, Werkzeug, Adresszeile
+    alter Browser), ist es kein Browser auf einer fremden Seite. Ausdruecklich erlaubte Herkuenfte
+    (`BA_ERLAUBTE_HERKUENFTE`, z. B. der Vite-Dev-Server) gelten auch hier."""
+    herkunft = origin if origin is not None else (_herkunft_aus_referer(referer) if referer else None)
+    if herkunft is not None and herkunft.strip().lower() in _liste_aus_umgebung("BA_ERLAUBTE_HERKUENFTE"):
+        return True
+    if fetch_site is not None and fetch_site.strip().lower() not in EIGENE_FETCH_HERKUNFT:
+        return False
+    return herkunft is None or herkunft_erlaubt(herkunft, host_kopf)
+
+
 def pruefen(methode: str, pfad: str, host_kopf: str | None,
-            origin: str | None) -> tuple[bool, str]:
+            origin: str | None, fetch_site: str | None = None,
+            referer: str | None = None) -> tuple[bool, str]:
     """(erlaubt, Hinweis). Die EINE Antwort fuer Middleware und Tests."""
     if not host_erlaubt(host_kopf):
         return False, hinweis_host()
     if (methode or "").upper() in SCHREIBENDE_METHODEN \
             and not pfad.startswith(AUSGENOMMENE_PRAEFIXE) \
             and not herkunft_erlaubt(origin, host_kopf):
+        return False, HINWEIS_HERKUNFT
+    # #1348: lesende Aufrufe, die etwas anlegen, nur von der eigenen Seite.
+    if (methode or "").upper() in ("GET", "HEAD") and get_mit_nebenwirkung(pfad) \
+            and not get_herkunft_erlaubt(origin, host_kopf, fetch_site, referer):
         return False, HINWEIS_HERKUNFT
     return True, ""
 
@@ -157,7 +214,8 @@ class LokalerZugriffMiddleware:
 
         erlaubt, hinweis = pruefen(scope.get("method", "GET"),
                                    scope.get("path", ""),
-                                   kopf.get("host"), kopf.get("origin"))
+                                   kopf.get("host"), kopf.get("origin"),
+                                   kopf.get("sec-fetch-site"), kopf.get("referer"))
         if erlaubt:
             await self.app(scope, receive, send_mit_schutz)
             return

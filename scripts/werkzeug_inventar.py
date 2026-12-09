@@ -8,6 +8,7 @@ Aufruf (ohne Argumente: das Inventar):
     python scripts/werkzeug_inventar.py
     python scripts/werkzeug_inventar.py --wiki D:/pfad/zum/PBP.wiki        # prueft MCP-Tools.md gegen das Inventar
     python scripts/werkzeug_inventar.py --json                              # maschinenlesbar
+    python scripts/werkzeug_inventar.py --groesse                           # Grundlast in Zeichen je Zustand (#1453)
 
 Mit `--wiki` pruefen zwei Dinge (Exit 1 bei einem Befund): jedes registrierte Werkzeug steht in der Seite `MCP-Tools.md` (als `name`
 in Backticks), und die dort genannten Summen (`Die N Werkzeuge`, `= N`) stimmen mit der Laufzeitzahl. Die Seite muss VOR jedem
@@ -82,6 +83,51 @@ def inventar() -> dict:
             "beschreibungen": beschreibungen}
 
 
+def groesse() -> dict:
+    """Grundlast der Werkzeugliste je Sichtbarkeitszustand (#1453, H48), gerechnet von `services/grundlast.py`.
+
+    `alltag`: was ein Client im Normalbetrieb bekommt; `expertenmodus`: mit Wartungs- und Entwicklerwerkzeugen.
+    """
+    ordner = Path(tempfile.mkdtemp(prefix="pbp_grundlast_"))
+    os.environ["BA_DATA_DIR"] = str(ordner)
+    from fastmcp import FastMCP
+
+    from bewerbungs_assistent.database import Database
+    from bewerbungs_assistent.services import grundlast, werkzeug_katalog
+    from bewerbungs_assistent.tools import register_all
+
+    db = Database(db_path=ordner / "grundlast.db")
+    assert str(ordner) in str(db.db_path), f"DB nicht isoliert: {db.db_path}"
+    db.initialize()
+    mcp = FastMCP("PBP Grundlast")
+    register_all(mcp, db, logging.getLogger("grundlast"))
+    try:
+        werkzeug_katalog.sichtbarkeit_anwenden(mcp, False)
+        alltag = asyncio.run(grundlast.messen(mcp))["sichtbar"]
+        werkzeug_katalog.sichtbarkeit_anwenden(mcp, True)
+        experte = asyncio.run(grundlast.messen(mcp))["sichtbar"]
+    finally:
+        db.close()
+    return {"alltag": alltag, "expertenmodus": experte, "grenzwert_alltag": grundlast.GRENZWERT_ALLTAG,
+            "einheit": "Zeichen (kompaktes JSON je Werkzeug, wie in tools/list)"}
+
+
+def _groesse_drucken(g: dict) -> None:
+    print("Grundlast der Werkzeugliste (Zeichen, kompaktes JSON wie in tools/list):")
+    print(f"  {'Zustand':14s} {'Werkzeuge':>9s} {'Zeichen':>9s}")
+    for zustand in ("alltag", "expertenmodus"):
+        m = g[zustand]
+        print(f"  {zustand:14s} {m['werkzeuge']:9d} {m['zeichen']:9d}")
+    m = g["alltag"]
+    print("Zerlegung (alltag):")
+    for teil, n in m["teile"].items():
+        print(f"  {teil:16s} {n:9d}")
+    print(f"  Median je Werkzeug {m['median']}, Grenzwert {g['grenzwert_alltag']}")
+    print("  Größte: " + ", ".join(f"{x['name']} {x['zeichen']}" for x in m["groesste"]))
+    t = m["tokens_geschaetzt"]
+    print(f"  Tokens grob geschätzt {t['von']}-{t['bis']} ({t['hinweis']})")
+
+
 def wiki_pruefen(inv: dict, ordner: Path) -> list:
     """Befunde der Seite MCP-Tools.md gegen das Inventar (leere Liste = in Ordnung)."""
     seite = Path(ordner) / "MCP-Tools.md"
@@ -100,6 +146,70 @@ def wiki_pruefen(inv: dict, ordner: Path) -> list:
     if falsch:
         befunde.append(f"MCP-Tools.md nennt die Zahl(en) {falsch}, das Programm hat {inv['gesamt']} Werkzeuge")
     return befunde
+
+
+GRUNDLAST_START = "<!-- grundlast:start (aus dem Programm erzeugt, nicht von Hand aendern: scripts/werkzeug_inventar.py --wiki-ergaenzen) -->"
+GRUNDLAST_ENDE = "<!-- grundlast:ende -->"
+GRUNDLAST_ANKER = "## Tool-Module"
+
+
+def _tausender(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+def grundlast_block(g: dict) -> str:
+    """Der Wiki-Abschnitt zur Grundlast (#1453), aus der Messung erzeugt."""
+    a, e = g["alltag"], g["expertenmodus"]
+    t = a["teile"]
+    tok = a["tokens_geschaetzt"]
+    zeilen = [
+        GRUNDLAST_START, "",
+        "## Wie viel PBP bei jeder Nachricht an Claude schickt (Grundlast)", "",
+        "Bei jeder Nachricht geht die Liste der sichtbaren Werkzeuge mit: Name, Beschreibung und die Felder, die ein "
+        "Werkzeug erwartet. Das passiert, bevor du etwas gefragt hast, und kostet bei jeder Nachricht dasselbe. "
+        "Gemessen wird in Zeichen, so wie die Liste an das Programm geht. Ob ein Programm die Liste vollständig "
+        "mitschickt oder Werkzeuge erst bei Bedarf nachlädt, hängt vom Programm ab.", "",
+        "| Zustand | Werkzeuge | Zeichen |", "|---|---:|---:|",
+        f"| Normalbetrieb | {a['werkzeuge']} | {_tausender(a['zeichen'])} |",
+        f"| Expertenmodus | {e['werkzeuge']} | {_tausender(e['zeichen'])} |", "",
+        f"Davon im Normalbetrieb: Beschreibungen {_tausender(t['beschreibungen'])}, Eingabefelder "
+        f"{_tausender(t['eingabeschemas'])} (darin Feldtexte {_tausender(t['parametertexte'])}), Antwortformate "
+        f"{_tausender(t['ausgabeschemas'])}, Kennzeichen {_tausender(t['annotations'])}, Rest (Namen, Rahmen) "
+        f"{_tausender(t['rest'])}. Grob geschätzt sind das {_tausender(tok['von'])} bis {_tausender(tok['bis'])} "
+        "Tokens; die genaue Zahl hängt vom KI-Anbieter ab.", "",
+        GRUNDLAST_ENDE,
+    ]
+    return "\n".join(zeilen) + "\n"
+
+
+def grundlast_pruefen(g: dict, ordner: Path) -> list:
+    """Befund, wenn der Grundlast-Abschnitt fehlt oder nicht der Messung entspricht."""
+    text = (Path(ordner) / "MCP-Tools.md").read_text(encoding="utf-8-sig")
+    a = text.find(GRUNDLAST_START)
+    e = text.find(GRUNDLAST_ENDE)
+    if a < 0 or e < 0:
+        return ["MCP-Tools.md hat keinen Grundlast-Abschnitt (scripts/werkzeug_inventar.py --wiki-ergaenzen)"]
+    if text[a:e + len(GRUNDLAST_ENDE)] + "\n" != grundlast_block(g):
+        return ["Der Grundlast-Abschnitt in MCP-Tools.md entspricht nicht der Messung (--wiki-ergaenzen)"]
+    return []
+
+
+def grundlast_ergaenzen(g: dict, ordner: Path) -> bool:
+    seite = Path(ordner) / "MCP-Tools.md"
+    text = seite.read_text(encoding="utf-8-sig")
+    block = grundlast_block(g)
+    a = text.find(GRUNDLAST_START)
+    e = text.find(GRUNDLAST_ENDE)
+    if a >= 0 and e >= 0:
+        neu = text[:a] + block + "\n" + text[e + len(GRUNDLAST_ENDE):].lstrip("\n")
+    elif GRUNDLAST_ANKER in text:
+        i = text.index(GRUNDLAST_ANKER)
+        neu = text[:i] + block + "\n" + text[i:]
+    else:
+        neu = text.rstrip("\n") + "\n\n" + block
+    if neu != text:
+        seite.write_bytes(neu.encode("utf-8"))
+    return neu != text
 
 
 MARKE_START = "<!-- inventar:start (aus dem Programm erzeugt, nicht von Hand aendern: scripts/werkzeug_inventar.py --wiki-ergaenzen) -->"
@@ -148,8 +258,16 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--wiki", help="Ordner eines Wiki-Klons: MCP-Tools.md wird gegen das Inventar geprueft")
     p.add_argument("--json", action="store_true", help="maschinenlesbar")
+    p.add_argument("--groesse", action="store_true", help="Grundlast der Werkzeugliste in Zeichen je Zustand (#1453)")
     p.add_argument("--wiki-ergaenzen", metavar="ORDNER", help="MCP-Tools.md um die fehlenden Werkzeuge ergaenzen (erzeugter Abschnitt)")
     a = p.parse_args(argv)
+    if a.groesse:
+        g = groesse()
+        if a.json:
+            print(json.dumps(g, ensure_ascii=False, indent=1))
+        else:
+            _groesse_drucken(g)
+        return 0
     inv = inventar()
     if a.json:
         print(json.dumps(inv, ensure_ascii=False, indent=1))
@@ -159,8 +277,9 @@ def main(argv=None) -> int:
             print(f"  {modul:16s} {len(namen):3d}")
     if a.wiki_ergaenzen:
         print(wiki_ergaenzen(inv, Path(a.wiki_ergaenzen)))
+        print({"grundlast_geaendert": grundlast_ergaenzen(groesse(), Path(a.wiki_ergaenzen))})
     if a.wiki:
-        befunde = wiki_pruefen(inv, Path(a.wiki))
+        befunde = wiki_pruefen(inv, Path(a.wiki)) + grundlast_pruefen(groesse(), Path(a.wiki))
         for b in befunde:
             print("BEFUND:", b)
         return 1 if befunde else 0

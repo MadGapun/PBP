@@ -104,8 +104,25 @@ def abschnitte_fuer(antwort: dict, wissen: Any) -> list[dict]:
     return liste
 
 
-def prompt_bauen(frage: str, abschnitte: list[dict]) -> str:
+def lage_text(fuehrung: dict | None) -> str:
+    """#1370: der Stand des Menschen fuer die lokale KI — nur Stufe und Zahlen, keine Inhalte von Bewerbungen.
+
+    Gelesen aus der gemeinsamen Fuehrung (#1364); hier wird keine Stufe gerechnet.
+    """
+    f = fuehrung or {}
+    if not f.get("stage"):
+        return ""
+    z = f.get("fakten") or {}
+    zahlen = ", ".join(f"{name} {int(z.get(k) or 0)}" for k, name in (
+        ("ungesichtet", "nicht angesehene Stellen"), ("zu_bewerben", "Stellen zum Bewerben"),
+        ("faellig", "fällige Nachfassungen")))
+    return f"Nächster Schritt: {f.get('label') or f['stage']}. {zahlen}."
+
+
+def prompt_bauen(frage: str, abschnitte: list[dict], lage: str = "") -> str:
     teile = [ANWEISUNG, "", f"FRAGE: {frage}", ""]
+    if lage:
+        teile[-1:-1] = [f"STAND DES MENSCHEN (nur zur Einordnung, nicht zitieren): {lage}"]
     for n, a in enumerate(abschnitte, 1):
         text = re.sub(r"\s+", " ", a["text"]).strip()[:MAX_ABSCHNITT_ZEICHEN]
         teile.append(f"ABSCHNITT [{n}] {a['titel']}: {text}")
@@ -194,7 +211,7 @@ def _erzeugen(db: Any, modell: str) -> Callable[[str], str]:
 
 
 def starten(db: Any, frage: str, abschnitte: list[dict], modell: str, *,
-            erzeuger: Callable[[str], str] | None = None, synchron: bool = False) -> str:
+            erzeuger: Callable[[str], str] | None = None, synchron: bool = False, lage: str = "") -> str:
     """Startet die Formulierung im Hintergrund. Rueckgabe: die Kennung des Auftrags.
 
     `erzeuger(prompt) -> text` ist fuer Tests austauschbar; `synchron=True` wartet auf das Ende (Tests, nie im Dashboard).
@@ -204,7 +221,7 @@ def starten(db: Any, frage: str, abschnitte: list[dict], modell: str, *,
     job_id = uuid.uuid4().hex
     with _LOCK:
         _JOBS[job_id] = {"status": "laeuft", "text": "", "quellen": [], "grund": "", "angelegt": time.monotonic()}
-    prompt = prompt_bauen(frage, abschnitte)
+    prompt = prompt_bauen(frage, abschnitte, lage)
     erzeuge = erzeuger or _erzeugen(db, modell)
 
     def _lauf() -> None:
@@ -228,7 +245,8 @@ def starten(db: Any, frage: str, abschnitte: list[dict], modell: str, *,
     return job_id
 
 
-def anstossen(db: Any, antwort: dict, wissen: Any, *, mit_ki: bool, erzeuger=None, synchron: bool = False) -> dict:
+def anstossen(db: Any, antwort: dict, wissen: Any, *, mit_ki: bool, erzeuger=None, synchron: bool = False,
+              lage: str = "") -> dict:
     """Entscheidet, ob zu dieser Antwort eine Kurzantwort entsteht, und startet sie.
 
     Rueckgabe fuer die Oberflaeche: {"status": "aus", "grund"} oder {"status": "laeuft", "job"}. Nur zu einer SICHEREN Antwort
@@ -248,5 +266,5 @@ def anstossen(db: Any, antwort: dict, wissen: Any, *, mit_ki: bool, erzeuger=Non
         return {"status": "aus", "grund": "keine_abschnitte"}
     if offene_auftraege() >= MAX_OFFENE_AUFTRAEGE:
         return {"status": "aus", "grund": "beschaeftigt"}
-    job = starten(db, antwort["frage"], abschnitte, z["modell"], erzeuger=erzeuger, synchron=synchron)
+    job = starten(db, antwort["frage"], abschnitte, z["modell"], erzeuger=erzeuger, synchron=synchron, lage=lage)
     return {"status": "laeuft", "job": job}

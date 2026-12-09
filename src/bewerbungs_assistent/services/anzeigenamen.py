@@ -54,6 +54,18 @@ GRUND_TEXT = {
     "sonstiges": "Sonstiges",
 }
 
+# #1344: Eintraege im Verlauf einer Bewerbung, die kein Bewerbungsstatus sind
+# (Notiz, Dokument, Mail, Termin). Sonst stand der Schluessel als Wort da.
+EREIGNIS_TEXT = {
+    "notiz": "Notiz",
+    "bearbeitet": "Bearbeitet",
+    "dokument": "Dokument",
+    "stil_tracking": "Anschreiben-Stil",
+    "email_eingang": "E-Mail erhalten",
+    "email_ausgang": "E-Mail gesendet",
+    "termin_erstellt": "Termin angelegt",
+}
+
 BEWERBUNGSART_TEXT = {
     "mit_dokumenten": "mit Unterlagen",
     "elektronisch": "per E-Mail",
@@ -66,8 +78,15 @@ def _schluessel(wert) -> str:
 
 
 def status_text(wert) -> str:
+    """Ein Status oder ein Eintrag des Verlaufs als Wort; Unbekanntes lesbar, nie mit Unterstrich."""
     roh = str(wert or "").strip()
-    return STATUS_TEXT.get(_schluessel(roh), roh.replace("_", " "))
+    schluessel = _schluessel(roh)
+    if schluessel in STATUS_TEXT:
+        return STATUS_TEXT[schluessel]
+    if schluessel in EREIGNIS_TEXT:
+        return EREIGNIS_TEXT[schluessel]
+    text = roh.replace("_", " ")
+    return text[:1].upper() + text[1:]
 
 
 def grund_text(wert, katalog=()) -> str:
@@ -91,6 +110,28 @@ def grund_text(wert, katalog=()) -> str:
 def bewerbungsart_text(wert) -> str:
     roh = str(wert or "").strip()
     return BEWERBUNGSART_TEXT.get(_schluessel(roh), roh.replace("_", " "))
+
+
+def zahl_de(wert, stellen: int = 0) -> str:
+    """1234.5 -> "1.234,5" (deutsches Format, #1417 T2); ohne Zahl ""."""
+    try:
+        n = float(wert)
+    except (TypeError, ValueError):
+        return ""
+    text = f"{n:,.{stellen}f}"
+    return text.replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+
+
+def gehalt_text(minimum, maximum=None) -> str:
+    """56000.0, 64000.0 -> "56.000 – 64.000 €" (#1417 T2: stand als "56000.0 – 64000.0" im Protokoll)."""
+    teile = [zahl_de(w) for w in (minimum, maximum) if w not in (None, "", 0, 0.0)]
+    teile = [t for t in teile if t]
+    return f"{' – '.join(teile)} €" if teile else ""
+
+
+def tage_text(n) -> str:
+    """1 -> "1 Tag", 3 -> "3 Tage"."""
+    return f"{n} Tag" if n == 1 else f"{n} Tage"
 
 
 def datum_text(wert) -> str:

@@ -59,8 +59,10 @@ def _map(job: dict) -> dict | None:
         emp = "freelance"
     elif "part" in job_type or "teilzeit" in job_type:
         emp = "teilzeit"
-    else:
+    elif "full" in job_type or "permanent" in job_type:
         emp = "festanstellung"
+    else:
+        emp = ""  # #1335: ohne Angabe nicht angegeben, keine Vermutung
     return {
         "hash": stelle_hash("remotive", f"{company} {job_id} {title}"),
         "title": title,

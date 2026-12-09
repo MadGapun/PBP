@@ -80,17 +80,16 @@ def test_job_filter_missing_desc_routes_correctly():
 
 
 def test_status_change_lines_use_action_links():
-    """STATUS_CHANGE_LINES haben jetzt Action-Links auf {ref}."""
-    from bewerbungs_assistent.services.elwosa_lines import STATUS_CHANGE_LINES
-    # Mind. eine Linie pro relevanter Trigger-Klasse mit application-Link
+    """Status-Wechsel fuehren zur Bewerbung ({ref}).
+
+    Seit #1443 setzt `elwosa.ziel_fuer` den Link fuer JEDE Variante (vorher stand er nur in einzelnen Linien als
+    `[link:application:{ref}|...]`, und der Zufall entschied, ob die Meldung einen hatte)."""
+    from bewerbungs_assistent.services.elwosa import ziel_fuer
     for trigger in ("absage", "interview_einladung", "angenommen",
                      "bewerbung_angelegt"):
-        has_link = any(
-            "[link:application:{ref}" in line
-            for line in STATUS_CHANGE_LINES.get(trigger, [])
-        )
-        assert has_link, (
-            f"STATUS_CHANGE_LINES['{trigger}'] hat keine Action-Link-Variante"
+        url, _ = ziel_fuer(trigger, {"ref": "5"})
+        assert url == "pbp://application/5", (
+            f"STATUS_CHANGE_LINES['{trigger}'] fuehrt nicht zur Bewerbung"
         )
 
 

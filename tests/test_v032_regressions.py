@@ -141,7 +141,7 @@ def test_export_tool_prefers_application_source_for_report(tmp_db, monkeypatch):
     fake_mcp = FakeMCP()
     export_tools.register(fake_mcp, tmp_db, logging.getLogger("test"))
 
-    result = fake_mcp.tools["bewerbungsbericht_exportieren"]()
+    result = fake_mcp.tools["bewerbungsbericht_exportieren"](art="bericht")  # #798
 
     assert result["status"] == "erstellt"
     assert captured["report_data"]["applications"][0]["job_source"] == "freelance_de"
@@ -219,10 +219,11 @@ def test_stellen_anzeigen_emoji_marker(tmp_db):
     assert za["titel"].startswith("🟣")
     assert za["typ_label"] == "🟣 Zeitarbeit"
 
-    # Kein employment_type → default 'festanstellung' from DB → 🔵
+    # Kein employment_type → nicht angegeben (#1335; bis 1.8 setzte die DB
+    # 'festanstellung' als Vermutung ein) → ⚪
     em = stellen["Unbekannter Typ"]
-    assert em["titel"].startswith("🔵")
-    assert em["typ_label"] == "🔵 Festanstellung"
+    assert em["titel"].startswith("⚪")
+    assert em.get("typ") in ("", None)
 
 
 # ── v1.5.3 / #441: Document integrity check ─────────────────────────

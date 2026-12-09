@@ -22,6 +22,7 @@
  */
 import { useEffect, useState } from "react";
 import { Lightbulb, X } from "lucide-react";
+import { deleteRequest } from "@/api";
 
 const STORAGE_KEY = "pbp_dismissed_hints_v1";
 
@@ -73,8 +74,10 @@ export default function AdaptiveHintBanner({ page, limit = 2, onApply, onLeer })
 
   async function dismissPermanent(id) {
     // Server-Dismiss: Insight wird auf is_active=0 gesetzt
+    // #1347: lehnt der Server ab, bleibt der Hinweis wenigstens hier ausgeblendet
+    // (lokal gemerkt) — eine Erfolgsmeldung gibt es an dieser Stelle nicht.
     try {
-      await fetch(`/api/learning/insights/${id}`, { method: "DELETE" });
+      await deleteRequest(`/api/learning/insights/${id}`);
     } catch {}
     dismissLocal(id);
   }

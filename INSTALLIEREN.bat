@@ -98,6 +98,9 @@ set "PY_VERSION=3.12.10"
 set "PY_ZIP=python-%PY_VERSION%-embed-amd64.zip"
 set "PY_URL=https://www.python.org/ftp/python/%PY_VERSION%/%PY_ZIP%"
 set "GETPIP_URL=https://bootstrap.pypa.io/get-pip.py"
+:: #1351: SHA-256 der Python-Datei, VOR dem Entpacken geprueft (wie bei den Komponenten, #1152). Quelle: die SBOM
+:: zur Datei auf python.org (python-3.12.10-embed-amd64.zip.spdx.json). Neue PY_VERSION = neue Summe.
+set "PY_SHA256=4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
 
 :: -------------------------------------------
 :: Integritaets-Check: Wurde das ZIP richtig entpackt?
@@ -280,6 +283,14 @@ if not exist "%PY_ZIP_PATH%" goto :err_download
 echo         [OK] Python heruntergeladen
 echo [OK] Python heruntergeladen >> "%LOGFILE%"
 
+:: #1351: Pruefsumme vor dem Entpacken. certutil gehoert zu Windows und braucht kein PowerShell-Modul.
+set "PY_SHA_IST="
+for /f "delims=" %%h in ('certutil -hashfile "%PY_ZIP_PATH%" SHA256 ^| findstr /v ":"') do if not defined PY_SHA_IST set "PY_SHA_IST=%%h"
+if defined PY_SHA_IST set "PY_SHA_IST=!PY_SHA_IST: =!"
+echo [INFO] SHA-256 der Python-Datei: !PY_SHA_IST! erwartet: %PY_SHA256% >> "%LOGFILE%"
+if /i not "!PY_SHA_IST!"=="%PY_SHA256%" goto :err_pruefsumme
+echo         [OK] Pruefsumme stimmt
+
 :: --- Entpacken ---
 echo [DEBUG] Starte Entpacken... >> "%LOGFILE%"
 echo         Entpacke Python...
@@ -290,7 +301,10 @@ echo [DEBUG] Rufe PowerShell Expand-Archive auf... >> "%LOGFILE%"
 :: #1425: aus PowerShell 7 gestartet erbt die Windows-PowerShell dessen Modulpfad und
 :: laedt ein Archiv-Modul, das sie nicht ausfuehren kann. Leer = ihre eigenen Module.
 set "PSModulePath="
-powershell -ExecutionPolicy Bypass -NoProfile -Command "Expand-Archive -LiteralPath $env:PY_ZIP_PATH -DestinationPath $env:PYTHON_DIR -Force" 2>> "%LOGFILE%"
+:: #1425: scheitert das Entpacken, schreibt PowerShell den Grund in eine Datei; :err_extract zeigt ihn an.
+set "ENTPACK_GRUND=%BASEDIR%\entpacken_grund.txt"
+del "%ENTPACK_GRUND%" 2>nul
+powershell -ExecutionPolicy Bypass -NoProfile -Command "try { Expand-Archive -LiteralPath $env:PY_ZIP_PATH -DestinationPath $env:PYTHON_DIR -Force -ErrorAction Stop } catch { [IO.File]::WriteAllText($env:ENTPACK_GRUND, $_.Exception.Message); exit 1 }" 2>> "%LOGFILE%"
 echo [DEBUG] Expand-Archive beendet, errorlevel=!errorlevel! >> "%LOGFILE%"
 
 :: Pruefen ob python.exe existiert
@@ -543,6 +557,7 @@ if not exist "%DATA_DIR%\logs" mkdir "%DATA_DIR%\logs"
 :: liest die Sicherung zur Probe und meldet nur dann OK, wenn das stimmt.
 set "BACKUP_DIR=%DATA_DIR%\backups"
 set "BACKUP_DB="
+set "SICHERUNG_OK=1"
 if exist "%DATA_DIR%\pbp.db" set "BACKUP_DB=%DATA_DIR%\pbp.db"
 if not defined BACKUP_DB if exist "%BASE_INSTALL%\pbp.db" set "BACKUP_DB=%BASE_INSTALL%\pbp.db"
 if defined BACKUP_DB (
@@ -554,6 +569,7 @@ if defined BACKUP_DB (
         echo                   Kopiere die Datei !BACKUP_DB! zur Sicherheit von Hand,
         echo                   bevor du PBP das naechste Mal startest.
         echo [WARNUNG] Sicherung vor Update fehlgeschlagen >> "%LOGFILE%"
+        set "SICHERUNG_OK=0"
     ) else (
         echo         [OK] Sicherung der Datenbank erstellt: !BACKUP_DIR!
         echo [OK] Sicherung erstellt >> "%LOGFILE%"
@@ -782,7 +798,8 @@ if !errorlevel! equ 0 (
     echo  wird nur beim Claude-Start eingelesen^).
     echo.
     echo  Bitte schliesse Claude Desktop jetzt komplett
-    echo    ^(Rechtsklick auf Tray-Icon ^> Beenden^).
+    echo    ^(Rechtsklick auf das Claude-Symbol unten rechts ^> Beenden;
+    echo    kein Symbol zu sehen: erst auf den Pfeil links neben der Uhr^).
     echo  Danach Enter druecken um fortzufahren.
     echo.
     pause >nul
@@ -837,9 +854,11 @@ if !errorlevel! neq 0 echo         [--] Desktop-Verknuepfung nicht erstellt
 
 :: Schnelltest
 echo [DEBUG] Starte Schnelltest >> "%LOGFILE%"
+set "SELFTEST_OK=0"
 "%PYTHON%" "%BASEDIR%\_selftest.py" >> "%LOGFILE%" 2>&1
-if !errorlevel! equ 0 echo         [OK] Funktionstest bestanden
-if !errorlevel! neq 0 echo         [^^!^^!] Funktionstest nicht bestanden
+if !errorlevel! equ 0 set "SELFTEST_OK=1"
+if "!SELFTEST_OK!"=="1" echo         [OK] Funktionstest bestanden
+if not "!SELFTEST_OK!"=="1" echo         [^^!^^!] Funktionstest nicht bestanden
 
 echo [OK] Installation abgeschlossen >> "%LOGFILE%"
 echo.
@@ -932,7 +951,10 @@ echo.
 set "AMPEL=GRUEN"
 if not "!CLAUDE_OK!"=="1" set "AMPEL=GELB"
 if not "!DASH_OK!"=="1" set "AMPEL=GELB"
-echo [INFO] Abschluss-Ampel: !AMPEL! CLAUDE_OK=!CLAUDE_OK! DASH_OK=!DASH_OK! >> "%LOGFILE%"
+:: #1351: auch ein gescheiterter Funktionstest oder eine fehlende Sicherung vor dem Update ist nicht gruen.
+if not "!SELFTEST_OK!"=="1" set "AMPEL=GELB"
+if not "!SICHERUNG_OK!"=="1" set "AMPEL=GELB"
+echo [INFO] Abschluss-Ampel: !AMPEL! CLAUDE_OK=!CLAUDE_OK! DASH_OK=!DASH_OK! SELFTEST_OK=!SELFTEST_OK! SICHERUNG_OK=!SICHERUNG_OK! >> "%LOGFILE%"
 echo.
 if "!AMPEL!"=="GRUEN" goto :ampel_gruen
 goto :ampel_gelb
@@ -948,12 +970,12 @@ goto :ampel_details
 :ampel_gelb
 echo  ##############################################################
 echo  ##                                                          ##
-echo  ##   [GELB]  INSTALLIERT - EIN SCHRITT FEHLT NOCH           ##
+echo  ##   [GELB]  INSTALLIERT - MIT EINSCHRAENKUNG, SIEHE UNTEN   ##
 echo  ##                                                          ##
 echo  ##############################################################
 echo.
 if not "!CLAUDE_OK!"=="1" goto :ampel_gelb_claude
-goto :ampel_gelb_dash
+goto :ampel_gelb_nach_claude
 
 :ampel_gelb_claude
 if "!CLAUDE_FOUND!"=="1" echo    Claude Desktop konnte nicht eingerichtet werden.
@@ -961,17 +983,35 @@ if not "!CLAUDE_FOUND!"=="1" echo    Claude Desktop wurde nicht gefunden - PBP l
 echo    So geht es weiter:
 echo      1. Claude Desktop installieren: https://claude.ai/download
 echo      2. Claude Desktop einmal starten und wieder komplett beenden
-echo         - Rechtsklick auf das Claude-Symbol in der Taskleiste, dann Beenden.
+echo         - Rechtsklick auf das Claude-Symbol unten rechts in der Taskleiste, dann Beenden.
+echo         - Kein Symbol zu sehen: erst auf den kleinen Pfeil links neben der Uhr klicken.
 echo      3. INSTALLIEREN.bat noch einmal starten.
 echo    Details stehen im Installer-Log.
 echo.
-if "!DASH_OK!"=="1" goto :ampel_details
+
+:ampel_gelb_nach_claude
+if "!DASH_OK!"=="1" goto :ampel_gelb_test
 
 :ampel_gelb_dash
 echo    Das Dashboard hat nach 30 Sekunden nicht geantwortet.
 echo    So geht es weiter: auf dem Desktop "PBP Bewerbungs-Portal"
 echo    doppelklicken. Oeffnet sich nichts, steht der Grund im Log:
 echo    %LOCALAPPDATA%\BewerbungsAssistent\data\logs\pbp.log
+echo.
+
+:ampel_gelb_test
+if "!SELFTEST_OK!"=="1" goto :ampel_gelb_sicherung
+echo    Der Funktionstest am Ende ist nicht bestanden.
+echo    So geht es weiter: INSTALLIEREN.bat noch einmal starten. Bleibt es
+echo    dabei, melde es bitte und haenge das Installer-Log an:
+echo    %LOGFILE%
+echo.
+
+:ampel_gelb_sicherung
+if "!SICHERUNG_OK!"=="1" goto :ampel_details
+echo    Die Sicherung der Datenbank vor dem Update ist nicht gelungen.
+echo    So geht es weiter: PBP nicht starten, bevor du die Datei
+echo    !BACKUP_DB! von Hand an einen sicheren Ort kopiert hast.
 echo.
 
 :ampel_details
@@ -987,7 +1027,9 @@ echo   ERSTE SCHRITTE
 echo  --------------------------------------------------------------
 echo.
 echo    1. Claude Desktop komplett beenden und neu starten, damit es
-echo       PBP findet.
+echo       PBP findet: Rechtsklick auf das Claude-Symbol unten rechts
+echo       in der Taskleiste, dann Beenden. Kein Symbol zu sehen: erst
+echo       auf den kleinen Pfeil links neben der Uhr klicken.
 echo.
 echo    2. Im Dashboard oben links nachsehen: steht dort gruen
 echo       "Claude Desktop: verbunden", ist alles bereit.
@@ -1095,12 +1137,45 @@ call :show_support_info
 pause
 exit /b 1
 
+:err_pruefsumme
+:: #1351: ein veraenderter oder unvollstaendiger Download wird nie entpackt oder ausgefuehrt.
+echo [FEHLER] Pruefsumme der Python-Datei falsch: !PY_SHA_IST! statt %PY_SHA256% >> "%LOGFILE%"
+del "%PY_ZIP_PATH%" 2>nul
+echo.
+echo  FEHLER: Die heruntergeladene Python-Datei ist nicht die erwartete.
+echo.
+echo  Sie wurde geloescht und NICHT ausgefuehrt. Meist ist der Download
+echo  nur unvollstaendig - starte INSTALLIEREN.bat einfach noch einmal.
+echo  Passiert es wieder, melde es bitte - siehe unten.
+echo  (Log: %LOGFILE%)
+echo.
+call :show_support_info
+pause
+exit /b 1
+
 :err_extract
 echo [FEHLER] python.exe nach Entpacken nicht gefunden >> "%LOGFILE%"
 echo.
-echo  FEHLER: Python konnte nicht entpackt werden!
-echo  Versuche INSTALLIEREN.bat als Administrator auszufuehren.
-echo  (Rechtsklick, "Als Administrator ausfuehren")
+echo  FEHLER: Python konnte nicht entpackt werden.
+echo.
+if exist "%ENTPACK_GRUND%" goto :err_extract_grund
+echo  Grund: Das Entpacken lief durch, aber danach fehlt python.exe.
+echo  Meist hat ein Virenschutz die Datei gleich wieder entfernt.
+goto :err_extract_weiter
+:err_extract_grund
+echo  Grund laut Windows:
+type "%ENTPACK_GRUND%"
+echo.
+echo [FEHLER] Grund: >> "%LOGFILE%"
+type "%ENTPACK_GRUND%" >> "%LOGFILE%"
+echo. >> "%LOGFILE%"
+:err_extract_weiter
+echo.
+echo  So geht es weiter:
+echo    1. Pruefe, ob auf dem Laufwerk genug Platz frei ist - mindestens 1 GB.
+echo    2. Loesche den Ordner "python" in diesem PBP-Ordner, falls es ihn gibt.
+echo    3. Starte INSTALLIEREN.bat noch einmal.
+echo  Administratorrechte braucht PBP dafuer nicht.
 echo  (Log: %LOGFILE%)
 echo.
 call :show_support_info
@@ -1206,10 +1281,12 @@ echo.
 echo  LOESUNG:
 echo    1. Claude Desktop BEENDEN:
 echo       Rechtsklick auf das Claude-Symbol unten rechts
-echo       in der Taskleiste, dann "Quit" / "Beenden"
+echo       in der Taskleiste, dann "Quit" / "Beenden".
+echo       Kein Symbol zu sehen: erst auf den kleinen Pfeil
+echo       links neben der Uhr klicken.
 echo    2. INSTALLIEREN.bat nochmal starten
 echo.
-echo  Falls das nicht hilft: Als Administrator ausfuehren.
+echo  Administratorrechte helfen hier nicht, das Beenden von Claude schon.
 echo  (Log: %LOGFILE%)
 echo.
 call :show_support_info

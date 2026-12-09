@@ -106,6 +106,9 @@ AUSNAHMEN: dict[str, set[str]] = {
     # Fall: Portalnamen als Quellen-Feature (Produktfunktion, kein
     # Bewerbungsverhaeltnis). Per issue_text_pruefen gegengeprueft: keiner
     # dieser Namen steht im eigenen Bestand.
+    # 08.12.2026: #1302 nennt dieselbe Jobquelle als Ergebnis eines Suchlaufs
+    # (Zeitgrenze je Quelle). Der woechentliche Lauf war deshalb seit 09.11. rot.
+    "#1302 Body": {"FIRMA: hays"},
     "#1087 Body": {"FIRMA: hays"},
     "#1075 Body": {"FIRMA: hays"},
     "#1074 Body": {"FIRMA: hays"},

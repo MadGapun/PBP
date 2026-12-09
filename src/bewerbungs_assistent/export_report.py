@@ -59,18 +59,8 @@ SOURCE_COLORS_PDF = [
 _UNICODE = contextvars.ContextVar("pbp_bericht_unicode", default=False)
 
 
-def _dejavu_pfade() -> Optional[dict]:
-    """Die vier DejaVu-Sans-Schnitte, die matplotlib mitbringt (sonst None)."""
-    try:
-        import matplotlib
-        ordner = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
-        pfade = {"": ordner / "DejaVuSans.ttf",
-                 "B": ordner / "DejaVuSans-Bold.ttf",
-                 "I": ordner / "DejaVuSans-Oblique.ttf",
-                 "BI": ordner / "DejaVuSans-BoldOblique.ttf"}
-        return pfade if all(p.is_file() for p in pfade.values()) else None
-    except Exception:
-        return None
+# #1336: eine Funktion fuer alle PDF-Wege (Lebenslauf, Anschreiben, Referenzen, Bericht).
+from .services.pdf_schrift import dejavu_pfade as _dejavu_pfade  # noqa: E402
 
 
 def _safe_text(text: str) -> str:
@@ -1559,7 +1549,7 @@ def generate_data_self_disclosure(db, profile: Optional[dict],
     pdf.set_font("Helvetica", "I", 7)
     pdf.set_text_color(120, 120, 120)
     _line_cell(pdf, 0, 4, _safe_text(
-        f"  Erstellt mit PBP — github.com/MadGapun/PBP — {datetime.now().isoformat(timespec='minutes')}"
+        f"  Erstellt mit PBP — github.com/MadGapun/PBP — {datetime.now().strftime('%d.%m.%Y %H:%M')}"
     ))
 
     pdf.output(str(output_path))

@@ -229,6 +229,11 @@ def normalisiere_form(wert) -> str:
     return _QUELLEN_ALIAS.get(w, w)
 
 
+#: #1335: die Anstellungsform ist nicht angegeben - ein eigener Zustand,
+#: keine Festanstellung. Quellen ohne verlaessliche Angabe liefern diesen
+#: Wert; die Anzeige (Titel, dann Text) entscheidet, was daraus wird.
+NICHT_ANGEGEBEN = ""
+
 #: Was eine Quelle schreibt, wenn sie es nicht weiss. Diese Angaben
 #: duerfen von einem Titelbeleg ueberschrieben werden; ein Freelance-
 #: Portal, das `freelance` meldet, weiss dagegen etwas ueber sich
@@ -323,6 +328,63 @@ _KOMPILIERT = tuple(
     (art, tuple(re.compile(m, re.IGNORECASE) for m in muster))
     for art, muster in _MUSTER)
 
+#: #1335: die Form aus dem ANZEIGENTEXT - ein schwaches Signal. Es setzt die
+#: Form, damit sie nicht falsch "Festanstellung" heisst, schliesst aber nie
+#: etwas aus (`belegt` bleibt False). Bewusst nur Wendungen, die die Stelle
+#: SELBST beschreiben: "Praktikum" oder "Ausbildung" stehen im Text meist als
+#: Anforderung ("abgeschlossene Ausbildung") und fehlen deshalb hier.
+_TEXT_MUSTER = (
+    (ZEITARBEIT, (
+        r"\barbeitnehmer(?:ue|ü)berlassung\b",
+        r"\bim\s+rahmen\s+der\s+(?:arbeitnehmer|personal)(?:ue|ü)berlassung\b",
+        r"\bzeitarbeit\b",
+        r"\bpersonal(?:ue|ü)berlassung\b",
+    )),
+    (FREELANCE, (
+        r"\bfreiberufliche[nrs]?\s+(?:basis|t(?:ae|ä)tigkeit|mitarbeit|projekt)",
+        r"\bauf\s+freiberuflicher\s+basis\b",
+        r"\bfreelance[-\s]?(?:projekt|einsatz|basis|position)\b",
+        r"\bals\s+freelancer(?:in)?\b",
+        r"\bprojekt(?:laufzeit|dauer|umfang)\s*:",
+        r"\bstundensatz\b",
+    )),
+    (WERKSTUDENT, (
+        r"\bals\s+werkstudent(?:in)?\b",
+        r"\bwerkstudent(?:en)?t(?:ae|ä)tigkeit\b",
+    )),
+    (FESTANSTELLUNG, (
+        r"\bunbefristete[nrs]?\s+(?:anstellung|arbeitsvertrag|vertrag|festanstellung|besch(?:ae|ä)ftigung)",
+        r"\bfestanstellung\b",
+        r"\bunbefristet\b",
+    )),
+)
+_TEXT_KOMPILIERT = tuple(
+    (art, tuple(re.compile(m, re.IGNORECASE) for m in muster))
+    for art, muster in _TEXT_MUSTER)
+
+#: "keine Arbeitnehmerüberlassung", "nicht befristet", "ohne Zeitarbeit":
+#: eine Verneinung kurz davor dreht die Aussage um.
+_VERNEINUNG = re.compile(r"\b(?:kein(?:e|en|er)?|nicht|ohne)\b[^.,;:!?\n]{0,25}$", re.IGNORECASE)
+
+
+def _form_aus_text(text: str) -> tuple[str, str] | None:
+    """(form, wort) aus dem Anzeigentext oder None (#1335)."""
+    if not text:
+        return None
+    for art, muster in _TEXT_KOMPILIERT:
+        for m in muster:
+            for treffer in m.finditer(text):
+                davor = text[max(0, treffer.start() - 40):treffer.start()]
+                if _VERNEINUNG.search(davor):
+                    continue
+                if art == FESTANSTELLUNG and _BEFRISTET.search(text):
+                    # Befristet und "unbefristet" in derselben Anzeige
+                    # (z. B. "zunaechst befristet, Ziel unbefristet"): das
+                    # ist keine Festanstellung - und auch keine andere Form.
+                    return None
+                return art, treffer.group(0)
+    return None
+
 _UMFANG_KOMPILIERT = tuple(
     (wert, tuple(re.compile(m, re.IGNORECASE) for m in muster))
     for wert, muster in _UMFANG_MUSTER)
@@ -333,29 +395,32 @@ def erkenne(job: dict) -> dict:
 
     Rueckgabe immer ein dict:
 
-        art      eine der BEKANNTE_ARTEN
-        beleg    "titel" wenn der Titel sie ausweist, sonst "quelle"
-        wort     das gefundene Wort, wenn der Beleg aus dem Titel kommt
+        art      eine der BEKANNTE_ARTEN oder NICHT_ANGEGEBEN ("", #1335)
+        beleg    "titel", "beschreibung" (#1335), "quelle" oder "" (nichts)
+        wort     das gefundene Wort, wenn der Beleg aus der Anzeige kommt
         belegt   True nur bei einem Titelbeleg — nur dann darf
                  ueberhaupt ausgeschlossen werden
     """
     von_quelle = normalisiere_form(job.get("employment_type"))
+    if von_quelle == UNBEKANNT:
+        von_quelle = NICHT_ANGEGEBEN
+    # #1335: ohne Angabe ist die Form NICHT ANGEGEBEN - bis 1.9 wurde hier
+    # "festanstellung" daraus, und ein Freelance-Projekt oder eine Befristung
+    # stand mit einem Wert in der Liste, der wie ein gepruefter aussah.
     ergebnis = {
-        "art": von_quelle or FESTANSTELLUNG,
-        "beleg": "quelle",
+        "art": von_quelle or NICHT_ANGEGEBEN,
+        "beleg": "quelle" if von_quelle else "",
         "wort": "",
         "belegt": False,
     }
-
-    titel = (job.get("title") or "").strip()
-    if not titel:
-        return ergebnis
 
     # Eine Quelle, die etwas ueber sich selbst weiss, wird nicht
     # ueberschrieben — ein Freelance-Portal meldet `freelance`, und das
     # ist keine Vorgabe, sondern eine Auskunft.
     if von_quelle and von_quelle not in VORGABE_ARTEN:
         return ergebnis
+
+    titel = (job.get("title") or "").strip()
 
     for art, muster in _KOMPILIERT:
         for m in muster:
@@ -372,6 +437,16 @@ def erkenne(job: dict) -> dict:
                 "wort": treffer.group(0),
                 "belegt": True,
             }
+    # #1335: dann der Anzeigentext - er markiert, er schliesst nichts aus.
+    aus_text = _form_aus_text(job.get("description") or "")
+    if aus_text and (not von_quelle or aus_text[0] != von_quelle):
+        return {"art": aus_text[0], "beleg": "beschreibung",
+                "wort": aus_text[1], "belegt": False}
+    if von_quelle == FESTANSTELLUNG and befristet_erkennen(job)["befristet"]:
+        # "befristet auf 12 Monate" ist keine Festanstellung, auch wenn die
+        # Quelle es so meldet - die Form bleibt offen, das Kennzeichen
+        # `befristet` traegt die Auskunft.
+        return {"art": NICHT_ANGEGEBEN, "beleg": "", "wort": "", "belegt": False}
     return ergebnis
 
 
@@ -632,5 +707,10 @@ def form_bestimmen(angabe, *, titel: str = "", beschreibung: str = "",
     if vom_portal:
         return {"form": vom_portal, "herkunft": "quelle", "hinweis": hinweis}
     befund = erkenne({"title": titel, "description": beschreibung, "employment_type": ""})
-    return {"form": befund["art"], "herkunft": "titel" if befund["belegt"] else "vorgabe",
-            "hinweis": hinweis}
+    if befund["art"]:
+        return {"form": befund["art"],
+                "herkunft": "titel" if befund["belegt"] else "beschreibung",
+                "hinweis": hinweis}
+    # Die Uebernahme aus dem Browser behaelt ihre dokumentierte Vorgabe (#1298);
+    # `herkunft: vorgabe` sagt, dass die Anzeige nichts belegt hat.
+    return {"form": FESTANSTELLUNG, "herkunft": "vorgabe", "hinweis": hinweis}

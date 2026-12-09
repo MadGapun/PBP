@@ -329,6 +329,56 @@ _SCHWELLE_VERGLEICHT = (
     "und Gehalt blenden keine Stelle aus — sie stehen im Rahmendaumen und "
     "wirken nur auf die Reihenfolge.")
 
+# 1.9.0 (#1270): die Kurzform einer Zeile in `stellen_anzeigen`. Gemessen an
+# einer isolierten DB mit 300 Stellen: pro_seite=50 lieferte 100 KB (rund
+# 2 KB je Stelle). Den Grossteil trugen Erklaertexte, die je Stelle gleich
+# lauten (Daumen-Gruende, Herkunft, Fahrstrecken-Hinweis) - sie stehen in
+# `fit_analyse` und mit `mit_details=True`. Was eine Entscheidung traegt
+# (Urteil, Empfehlung, Repost, Wiedergaenger, Schwelle), bleibt - ebenso der
+# Link ins Dashboard (H31), die Herkunft der Werte (#954), der Stellentyp und
+# der Hinweis "unbewertet" (#756): darauf verlassen sich andere Zusagen.
+_KURZFORM_WEG = (
+    "veroeffentlicht_am", "fach_maximum", "entfernung_art", "fahrstrecke_hinweis",
+    "fahrstrecke_km_geschaetzt", "anzeigenalter_hinweis", "anker_hinweis",
+)
+_KURZFORM_HINWEIS = (
+    "Kurzform je Stelle. Alle Felder (Gründe der Daumen, Fahrstrecke, "
+    "Anzeigenalter): stellen_anzeigen(..., mit_details=True) oder "
+    "fit_analyse(hash).")
+
+
+def _stelle_kurz(entry: dict) -> dict:
+    """#1270: eine Zeile der Liste ohne wiederholte Erklaertexte."""
+    kurz = {k: v for k, v in entry.items() if k not in _KURZFORM_WEG}
+    if entry.get("url_warnung"):
+        kurz["url_warnung"] = "Link zeigt auf eine Suchseite, nicht auf die Anzeige."
+    for feld in ("fach_daumen", "rahmen_daumen"):
+        d = entry.get(feld)
+        if isinstance(d, dict):
+            kurz[feld] = {k: d[k] for k in ("richtung", "farbe") if k in d}
+            if feld == "rahmen_daumen":
+                # Der Grund nur, wo der Rahmen etwas einwendet: "passt" ist
+                # bei jeder Stelle derselbe Satz.
+                if d.get("grund") and d.get("richtung") != "hoch":
+                    kurz[feld]["grund"] = d["grund"]
+                if d.get("ausschluesse"):
+                    kurz[feld]["ausschluesse"] = d["ausschluesse"]
+    # pruefstand bleibt ganz: "ueberholt" traegt den Grund (#1051).
+    for feld in ("datenguete", "muss_tor"):
+        d = entry.get(feld)
+        if isinstance(d, dict) and d.get("text"):
+            kurz[feld] = d["text"]
+    a = entry.get("analyse")
+    if isinstance(a, dict):
+        kurz["analyse"] = {k: a[k] for k in ("urteil", "am") if a.get(k)}
+        if a.get("begruendung"):
+            b = str(a["begruendung"])
+            kurz["analyse"]["begruendung"] = b if len(b) <= 200 else b[:197] + "..."
+        for k in ("grundlage", "veraltet", "veraltet_text", "veraltet_grund"):
+            if a.get(k):
+                kurz["analyse"][k] = a[k]
+    return kurz
+
 
 def _maybe_auto_dismiss_after_search(db, job_id: str) -> None:
     """Nach der Suche aussortieren — seit #1092 nur noch ein Aufruf des
@@ -357,6 +407,68 @@ def _regeln_nach_uebernahme(db, ergebnis: dict, hashes: list) -> None:
     schreibt sein Ergebnis unter `eigene_regeln` in die Antwort, nie fatal."""
     from ..services import gespeicherte_filter
     gespeicherte_filter.nach_uebernahme(db, ergebnis, hashes)
+
+
+def _ausweg_bei_dublette(db, block_hash: str, beschreibung: str, vorhanden: dict | None,
+                         force_hilft: bool) -> dict:
+    """#1343: was mit dem eingefuegten Anzeigentext geschieht, wenn die Anlage als Dublette endet.
+
+    Bis 1.8 ging der Text still verloren, und die Antwort nannte keinen Ausweg. Jetzt:
+    * Gleiche Kennung (dieselbe Stelle, sicher) und die vorhandene hat keinen Anzeigentext:
+      PBP uebernimmt ihn dorthin - es ueberschreibt nie einen vorhandenen.
+    * Sonst nennt die Antwort beide Wege: dieselbe Stelle -> Text dorthin uebernehmen;
+      eine andere Stelle -> trotzdem anlegen (force=True, nur wo es hilft).
+    """
+    from ..services import datenguete as _dg
+    text = (beschreibung or "").strip()
+    felder: dict = {}
+    vorhanden_hat_text = bool(vorhanden) and _dg.hat_beschreibung(vorhanden)
+    if text and vorhanden and not vorhanden_hat_text and not force_hilft:
+        try:
+            db.update_job(vorhanden["hash"], {"description": text})
+            felder["beschreibung_uebernommen"] = True
+            felder["beschreibung_hinweis"] = (
+                "Die vorhandene Stelle hatte noch keinen Anzeigentext - dein "
+                "eingefügter Text steht jetzt dort.")
+            return felder
+        except Exception as exc:  # pragma: no cover - dann wenigstens die Wege nennen
+            import logging as _log
+            _log.getLogger("bewerbungs_assistent.tools.jobs").warning(
+                "Anzeigentext nicht übernommen (#1343): %s", exc)
+    wege = {
+        "dieselbe_stelle": (
+            f"Es ist dieselbe Stelle: den Text dorthin übernehmen mit "
+            f"stelle_bearbeiten('{block_hash}', beschreibung=<eingefügter Text>)"
+            + (" - sie hat schon einen Anzeigentext, der dann ersetzt wird."
+               if vorhanden_hat_text else ".")),
+        "andere_stelle": (
+            "Es ist eine andere Stelle: trotzdem anlegen mit "
+            "stelle_manuell_anlegen(..., force=True)." if force_hilft else
+            "Es ist eine andere Stelle mit gleichem Titel: den Titel eindeutig "
+            "ergänzen (z. B. Standort oder Team) und erneut anlegen."),
+    }
+    felder["auswege"] = wege
+    if text:
+        felder["beschreibung_hinweis"] = (
+            "Dein eingefügter Anzeigentext ist NICHT gespeichert. Wähle einen der "
+            "beiden Wege, sonst geht er verloren.")
+    return felder
+
+
+def _herkunft_text(dismissed_by) -> str:
+    """#1362: wer eine Stelle aussortiert hat, in Worten (`jobs.dismissed_by`).
+
+    Seit 1.9.0 schreibt Claude ueber MCP `claude`; davor stand auch dort `ich`.
+    Ein altes `ich` ist deshalb nicht trennscharf - das sagt der Text.
+    """
+    wer = str(dismissed_by or "").strip()
+    if wer == "claude":
+        return "Claude"
+    if wer == "automatik":
+        return "Automatik"
+    if wer == "ich":
+        return "du (oder vor Version 1.9.0 auch Claude, damals nicht getrennt)"
+    return "unbekannt"
 
 
 def register(mcp, db, logger):
@@ -559,6 +671,14 @@ def register(mcp, db, logger):
         }
         if bereinigung:
             result["bereinigung"] = bereinigung
+        # #1367/#1368 (E2): auch das Ende eines Suchlaufs nennt den naechsten
+        # Schritt — Browser-Quellen, falls welche ausstehen, sonst das Sichten;
+        # aus derselben Rechnung wie das Dashboard (#1364).
+        if job["status"] == "fertig":
+            from ..services import workspace_service as _ws
+            schritt = _ws.naechster_schritt(db)
+            result["naechster_schritt"] = schritt["text"]
+            result["naechste_stufe"] = schritt["stufe"]
         return result
 
     # Standard rejection reasons for learning (#66).
@@ -589,13 +709,34 @@ def register(mcp, db, logger):
 
     def _apply_dismiss_with_lifecycle(job_hash: str, reason_list: list[str],
                                        collect_hints: bool = True,
-                                       skip_auto_adjust: bool = False) -> dict:
+                                       skip_auto_adjust: bool = False,
+                                       notiz: str = "") -> dict:
         """#1095: Zaehler, Lerneffekt und Hinweise stehen im Dienst
-        services/aussortieren — derselbe Weg wie das Dashboard."""
+        services/aussortieren — derselbe Weg wie das Dashboard.
+
+        1.9.0 (#1362, Kommentar in #1288): ueber MCP sortiert Claude aus -
+        Herkunft `claude`, nicht `ich`. Bis 1.8 stand eine Aussortierung
+        per stelle_einordnen im Protokoll wie eine des Menschen, und die
+        Regel "vom Menschen aussortiert nicht zurueckholen" war nicht
+        anwendbar. Das Dashboard schreibt weiter `ich`."""
         from ..services import aussortieren as _aus
         return _aus.aussortieren(db, job_hash, reason_list,
                                  collect_hints=collect_hints,
-                                 skip_auto_adjust=skip_auto_adjust)
+                                 skip_auto_adjust=skip_auto_adjust,
+                                 herkunft="claude", notiz=notiz)
+
+    def _begruendung_fehlt(reason_list: list[str], begruendung: str) -> dict | None:
+        """#1362: `sonstiges` ohne Begruendung ist keine nachvollziehbare Entscheidung."""
+        if "sonstiges" in reason_list and not (begruendung or "").strip():
+            return {
+                "fehler": ("„sonstiges“ braucht eine Begründung: warum passt die Stelle "
+                           "nicht? Gib sie in begruendung mit (ein Satz genügt)."),
+                "feld": "begruendung",
+                "naechster_schritt": ("Erneut aufrufen mit begruendung='...', oder einen "
+                                      "passenden Grund aus verfuegbare_gruende wählen."),
+                "verfuegbare_gruende": _ag.waehlbare_gruende(db),
+            }
+        return None
 
     def _gruende_pruefen(grund: str = "", gruende: list[str] = None) -> dict:
         """#1297: `ablehnungsgruende.gruende_pruefen` fuer die Werkzeuge.
@@ -614,7 +755,7 @@ def register(mcp, db, logger):
     @mcp.tool()
     @time_tool(logger, "stelle_einordnen")
     def stelle_einordnen(job_hash: str, bewertung: str, grund: str = "",
-                        gruende: list[str] = None) -> dict:
+                        gruende: list[str] = None, begruendung: str = "") -> dict:
         """Bewertet eine gefundene Stelle.
 
         Bei 'passt_nicht' wird der Grund gespeichert und für künftige Suchen gelernt.
@@ -637,6 +778,7 @@ def register(mcp, db, logger):
             grund: Einzelner Grund bei passt_nicht (Legacy, nutze besser gruende)
             gruende: Gründe bei passt_nicht. Nur eingeschaltete Gründe, maßgeblich
                 ist verfuegbare_gruende der Antwort (ablehnungsgruende_anzeigen).
+            begruendung: Freitext, warum (Pflicht bei 'sonstiges').
         """
         # #695: Existenz-Guard — vorher meldete das Tool bei unbekanntem Hash
         # "aussortiert"/"als_passend_markiert" und zaehlte sogar die
@@ -650,8 +792,12 @@ def register(mcp, db, logger):
             if "fehler" in geprueft:
                 return geprueft
             reason_list = geprueft["gruende"]
+            fehlt = _begruendung_fehlt(reason_list, begruendung)
+            if fehlt:
+                return fehlt
 
-            ctx = _apply_dismiss_with_lifecycle(job_hash, reason_list, collect_hints=True)
+            ctx = _apply_dismiss_with_lifecycle(job_hash, reason_list, collect_hints=True,
+                                                notiz=(begruendung or "").strip())
             counts = ctx["counts"]
             hints = ctx["hints"]
             dup_info = ctx["duplikat_info"]
@@ -659,6 +805,7 @@ def register(mcp, db, logger):
             result = {
                 "status": "aussortiert",
                 "gruende": reason_list,
+                "herkunft": "claude",
                 "ablehnungs_statistik": {k: v for k, v in sorted(counts.items(), key=lambda x: -x[1])[:5]},
                 "hinweise": hints if hints else None,
                 "verfuegbare_gruende": _ag.waehlbare_gruende(db),
@@ -779,6 +926,18 @@ def register(mcp, db, logger):
                     "Bewertung danach erneut speichern.")
         except Exception as exc:  # pragma: no cover — nie das Urteil kippen
             logger.debug("Laengenhinweis (#1064) fehlgeschlagen: %s", exc)
+        # 1.9.0 (#1434): nennt die Begruendung den Reiseanteil, steht die
+        # Reisebereitschaft des Menschen daneben - bei "hoch" ist Reise kein
+        # offener Punkt, und das Urteil kann neu gespeichert werden.
+        try:
+            from ..services import reisebereitschaft as _reise
+            if _reise.nennt_reise(begruendung):
+                _rahmen = _reise.rahmen(db.get_profile())
+                antwort["reise_hinweis"] = _rahmen["text"] + (
+                    " Deine Begründung nennt die Reise: ohne sie neu speichern."
+                    if _rahmen["wert"] == "hoch" and _rahmen["bestaetigt"] else "")
+        except Exception as exc:  # pragma: no cover
+            logger.debug("Reisebereitschaft (#1434): %s", exc)
         return antwort
 
     @mcp.tool()
@@ -1061,6 +1220,7 @@ def register(mcp, db, logger):
         max_treffer: int = 0,
         beschreibung_enthaelt: list[str] = None,
         sprache: list[str] = None,
+        begruendung: str = "",
     ) -> dict:
         """Bewertet mehrere aktive Stellen auf einmal anhand von Filtern (#514).
 
@@ -1088,6 +1248,7 @@ def register(mcp, db, logger):
             bewertung: 'passt' oder 'passt_nicht'
             grund / gruende: wie bei stelle_einordnen. ABLEHNUNGSGRUENDE-Liste
                 gilt analog. KI darf KEINE eigenen Gruende erfinden.
+            begruendung: Freitext (Pflicht bei 'sonstiges').
             dry_run: bei True (Default) wird NICHTS verändert, nur Preview.
                 Bei False: alle Treffer werden tatsächlich bewertet.
             min_score / max_score: Score-Bereich (None = unbegrenzt)
@@ -1155,6 +1316,10 @@ def register(mcp, db, logger):
             if "fehler" in geprueft:
                 return geprueft
             reason_list = geprueft["gruende"]
+            # Die Vorschau zeigt erst, was getroffen wird; die Pflicht gilt beim Anwenden.
+            fehlt = None if dry_run else _begruendung_fehlt(reason_list, begruendung)
+            if fehlt:
+                return fehlt
 
         # 2) Kandidaten laden — semantisch unterschiedlicher Pool je Aktion:
         #    - 'passt_nicht' (Aussortieren) wirkt auf aktuell aktive Stellen
@@ -1297,6 +1462,7 @@ def register(mcp, db, logger):
                         job_hash, reason_list,
                         collect_hints=False,
                         skip_auto_adjust=True,
+                        notiz=(begruendung or "").strip(),
                     )
                     last_counts = ctx["counts"]
                 else:  # passt
@@ -1369,6 +1535,8 @@ def register(mcp, db, logger):
         gefunden_seit: str = "",
         sprache: list[str] = None,
         ansicht: str = "",
+        schwelle_anwenden: bool = False,
+        mit_details: bool = False,
     ) -> dict:
         """Zeigt gefundene Stellenangebote an.
 
@@ -1388,16 +1556,12 @@ def register(mcp, db, logger):
             max_alter_tage: Nur Stellen die nicht älter als X Tage sind (0 = kein Limit)
             nur_nicht_beworben: Nur Stellen anzeigen auf die noch nicht beworben wurde
             nur_empfohlen: True blendet Stellen mit k.o.-Muster ganz aus
-            nur_beurteilt: True zeigt nur Stellen, die gegen dein Profil
-                gelesen wurden (#1007). Ohne gespeicherte Detailanalyse
-                gilt eine Stelle als NICHT_BEURTEILBAR — das ist etwas
-                anderes als "passt nicht", und wer die beurteilten
-                sehen will, soll sie nicht suchen müssen.
-            ohne_schwelle: True zeigt für DIESEN Aufruf auch die Stellen
-                unter deiner Score-Schwelle (#1082); sie tragen dann
-                `unter_schwelle: true`. Die Einstellung selbst bleibt
-                unverändert. Die Schwelle vergleicht den Fachwert —
-                Entfernung, Remote und Gehalt blenden nie etwas aus.
+            nur_beurteilt: True zeigt nur Stellen mit gespeicherter Bewertung
+                (ohne gilt NICHT_BEURTEILBAR, nicht "passt nicht").
+            ohne_schwelle: veraltet, wirkungslos.
+            schwelle_anwenden: True blendet Stellen unter der Schwelle aus,
+                nur auf Wunsch des Menschen; sonst stehen sie am Ende.
+            mit_details: True liefert alle Felder je Stelle.
             gefunden_seit: Datum YYYY-MM-DD — nur Stellen, die PBP an
                 diesem Tag oder später gefunden hat (#1112, z. B. für
                 einen Abgleich nur der neuen Stellen). Leer = alle.
@@ -1537,6 +1701,9 @@ def register(mcp, db, logger):
         # #1082 AK 4: Stellen, die die alte Regel (Schwelle gegen den
         # Wert samt Entfernung/Remote/Gehalt) verborgen haette.
         nur_durch_rahmen = 0
+        # #1360: Stellen, die ein vom Menschen gesetztes "ignorieren" an
+        # einem Scoring-Regler verbirgt (getrennt von der Schwelle gezaehlt).
+        durch_regel_verborgen = 0
         if filter != "aussortiert":
             try:
                 from ..services.scoring_service import apply_scoring_adjustments
@@ -1558,16 +1725,20 @@ def register(mcp, db, logger):
                     j["fach_score"] = result.get("fach_score", j["score"])
                     if result.get("nur_durch_rahmen_unter_schwelle"):
                         nur_durch_rahmen += 1
-                    if result.get("ignored"):
-                        # Nur die Schwelle darf fuer einen Aufruf
-                        # aufgehoben werden; ein ausdrueckliches
-                        # "ignorieren" an einem Regler gilt weiter.
-                        if ohne_schwelle and result.get("unter_schwelle"):
-                            j["unter_schwelle"] = True
-                            scored_jobs.append(j)
-                            continue
-                        auto_ignored += 1
+                    # #1360/#1116: die Schwelle ist eine Sortier- und
+                    # Hinweishilfe, kein Filter - die Stelle bleibt sichtbar
+                    # und steht am Ende. Ausgeblendet wird nur, was der
+                    # Mensch verlangt: ein "ignorieren", das ER am Regler
+                    # gesetzt hat, oder schwelle_anwenden. Ein "ignorieren"
+                    # aus der Voreinstellung blendet nichts aus.
+                    if result.get("ignoriert_vom_menschen"):
+                        durch_regel_verborgen += 1
                         continue
+                    if result.get("unter_schwelle"):
+                        if schwelle_anwenden:
+                            auto_ignored += 1
+                            continue
+                        j["unter_schwelle"] = True
                     scored_jobs.append(j)
                 if auto_ignored:
                     logger.info("Scoring-Regler: %d Stellen auto-ignoriert",
@@ -1590,6 +1761,7 @@ def register(mcp, db, logger):
                 # Reihenfolge ist eine Darstellung, und dort gehoert die
                 # Unterscheidung hin.
                 jobs.sort(key=lambda j: (-j.get("is_pinned", 0),
+                                         1 if j.get("unter_schwelle") else 0,
                                          _tor_rang(j),
                                          _guete_rang(j),
                                          -j.get("score", 0)))
@@ -1627,6 +1799,7 @@ def register(mcp, db, logger):
                 # aus #827: fachfremde Rolle mit Boilerplate-Score stand
                 # auf Platz 9, waehrend das System ihr k.o. laengst kannte.
                 jobs.sort(key=lambda j: (-j.get("is_pinned", 0),
+                                         1 if j.get("unter_schwelle") else 0,
                                          1 if j.get("_ko_muster") else 0,
                                          _tor_rang(j),
                                          _guete_rang(j),
@@ -1669,15 +1842,24 @@ def register(mcp, db, logger):
                     "nachricht": (
                         f"Keine Stelle über deiner Score-Schwelle — aber "
                         f"{durch_schwelle_verborgen} aktive Stelle(n) liegen "
-                        "darunter und werden deshalb nicht angezeigt. Das ist "
-                        "ein Filter, kein leerer Markt."),
+                        "darunter und werden deshalb nicht angezeigt, weil "
+                        "dieser Aufruf die Schwelle anwendet. Das ist ein "
+                        "Filter, kein leerer Markt."),
                     "naechster_schritt": (
-                        "Für diesen Aufruf alle zeigen: stellen_anzeigen("
-                        "ohne_schwelle=True). Die Schwelle dauerhaft "
-                        "aendern: schwelle_stufe_setzen(bereich='liste', "
-                        "stufe=...). Über stellen_anzeigen(min_score=0) "
-                        "kommen sie NICHT zurück — die Schwelle wirkt davor."),
+                        "Alle zeigen: stellen_anzeigen() ohne "
+                        "schwelle_anwenden. Die Schwelle selbst ändern: "
+                        "schwelle_stufe_setzen(bereich='liste', stufe=...)."),
                     "schwelle_vergleicht": _SCHWELLE_VERGLEICHT,
+                }
+            if durch_regel_verborgen:
+                return {
+                    "anzahl": 0,
+                    "durch_regel_verborgen": durch_regel_verborgen,
+                    "nachricht": (
+                        f"Keine Stelle sichtbar — {durch_regel_verborgen} aktive "
+                        "Stelle(n) blendet eine von dir gesetzte Regel "
+                        "„ignorieren“ aus. Das ist ein Filter, kein leerer Markt."),
+                    "naechster_schritt": "Regeln ansehen: scoring_konfigurieren(aktion='anzeigen').",
                 }
             # v1.7.147 (#1146): War ein Filter gesetzt, ist "Keine Stellen
             # gefunden. Starte eine Jobsuche" falsch und schickt den Menschen
@@ -1734,6 +1916,7 @@ def register(mcp, db, logger):
         # v1.7.10 (#782/C30): volle Bewerbungsliste einmal laden — die
         # Repost-Pruefung braucht Firma/Titel/Status, nicht nur Hashes.
         _alle_bewerbungen = db.get_applications()
+        _bh_texte = None  # #1444: Anzeigentexte der Bewerbungen, bei Bedarf
         applied_hashes_all = {
             r["job_hash"] for r in _alle_bewerbungen
             if r.get("job_hash")
@@ -1945,7 +2128,10 @@ def register(mcp, db, logger):
                 # v1.7.143 (#1126): dieselbe Frage wie im Dashboard - ueber
                 # EINE Funktion, samt Vermittler-Bewerbungen (#1076).
                 from ..services import bewerbungs_hinweis as _bh
-                _repost = _bh.fuer_stelle(j, _alle_bewerbungen, db=db)
+                if _bh_texte is None:  # #1444: einmal je Liste
+                    _bh_texte = _bh.texte_laden(_alle_bewerbungen, db)
+                _repost = _bh.fuer_stelle(j, _alle_bewerbungen, db=db,
+                                          texte=_bh_texte)
                 if _repost:
                     entry.update(_bh.als_felder(_repost))
 
@@ -1989,7 +2175,7 @@ def register(mcp, db, logger):
                 )
             elif _a["anker"] != ["url_detail"]:
                 entry["anker"] = _a["anker"]
-            formatted.append(entry)
+            formatted.append(entry if mit_details else _stelle_kurz(entry))
 
         result = {
             "anzahl_gesamt": total,
@@ -2000,6 +2186,8 @@ def register(mcp, db, logger):
             "quellen_uebersicht": source_counts,
             "stellen": formatted,
         }
+        if not mit_details:
+            result["kurzform"] = _KURZFORM_HINWEIS
         if _eingabe_korrigiert:
             result["eingabe_korrigiert"] = _eingabe_korrigiert
         if _ansicht:
@@ -2019,13 +2207,30 @@ def register(mcp, db, logger):
             result["schwellen_hinweis"] = (
                 f"{durch_schwelle_verborgen} weitere aktive Stelle(n) liegen "
                 "unter deiner Score-Schwelle und stehen deshalb nicht in "
-                "dieser Liste. Sie sind nicht aussortiert — nur gefiltert. "
-                "Alle zeigen: stellen_anzeigen(ohne_schwelle=True).")
+                "dieser Liste (schwelle_anwenden=True). Sie sind nicht "
+                "aussortiert — nur gefiltert. Alle zeigen: stellen_anzeigen().")
             # v1.7.127 (#1082) AK 4: wie viele davon liegen allein durch
             # den Rahmen darunter? Seit dieser Version keine — und das
             # gehoert gesagt, denn genau so war die Vermutung.
             result["davon_allein_durch_rahmen"] = 0
             result["schwelle_vergleicht"] = _SCHWELLE_VERGLEICHT
+        # #1360/#1116: unter der Schwelle heisst "am Ende", nicht "weg".
+        # Die Zahl und die Position des Uebergangs, damit niemand den
+        # Wechsel fuer einen Sortierfehler haelt.
+        _unter = [i for i, j in enumerate(jobs) if j.get("unter_schwelle")]
+        if _unter:
+            result["unter_schwelle_anzahl"] = len(_unter)
+            result["unter_schwelle_ab_platz"] = _unter[0] + 1
+            result["unter_schwelle_hinweis"] = (
+                f"Ab Platz {_unter[0] + 1} stehen {len(_unter)} Stelle(n) unter "
+                "deiner Score-Schwelle. Sie sind sichtbar und nicht aussortiert; "
+                "die Schwelle ordnet nur. Die Punkte messen Suchbegriffe, nicht "
+                "die Passung.")
+        if durch_regel_verborgen:
+            result["durch_regel_verborgen"] = durch_regel_verborgen
+            result["regel_hinweis"] = (
+                f"{durch_regel_verborgen} aktive Stelle(n) blendet eine von dir "
+                "gesetzte Regel „ignorieren“ in scoring_konfigurieren aus.")
         if nur_durch_rahmen:
             # Die Gegenrichtung: sichtbar, obwohl der Wert samt Rahmen
             # unter der Schwelle liegt. Bis v1.7.126 fehlten genau diese.
@@ -2124,14 +2329,14 @@ def register(mcp, db, logger):
         # 13 "Stellen" namens KI-Modus, Bilder, News — ohne Fehler.
         from ..job_scraper.google_jobs import extraction_js as _extraction
         from ..services.browser_handoff import REGEL_IM_ZWEIFEL
-        from ..services.weiterverbreiter import WEITERVERBREITER
+        from ..services.weiterverbreiter import aktive_namen
         extraction_js = _extraction()
         return {
             "url": url,
             "extraction_js": extraction_js,
             # #1120: dieselbe Liste wie beim Alert-Import. Ein Treffer
             # "über" eine dieser Seiten ist eine Kopie.
-            "weiterverbreiter": sorted(WEITERVERBREITER),
+            "weiterverbreiter": sorted(aktive_namen(db)),  # #1125: die gepflegte Liste
             "weiterverbreiter_hinweis": (
                 "Steht `portal` in `weiterverbreiter` (Groß- und Kleinschreibung "
                 "egal), ist der Treffer eine "
@@ -2274,8 +2479,7 @@ def register(mcp, db, logger):
         - Scoring-Regler (`scoring_konfigurieren`)
         - Geocoding-Cache (Standort-Änderungen)
 
-        Geht jede Stelle einmal durch `calculate_score()` und persistiert
-        den neuen Wert via `db.update_job(hash, {"score": ...})`. Auto-
+        Rechnet die Punkte jeder Stelle einmal neu und speichert sie. Auto-
         Adjust-Hooks werden NICHT getriggert — das ist ein reiner Recompute.
 
         Args:
@@ -2862,6 +3066,9 @@ def register(mcp, db, logger):
                 "nachricht": _zustand.nachricht(_block),
                 "existing_hash": _block["hash"],
                 "vorhandene_stelle": _block,
+                # #1343: der eingefuegte Text geht nicht verloren.
+                **_ausweg_bei_dublette(db, _block["hash"], beschreibung,
+                                       existing_job, force_hilft=False),
             }
 
         # Duplikat-Pruefung (#317 + #471 + v1.6.9 #567: zweistufig)
@@ -2930,6 +3137,10 @@ def register(mcp, db, logger):
                 "existing_application_id": app["id"][:8],
                 "shared_tokens": app_hit.get("shared_tokens"),
                 "trotzdem_anlegen": False,
+                **({"beschreibung_hinweis": (
+                    "Dein eingefügter Anzeigentext ist NICHT gespeichert. Ist es eine "
+                    "andere Stelle: stelle_manuell_anlegen(..., force=True).")}
+                   if (beschreibung or "").strip() else {}),
             }
 
         # Stufe B — identische AKTIVE Stelle (is_active=1) → idempotent
@@ -2962,15 +3173,18 @@ def register(mcp, db, logger):
                 "status": "bereits_vorhanden",
                 "grund": active_hit["grund"],
                 "nachricht": (
-                    f"Identische aktive Stelle existiert bereits: "
+                    f"Eine sehr ähnliche aktive Stelle existiert bereits: "
                     f"'{existing.get('title')}' bei {existing.get('company')} "
                     f"(Quelle: {existing.get('source', 'unbekannt')}, "
-                    f"Hash: {existing['hash']}). Es wird der vorhandene Hash "
-                    "zurückgegeben — kein Duplikat in der DB."
+                    f"Hash: {existing['hash']}). Die neue Stelle wurde NICHT "
+                    "angelegt; ob es dieselbe ist, entscheidest du (auswege)."
                 ),
                 "hash": existing["hash"],
                 "existing_hash": existing["hash"],
                 "shared_tokens": active_hit.get("shared_tokens"),
+                # #1343: aehnlich ist nicht sicher dieselbe - beide Wege.
+                **_ausweg_bei_dublette(db, _block["hash"], beschreibung,
+                                       existing, force_hilft=True),
             }
         # Stufe A2 — ABGESCHLOSSENE Bewerbung auf dieselbe Stelle (#1065).
         #
@@ -3013,6 +3227,7 @@ def register(mcp, db, logger):
         repost_verdacht = None
         vermittler_bewerbung = None
         laufende_bewerbung_verdacht = None
+        projekt_bewerbung = None
         try:
             from ..duplicate_detection import (
                 find_inhalt_repost, find_vermittler_bewerbung,
@@ -3093,6 +3308,18 @@ def register(mcp, db, logger):
                         "eine zweite Bewerbung am Vermittler vorbei beim "
                         "selben Arbeitgeber."),
                 }
+            elif not laufende_bewerbung_verdacht and beschreibung:
+                # #1444: dasselbe Projekt, von einem ANDEREN Vermittler
+                # umformuliert - dieselbe Frage wie an der Stellenliste.
+                from ..services.bewerbungs_hinweis import _projekt_hinweis
+                _pb = _projekt_hinweis(
+                    {"hash": job_hash, "company": firma, "description": beschreibung},
+                    running_apps, db=db)
+                if _pb:
+                    projekt_bewerbung = {k: _pb[k] for k in (
+                        "bewerbung_id", "titel_damals", "vermittler", "status",
+                        "aehnlichkeit_text", "gleiche_eckdaten", "vorschlag_grund")}
+                    projekt_bewerbung["hinweis"] = _pb["warnung"]
         except Exception as exc:  # pragma: no cover — nie die Anlage kippen
             logger.debug("Repost-/Vermittler-Pruefung (#1076): %s", exc)
 
@@ -3120,10 +3347,17 @@ def register(mcp, db, logger):
                     "grund": _aus["grund"],
                     "aussortiert_wegen": _gruende,
                     "aussortiert_am": str(_alt.get("dismissed_at") or "")[:10] or None,
+                    # 1.9.0 (#1362): warum und von wem - sonst bleibt bei
+                    # "sonstiges" nur raten oder neu entscheiden.
+                    "begruendung": (_alt.get("dismiss_note") or "").strip() or None,
+                    "aussortiert_von": _herkunft_text(_alt.get("dismissed_by")),
                     "hinweis": (
                         f"Sieht aus wie eine Stelle, die schon aussortiert wurde: '{_alt.get('title')}' bei "
                         f"{_alt.get('company')}"
-                        + (f" (aussortiert wegen: {', '.join(_gruende)})" if _gruende else "")
+                        + (f" (aussortiert wegen: {', '.join(_gruende)}"
+                           + (f"; Begründung: {(_alt.get('dismiss_note') or '').strip()[:200]}"
+                              if (_alt.get("dismiss_note") or "").strip() else "")
+                           + ")" if _gruende else "")
                         + (". Die Firma heißt anders, Titel und Ort passen: Muttermarke oder Konzernunternehmen?"
                            if _aus["grund"] == "titel_plus_ort" else ".")
                         + " Ist es dieselbe Stelle und gilt der Grund weiter, ordne diese hier mit demselben Grund ein "
@@ -3210,6 +3444,9 @@ def register(mcp, db, logger):
             if laufende_bewerbung_verdacht:
                 ergebnis["laufende_bewerbung_verdacht"] = laufende_bewerbung_verdacht
                 ergebnis.setdefault("warnung", "laufende_bewerbung_verdacht")
+            if projekt_bewerbung:
+                ergebnis["projekt_bewerbung"] = projekt_bewerbung
+                ergebnis.setdefault("warnung", "projekt_bewerbung")
             if aussortierte_dublette:
                 ergebnis["aussortierte_dublette"] = aussortierte_dublette
                 ergebnis.setdefault("warnung", "aussortierte_dublette")
@@ -3752,6 +3989,7 @@ def register(mcp, db, logger):
                 for _schl, _feld in (
                         ("repost_verdacht", "repost_verdacht"),
                         ("vermittler_bewerbung", "vermittler_bewerbung"),
+                        ("projekt_bewerbung", "projekt_bewerbung"),  # #1444
                         ("laufende_bewerbung_verdacht",
                          "laufende_bewerbung_verdacht"),
                         ("aussortierte_dublette", "aussortierte_dublette"),
@@ -3961,6 +4199,7 @@ def register(mcp, db, logger):
                     eintrag["url_warnung"] = res["url_warnung"]
                 for schluessel, feld in (("repost_verdacht", "repost_verdacht"),
                                          ("vermittler_bewerbung", "vermittler_bewerbung"),
+                                         ("projekt_bewerbung", "projekt_bewerbung"),  # #1444
                                          ("laufende_bewerbung_verdacht", "laufende_bewerbung_verdacht"),
                                          ("aussortierte_dublette", "aussortierte_dublette"),
                                          ("google_vorbehalt", "google_vorbehalt"),
@@ -4073,12 +4312,19 @@ def register(mcp, db, logger):
             )
         except Exception as e:
             return {"fehler": f"Verknüpfung fehlgeschlagen: {e}"}
-        return {
+        antwort = {
             "status": "verknuepft",
             "link_id": link_id,
             "bewerbung_id": bewerbung_id,
             "stellen_hash": stellen_hash,
         }
+        # 1.9.0 (#1324): die Notizen der Stelle gehen mit, wie beim Anlegen; was schon im Verlauf steht, nicht doppelt.
+        try:
+            from ..services import stellen_notizen as _sn_vk
+            antwort["stellen_notizen_uebernommen"] = _sn_vk.in_bewerbung_uebernehmen(db, bid, jhash)
+        except Exception as exc:  # noqa: BLE001 - die Verknuepfung steht schon
+            logger.debug("Stellennotizen beim Verknuepfen (#1324): %s", exc)
+        return antwort
 
     @mcp.tool()
     def bewerbung_stelle_entknuepfen(bewerbung_id: str, stellen_hash: str) -> dict:
@@ -4573,7 +4819,7 @@ def register(mcp, db, logger):
                 zurückliefern, nicht die OK-Stellen einzeln auflisten.
             auto_aussortieren: Default False (Vorschau). Bei True werden
                 Stellen mit url_404 oder url_expired sofort via
-                dismiss_job(reason='veraltet_url') ausgemustert.
+                mit dem Grund 'veraltet_url' ausgemustert.
             mit_ollama_validierung: Default False. Bei True wird zusätzlich
                 Ollama (lokale AI) genutzt um pro Stelle die Beschreibungs-
                 Vollständigkeit zu bewerten — liefert pro Stelle einen
@@ -5420,6 +5666,31 @@ def register(mcp, db, logger):
             profil_kompetenzen=_kompetenzen)
         if _gespeichert:
             result["gespeicherte_analyse"] = _gespeichert
+        # 1.9.0 (#1434): die Reisebereitschaft als Rahmenzeile, wie Entfernung
+        # und Gehalt. Bis 1.8 kannte die Analyse sie nicht, und die KI legte
+        # den Reiseanteil der Anzeige nach eigenem Ermessen aus.
+        try:
+            from ..services import reisebereitschaft as _reise
+            result["reisebereitschaft"] = _reise.rahmen(profile)
+        except Exception as exc:  # pragma: no cover - nie die Analyse kippen
+            logger.debug("Reisebereitschaft (#1434): %s", exc)
+
+        # #1379: eine Stufe aus dem Import ist unbekannt, keine Angabe. Nennt die
+        # Anzeige einen solchen Skill, ist nachzufragen statt die Stufe zu nehmen.
+        try:
+            from ..services.profile_service import STUFE_OFFEN, offene_einschaetzungen
+            _offen = offene_einschaetzungen((profile or {}).get("skills"))
+            if _offen:
+                _text = f"{job_dict.get('title') or ''} {job_dict.get('description') or ''}".lower()
+                _hier = [s["name"] for s in _offen if s.get("name") and s["name"].lower() in _text]
+                result["stufen_offen"] = {
+                    "anzahl": len(_offen),
+                    "in_dieser_anzeige": _hier,
+                    "hinweis": (f"{STUFE_OFFEN}: die Stufe stammt aus dem Import. Frag nach, "
+                                "statt sie als Angabe zu nehmen."),
+                }
+        except Exception as _e:  # noqa: BLE001 -- ein Zusatz, die Analyse steht auch ohne
+            logger.debug("stufen_offen in fit_analyse: %s", _e)
 
         return result
 
@@ -5438,6 +5709,7 @@ def register(mcp, db, logger):
         remote: str = "",
         notiz: str = "",
         notiz_aus_beschreibung: bool = False,
+        bestaetigt: bool = False,
     ) -> dict:
         """Aktualisiert Felder einer bestehenden Stelle (#446, #645).
 
@@ -5459,20 +5731,31 @@ def register(mcp, db, logger):
             firma: Neuer Firmenname
             ort: Neuer Arbeitsort
             beschreibung: Neuer Anzeigentext. Eigene Gedanken in `notiz`.
-            url: Neue Stellen-URL. Wird auch genutzt um nach #645 leere
-                URL-Felder bei XING/Stepstone/Email-Stellen nachzupflegen.
-            entfernung_km: Entfernung von Hand setzen (#1077), auch 0 für
-                "am Wohnort antretbar". Gilt ab dann dauerhaft — kein
-                Suchlauf überschreibt sie. Für den Fall, dass die Anzeige
-                einen anderen Ort nennt als den, an dem man antritt.
+            url: Neue Stellen-URL (auch zum Nachpflegen leerer URLs).
+            entfernung_km: Entfernung von Hand (auch 0 = am Wohnort),
+                gilt dauerhaft; kein Suchlauf überschreibt sie.
             entfernung_zuruecksetzen: True = Entfernung auf "unbekannt"
                 setzen und für die Automatik freigeben.
-            anstellungsart: festanstellung | freelance | zeitarbeit | praktikum | werkstudent | ausbildung. Von Hand gesetzt gilt dauerhaft; bestimmt Entfernungsgrenze und Gehaltsvergleich.
-            umfang: vollzeit | teilzeit | beides | unbekannt. Von Hand gesetzt gilt dauerhaft; unbekannt gibt ihn an die Automatik zurück.
+            anstellungsart: festanstellung | freelance | zeitarbeit | praktikum | werkstudent | ausbildung (gilt dauerhaft).
+            umfang: vollzeit | teilzeit | beides | unbekannt (= an die Automatik zurück).
             remote: remote | hybrid | vor_ort | unbekannt. Von Hand gesetzt gilt dauerhaft; remote hebt die Entfernungsgrenze auf, unbekannt gibt ihn an die Automatik zurück.
             notiz: Eigene Notiz anhängen, getrennt vom Anzeigentext, nie in den Punkten. Ohne Beschreibung möglich.
-            notiz_aus_beschreibung: True = Notizteil hinter '---' aus der Beschreibung in die Notizen verschieben. Nur auf Wunsch.
+            notiz_aus_beschreibung: True = Notizteil hinter '---' in die Notizen (nur auf Wunsch; job_hash='alle': Vorschau).
+            bestaetigt: job_hash='alle' ausführen.
         """
+        # 1.9.0 (#1324): Sammel-Uebernahme der alten '---'-Notizen, zwei Schritte (Vorschau, dann bestaetigt).
+        if str(job_hash or "").strip().lower() == "alle":
+            if not notiz_aus_beschreibung:
+                return {"fehler": "job_hash='alle' gibt es nur mit notiz_aus_beschreibung=True."}
+            from ..services import stellen_notizen as _sn_alle
+            if not bestaetigt:
+                vorschau = _sn_alle.sammel_vorschau(db)
+                return {"status": "vorschau", "anzahl": len(vorschau), "stellen": vorschau,
+                        "naechster_schritt": ("Dem Menschen die Liste zeigen; auf sein Ja: stelle_bearbeiten('alle', "
+                                              "notiz_aus_beschreibung=True, bestaetigt=True).") if vorschau
+                        else "Keine Stelle hat einen alten Notizteil in der Beschreibung."}
+            erg = _sn_alle.sammel_uebernehmen(db)
+            return {"status": "verschoben", **erg}
         # v1.7.0-beta.46 (#618): Kurze IDs (8 Zeichen) wurden vorher
         # nicht akzeptiert — andere Tools (fit_analyse, scoring_vorschau)
         # tun das aber. Konsistenz: resolve_job_hash erlaubt beides.
@@ -6248,7 +6531,7 @@ def register(mcp, db, logger):
         try:
             from ..job_scraper import SOURCE_REGISTRY as _REG
             conn = db.connect()
-            _jetzt = __import__("datetime").datetime.now().isoformat()
+            _jetzt = _uhr.jetzt()  # #1399: letzte_probe_am und reactivate_at in UTC mit Zone
             for r in results:
                 src = r.get("source")
                 if not src:

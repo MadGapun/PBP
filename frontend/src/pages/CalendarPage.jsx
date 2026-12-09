@@ -1003,7 +1003,8 @@ export default function CalendarPage() {
                                       onClick={() => {
                                         const stelle = meeting.app_title ? ` stelle="${meeting.app_title}"` : "";
                                         const firma = meeting.app_company ? ` firma="${meeting.app_company}"` : "";
-                                        copyPrompt(`/interview_vorbereitung${stelle}${firma}`);
+                                        const kennung = meeting.application_id ? ` bewerbung_id="${meeting.application_id}"` : "";
+                                        copyPrompt(`/interview_vorbereitung${stelle}${firma}${kennung}`);
                                       }}
                                       className="rounded-lg p-1.5 text-muted hover:text-amber transition-colors"
                                       title="Interview-Vorbereitung mit Claude"

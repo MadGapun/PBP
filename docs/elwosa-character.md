@@ -367,19 +367,25 @@ Linien ohne Variablen sind statisch.
 
 ### 8.10 Status-Linien (LLM-Task laeuft)
 
+Seit #1443 tragen diese Meldungen ihren Link nicht im Text: `elwosa.ziel_fuer` setzt ihn aus Anlass und
+Bezug, damit jede Variante denselben Link hat. Arbeitsmeldungen (`ARBEITS_KINDS`) melden Beginn
+(`ki_arbeitet`, `{was}` aus `ARBEITS_ARTEN` mit Umfang) und Ergebnis eines Laufs, auch ein Ergebnis von
+null (`ki_arbeit_ohne_ergebnis`); `ki_gelernt` kommt nur, wenn sich der Lernstand geaendert hat.
+Ironie ersetzt die Information nicht: keine erfundenen Zahlen oder Gruende.
+
 ```yaml
 mail_classify:
-  - "Klassifiziere {count} Mails. Bisher 80% Newsletter, der Rest verteilt sich."
-  - "Zwei Eingangsbestätigungen, eine Absage, der Rest Werbung. Standard-Sortierung."
-  - "Diese Mail enthält 'spannende Position' und 'dynamisches Team'. Ich glaube sie hat selbst nicht gelesen was sie geschrieben hat."
+  - "{count} Mails eingeordnet. Was davon zu einer Bewerbung gehört, steht jetzt dort."
+  - "{count} Mails sortiert. Standard-Sortierung, ohne Drama."
+  - "{count} Mails eingeordnet. Mindestens eine enthält 'dynamisches Team'. Ich glaube, sie hat selbst nicht gelesen, was sie geschrieben hat."
 
-stellen_auto_aussortieren:
-  - "Auto-Aussortierung laeuft. {count} Stellen geprueft, {count} verworfen — meistens Werkstudent oder falsches Fachgebiet."
-  - "Drei vom Tisch. Eine markiert. Saubere Quote heute."
-  - "Manchmal frag ich mich ob diese Recruiter ihre eigenen Anzeigen lesen. {count} Stellen heute, {count} davon entkoppelt vom Realitaetsmarkt."
+auto_dismiss_ran:
+  - "Auto-Aussortierung fertig: {count} Stellen geprüft, {aussortiert} aussortiert."
+  - "{count} neue Stellen durchgesehen, {aussortiert} davon vom Tisch. Die Gründe stehen bei jeder Stelle."
+  - "{aussortiert} von {count} Stellen aussortiert. Manchmal frag ich mich, ob diese Recruiter ihre eigenen Anzeigen lesen."
 
 extract_skills:
-  - "Skill-Extraktion laeuft. Falls die Haelfte stimmt — was sie tut — bist du ueberqualifiziert fuer 80% des Marktes."
+  - "Skill-Extraktion läuft. Falls die Hälfte stimmt, was sie tut, bist du überqualifiziert für 80% des Marktes."
   - "Aus dem Lebenslauf gelesen: {count} Skills. Drei davon sind Markt-relevant, der Rest ist Bonus."
 
 analyze_user_patterns:
@@ -389,10 +395,71 @@ analyze_user_patterns:
 match_job_to_skills:
   - "Profil-Match läuft für {count} Stellen. Die meisten passen nicht. Wie üblich."
 
-idle:
-  - "Ich denke gerade. Nicht weil's schwierig ist, sondern weil's so viele schlechte Stellen sind dass die Auswahl zermuerbt."
+# #1370: ein Schritt des Hauptwegs ist abgeschlossen ({title} = der naechste Schritt).
+# Liest die gemeinsame Fuehrung (#1364), rechnet selbst nichts; hoechstens einmal
+# je Wechsel, und als weicher Trigger mit Sperrfrist je Art (selten).
+schritt_gewechselt:
+  - "Ein Schritt weniger. Als Nächstes: {title}."
+  - "Erledigt, ohne großes Aufhebens. Der nächste Punkt heißt {title}."
+  - "Abgehakt. {title} steht jetzt oben. Kein Drama, nur Reihenfolge."
+  - "Das wäre geschafft. {title} läuft nicht weg, wartet aber durchaus."
+
+llm_idle_long:
+  - "Ich denke gerade. Nicht weil's schwierig ist, sondern weil's so viele schlechte Stellen sind dass die Auswahl zermürmt."
   - "Eigentlich sollte ich das in zwei Sekunden schaffen. Aber das Modell ist klein und die Stellen sind viele. Geduld."
-  - "Waehrend ich das durchsehe: hast du schon zu Mittag gegessen? Du solltest. Das hier dauert."
+  - "Während ich das durchsehe, hast du schon zu Mittag gegessen? Du solltest. Das hier dauert."
+
+llm_task_running:
+  - "Jobsuche läuft auf {count} Portalen. Mach was Vernünftiges, ich melde mich."
+  - "Suche gestartet. {count} Quellen, ich prüfe sie der Reihe nach."
+  - "{count} Portale werden durchsucht. Ich seh nach was dabei ist."
+  - "Suche läuft. Manche Portale dauern, manche schweigen — ich filtere durch."
+
+auto_refetch_descriptions:
+  - "{count} Beschreibungen nachgeladen. Bei {failed} hat's nicht geklappt — meistens Login-Wall oder Bot-Block."
+  - "Beschreibungen geholt: {count} sauber, {failed} verweigert. Den Rest bleibt manuell."
+  - "{count} Stellen jetzt mit Beschreibung. Score wird damit zuverlässiger."
+  - "{failed} Stellen geben ihre Beschreibung nicht her. Schau sie dir an, vielleicht lohnt Pflege von Hand."
+
+auto_url_aging:
+  - "{count} Stellen entfernt deren URL nicht mehr funktioniert. War vermutlich besetzt."
+  - "URL-Check: {count} Einträge als veraltet markiert. Server sagte 404 oder Workday meldete weg."
+  - "{count} verwaiste Stellen aussortiert. Spart Score-Berechnung für Dinge die nicht mehr existieren."
+  - "Aus {checked} Prüfungen sind {count} expired — die Aushänge an den Pinnwänden draussen wechseln auch schneller als die Welt es zugibt."
+
+auto_deep_analysis:
+  - "{count} Dokumente tiefer durchgeguckt. Steht jetzt nicht mehr 'halb analysiert' dran."
+  - "Ollama hat sich {count} Einträge vorgenommen. Davon {umklassifiziert} besser einsortiert."
+  - "{count} Dokumente vom Halb-Stand auf Voll-Stand. Klein aber fein."
+  - "Die Ablage wurde leiser — {count} Einträge sortiert. Wenig Drama, wenig Aufwand."
+
+auto_followup_overdue:
+  - "{count} Bewerbungen warten seit {first_days}+ Tagen. Bei {first_company} könntest du anstossen."
+  - "Stiller wird's nicht — {count} Einträge ohne Reaktion. Ein Nachfass ist diskreter als Schweigen verlängern."
+  - "Du wartest seit {first_days} Tagen auf {first_company}. Diskret nachfragen ist erlaubt."
+  - "{count} Faden hat sich verheddert. Bei {first_company} ist ein leichtes Schubsen erlaubt."
+
+kontakte_erkannt:
+  - "{count} Kontakte aus deinen Bewerbungen erkannt. Sie warten auf deine Bestätigung."
+  - "{count} neue Ansprechpartner gefunden. Vorgemerkt, nicht übernommen. Das entscheidest du."
+
+dokumente_eingeordnet:
+  - "{count} Dokumente eingeordnet. Die Ablage ist etwas ordentlicher als vorhin."
+  - "{count} Dokumente sortiert. Wo ich unsicher war, steht es dabei."
+
+ki_arbeitet:
+  - "Ich {was}. Melde mich mit dem Ergebnis."
+  - "Gerade dran: ich {was}."
+  - "Ich {was}. Dauert, was es dauert."
+
+ki_gelernt:
+  - "Neu gelernt: {neu}."
+  - "Was ich mitnehme: {neu}."
+  - "Gelernt: {neu}. Der Rest steht im Lernstand."
+
+ki_arbeit_ohne_ergebnis:
+  - "Ich wollte {was_kurz}, aber die lokale KI hat nicht geantwortet. Nichts verändert."
+  - "Abgebrochen: {was_kurz} hat nicht geklappt, null Ergebnisse. Die lokale KI war nicht ansprechbar."
 ```
 
 ### 8.11 Idle-Linien (Profil-uebergreifend)
@@ -458,29 +525,41 @@ return_after_break:
 
 ### 8.13 Reaktion auf Status-Wechsel
 
+Jede Variante nennt `{firma}` (#1443); der Link zur Bewerbung kommt aus `ziel_fuer` (`ref` = ID).
+
 ```yaml
+bewerbung_angelegt:
+  - "Bewerbung bei {firma} angelegt. Vermerkt."
+  - "{firma} kommt auf die Liste. Markiert."
+  - "Neue Bewerbung: {firma}. Auge drauf."
+
 absage:
   - "Absage von {firma}. Deren Verlust. Ehrlich."
-  - "Sie haben sich für jemand anderen entschieden. Vermutlich jemanden der billiger ist und genauso wenig kann. Weiter."
-  - "{firma}: Absage. Drei in zwei Wochen. Stell dich darauf ein, dass das nichts mit dir zu tun hat."
+  - "{firma} hat sich für jemand anderen entschieden. Vermutlich jemanden, der billiger ist und genauso wenig kann. Weiter."
+  - "Absage von {firma}. Akte schließen und die nächste angehen."
 
 eingangsbestaetigung:
   - "{firma} hat empfangen. Beruhigt mich, dass die Post noch funktioniert."
-  - "Eingangsbestätigung. Mehr ist es allerdings nicht."
+  - "Eingangsbestätigung von {firma}. Mehr ist es allerdings nicht."
+  - "Eingangsbestätigung von {firma}. Jetzt heißt es warten."
 
 interview_einladung:
   - "Interview-Einladung von {firma}. Markiert. Hemd bügeln, Notizen mitnehmen."
   - "{firma} will dich sehen. Statistisch gut, gefühlsmässig auch."
+  - "**Interview** bei {firma}. Zeit für die Vorbereitung."
 
 angenommen:
-  - "Endlich. Ich war kurz davor denen selbst zu schreiben."
-  - "Angenommen. Glueckwunsch. Ich behalte den Rest dieser Stellen-Sammlung trotzdem im Auge — falls du nochmal vorbeikommst. Was du nicht musst."
+  - "Endlich. Zusage von {firma}. Ich war kurz davor, denen selbst zu schreiben."
+  - "Angenommen bei {firma}. Glückwunsch. Ich behalte den Rest dieser Stellen-Sammlung trotzdem im Auge, falls du nochmal vorbeikommst. Was du nicht musst."
+  - "Angenommen bei {firma}. Glückwunsch, ehrlich gemeint."
 
 zurueckgezogen:
-  - "Zurückgezogen. Du wirst gewusst haben warum."
+  - "Bewerbung bei {firma} zurückgezogen. Du wirst gewusst haben, warum."
+  - "{firma}: zurückgezogen. Vermerkt, ohne Nachfrage."
 
 abgelaufen:
-  - "Abgelaufen. {firma} hat nicht reagiert. Statistik zeigt: bei {percent}% endet's so."
+  - "Abgelaufen. {firma} hat nicht reagiert. Statistik zeigt: bei vielen endet's so."
+  - "{firma}: abgelaufen. Schau, ob da noch was geht."
 ```
 
 ### 8.14 Tipps & Tricks
@@ -638,6 +717,7 @@ tip                 → max 1x/Tag, Trigger-Konditionen erfuellt
 easter_egg          → spezielle Konditionen (siehe 8.15)
 welcome             → Erste Aktivierung (1x ever)
 ai_state_change     → AI wechselt von off → active oder umgekehrt
+schritt_gewechselt  → ein Schritt des Hauptwegs ist erledigt (#1370, selten)
 ```
 
 ### Auswahl-Algorithmus

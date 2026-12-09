@@ -27,6 +27,7 @@ import MitClaude from "@/components/MitClaude";
 import StandortKarte from "@/components/StandortKarte";
 import FahrstreckeHaken from "@/components/FahrstreckeHaken";
 import ZuerstProfil from "@/components/ZuerstProfil";
+import { OffeneEinschaetzungenHinweis, StufeOffenMarke } from "@/components/SkillEinschaetzung";
 import { analyzeUploadedDocuments, createFileSignature, uploadDocumentFile } from "@/document-upload";
 import { extractDroppedFiles } from "@/file-drop";
 import {
@@ -47,8 +48,10 @@ import {
   TextInput,
 } from "@/components/ui";
 import { cn, docTypeLabel, formatDateTime, normalizeMonthDate } from "@/utils";
+import { profilLuecken } from "@/lib/profilLuecken";
 import { SCORE_BEDEUTUNG } from "@/lib/score";
 import { zahlOderVorgabe } from "@/lib/zahl";
+import { zahlDe } from "@/lib/anzeige";
 import { ANSTELLUNGSFORM_TEXT } from "@/lib/stellenAngaben";
 
 const EMPTY_PROFILE = {
@@ -987,7 +990,7 @@ export default function ProfilePage({ bereich = "profil" }) {
         pushToast("Blacklist-Eintrag war bereits entfernt.", "sky");
         return;
       }
-      if (message.includes("HTTP 404")) {
+      if (error?.status === 404) {
         pushToast("Löschen-Endpunkt nicht gefunden. Bitte Dashboard-Server neu starten.", "danger");
         return;
       }
@@ -1017,7 +1020,7 @@ export default function ProfilePage({ bereich = "profil" }) {
       });
     } catch (error) {
       const message = String(error?.message || "");
-      if (message.includes("404")) {
+      if (error?.status === 404) {
         pushToast(
           "Extraktion-Endpunkt nicht gefunden (404). Bitte API neu starten, wahrscheinlich läuft noch eine alte Instanz.",
           "danger"
@@ -1260,7 +1263,7 @@ export default function ProfilePage({ bereich = "profil" }) {
     return Math.max(0, Math.min(10, numeric));
   };
 
-  const formatWeightValue = (value) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
+  const formatWeightValue = (value) => zahlDe(value);
 
   const nudgeWeight = (key, delta) => {
     setCriteriaDraft((current) => ({
@@ -1348,6 +1351,34 @@ export default function ProfilePage({ bereich = "profil" }) {
             />
           ))}
         </div>
+
+        {/* #1369: nicht nur die Prozentzahl - was fehlt, und ein Klick zum Formular. Erst, was die Suche braucht. */}
+        {profilLuecken(chrome.workspace?.profile?.missing_areas).length ? (
+          <Card className="rounded-2xl" data-profil-luecken>
+            <SectionHeading title="Was noch fehlt" description="Ein Klick führt zum Formular. Was die Suche braucht, steht vorn." />
+            <ul className="flex flex-wrap gap-2">
+              {profilLuecken(chrome.workspace?.profile?.missing_areas).map((l) => (
+                <li key={l.name}>
+                  <button
+                    type="button"
+                    data-profil-luecke={l.name}
+                    disabled={!l.anker && !l.seite}
+                    onClick={() => {
+                      if (l.seite) navigateTo(l.seite);
+                      else document.getElementById(l.anker)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[13px] text-ink hover:bg-white/[0.08]"
+                  >
+                    {l.text} fehlt
+                    <span className={cn("text-xs", l.fuerSuche ? "text-amber" : "text-muted")}>
+                      {l.fuerSuche ? "nötig für die Suche" : "hilft bei der Bewerbung"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : null}
 
         <Card id="profil-persoenlich" className="rounded-2xl">
           <SectionHeading title="Persönliche Daten" description="Diese Daten fließen in CV, Anschreiben und Matching ein." />
@@ -1631,6 +1662,34 @@ export default function ProfilePage({ bereich = "profil" }) {
               <FahrstreckeHaken navigateTo={navigateTo} pushToast={pushToast} />
             </Field>
 
+            {/* #1434: die Reisebereitschaft hatte kein Eingabefeld und keinen Leser.
+                Sie steht in den Profil-Praeferenzen (eine Quelle, #1055) und geht
+                als Rahmenzeile in die Analyse; gesetzt hier gilt sie als bestaetigt. */}
+            <Field
+              label="Reisebereitschaft (Dienstreisen)"
+              hint="Claude liest das bei jeder Stellenanalyse. „Hoch“ heißt: Reiseanteil ist für dich kein Kriterium."
+            >
+              <select
+                data-testid="reisebereitschaft"
+                className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-ink"
+                value={draft.preferences?.reisebereitschaft_bestaetigt ? (draft.preferences?.reisebereitschaft || "") : ""}
+                onChange={(event) => setDraft((current) => ({
+                  ...current,
+                  preferences: {
+                    ...(current.preferences || {}),
+                    reisebereitschaft: event.target.value || "mittel",
+                    reisebereitschaft_bestaetigt: Boolean(event.target.value),
+                  },
+                }))}
+              >
+                <option value="">Noch nicht angegeben{draft.preferences?.reisebereitschaft && !draft.preferences?.reisebereitschaft_bestaetigt ? ` (bisher: ${draft.preferences.reisebereitschaft}, nicht bestätigt)` : ""}</option>
+                <option value="keine">Keine</option>
+                <option value="gering">Gering — einzelne Termine</option>
+                <option value="mittel">Mittel — auch regelmäßig</option>
+                <option value="hoch">Hoch — Reiseanteil egal</option>
+              </select>
+            </Field>
+
             {/* G69 (#1087 F3): die Regler sind Feinabstimmung — zum Anfangen
                 braucht sie niemand, deshalb eingeklappt. */}
             <details id="suche-feinabstimmung" data-feinabstimmung className="mt-2 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
@@ -1667,7 +1726,7 @@ export default function ProfilePage({ bereich = "profil" }) {
             {schwellenStufe("speichern", "Beim Speichern während der Suche",
               "Was hier wegfällt, kommt nie in den Bestand und ist unwiederbringlich.")}
             {schwellenStufe("liste", "Beim Ausblenden in der Liste",
-              "Blendet nur die Anzeige aus — die Stelle bleibt gespeichert und jederzeit wieder sichtbar.")}
+              "Ordnet die Liste: Stellen darunter stehen am Ende. Ausgeblendet wird nur, wenn du es im Stellen-Tab einschaltest.")}
 
             <details className="mt-3 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
               <summary className="cursor-pointer text-xs text-muted">
@@ -1928,6 +1987,7 @@ export default function ProfilePage({ bereich = "profil" }) {
 
           <Card id="profil-skills" className="rounded-2xl">
             <SectionHeading title="Skills" description="Kompetenzen für Matching und Fit-Analyse." action={<Button onClick={() => setSkillDialog({ open: true, draft: buildSkillDraft(EMPTY_SKILL) })}><Plus size={15} />Skill</Button>} />
+            <OffeneEinschaetzungenHinweis skills={profile.skills} />
             {/* v1.7.0-beta.14 (#571 Stufe 1): Live-Filter ueber Skill-Liste —
                 hilfreich wenn man einen bestimmten Skill bearbeiten/loeschen will. */}
             {(profile.skills?.length || 0) > 6 && (
@@ -2033,10 +2093,11 @@ export default function ProfilePage({ bereich = "profil" }) {
                                     onClick={async () => {
                                       const newLevel = dot === peakLevel ? dot - 1 : dot;
                                       try {
-                                        await putJson(`/api/skill/${item.id}`, { ...item, level: newLevel });
+                                        // #1379: wer die Stufe waehlt, hat sie eingeschaetzt
+                                        await putJson(`/api/skill/${item.id}`, { ...item, level: newLevel, eingeschaetzt: 1 });
                                         setProfile((prev) => ({
                                           ...prev,
-                                          skills: prev.skills.map((s) => s.id === item.id ? { ...s, level: newLevel } : s),
+                                          skills: prev.skills.map((s) => s.id === item.id ? { ...s, level: newLevel, eingeschaetzt: 1 } : s),
                                         }));
                                         await refreshChrome({ quiet: true });
                                       } catch (error) {
@@ -2048,6 +2109,17 @@ export default function ProfilePage({ bereich = "profil" }) {
                               </div>
                             </div>
                             <h3 className="mt-2 text-sm font-semibold text-ink">{item.name}</h3>
+                            <StufeOffenMarke skill={item} onBestaetigen={async () => {
+                              try {
+                                await putJson(`/api/skill/${item.id}`, { eingeschaetzt: 1 });
+                                setProfile((prev) => ({
+                                  ...prev,
+                                  skills: prev.skills.map((s) => s.id === item.id ? { ...s, eingeschaetzt: 1 } : s),
+                                }));
+                              } catch (error) {
+                                pushToast(`Einschätzung nicht gespeichert: ${error.message}`, "danger");
+                              }
+                            }} />
                             <p className="mt-1 text-[12px] text-muted">
                               {yearsExp !== null && zeitraum
                                 ? `${yearsExp} Jahre Erfahrung · ${zeitraum}`

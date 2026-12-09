@@ -1,14 +1,16 @@
 ﻿import { oeffneAdresse, sichereAdresse } from "@/lib/webAdresse";
 import { Ban, BriefcaseBusiness, Check, ClipboardCopy, Download, EyeOff, ExternalLink, Filter, Minus, Pencil, Pin, PinOff, Plus, RotateCcw, Search, SlidersHorizontal, Target, ThumbsDown, ThumbsUp, X } from "lucide-react";
-import { startTransition, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Fragment, startTransition, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { api, deleteRequest, optionalApi, postJson, putJson } from "@/api";
 import { useApp } from "@/app-context";
+import AlteNotizenSammel from "@/components/AlteNotizenSammel";
 import FirmaLink from "@/components/FirmaLink";
 import {
   Badge,
   Button,
   Card,
+  DatumFeld,
   EmptyState,
   Field,
   LinkButton,
@@ -21,11 +23,13 @@ import {
   TextArea,
   TextInput,
 } from "@/components/ui";
-import { cn, formatCurrency, formatDateTime, textExcerpt } from "@/utils";
+import { cn, formatCurrency, formatDateTime, readinessTone, textExcerpt } from "@/utils";
 import { jobLinkInfo } from "@/lib/jobLink";
 import { kurzmarke as datenguetMarke } from "@/lib/datenguete";
 import AdaptiveHintBanner from "@/components/AdaptiveHintBanner";
 import BrowserHandoffKarte from "@/components/BrowserHandoffKarte";
+import SchrittLeiste from "@/components/SchrittLeiste";
+import { anschlussNachSichten } from "@/lib/schrittLeiste";
 import StellenHinweise from "@/components/StellenHinweise";
 import ZuerstProfil, { ZUERST_PROFIL_STATUS } from "@/components/ZuerstProfil";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
@@ -39,10 +43,12 @@ import {
   filterAusVoreinstellung,
   filterFuerSpeicher,
   filterFuerVoreinstellung,
+  istSchwellenTrenner,
   mehrereFilter,
   minScoreGesetzt,
   minScoreParameter,
   mitZahlen,
+  schwellenTrennerText,
   sprachFilterText,
   voreinstellungGilt,
 } from "@/lib/stellenFilter";
@@ -57,7 +63,8 @@ import { kartenFakten as faktenZeile, kartenGrund, kernaussage } from "@/lib/ste
 import MitClaude from "@/components/MitClaude";
 import { grundText, klartext, quelleText } from "@/lib/anzeige";
 import { nichtBelegt } from "@/lib/herkunft";
-import { BEWERBUNG_ANLEGEN, BEWERBUNG_FELDER, BEWORBEN_AM_LABEL, VORGABE_STATUS, angelegtMeldung, bewerbungNutzlast, dublettenHinweis, heuteIso } from "@/lib/bewerbungFormular";
+import { BEWERBUNG_ANLEGEN, BEWERBUNG_FELDER, BEWORBEN_AM_LABEL, VORGABE_STATUS, angelegtMeldung, bewerbungNutzlast, datumRueckfrage, dublettenHinweis, heuteIso } from "@/lib/bewerbungFormular";
+import { bestaetigen } from "@/lib/bestaetigung";
 import { zuBewerbung } from "@/lib/wege";
 import WegLeiste from "@/components/WegLeiste";
 import ListenUebersicht from "@/components/ListenUebersicht";
@@ -451,6 +458,7 @@ const LEERE_META = {
   rahmen_verborgen: 0,
   // #1082: wie viele Stellen die Score-Schwelle gerade ausblendet.
   schwelle_verborgen: 0,
+  unter_schwelle_anzahl: 0,
   optionen: { source: [], remote: [], employment_type: [], arbeitsumfang: [] },
 };
 
@@ -472,6 +480,8 @@ function listenMeta(antwort) {
     ohne_zeitpunkt: Number(antwort?.ohne_zeitpunkt || 0),
     rahmen_verborgen: Number(antwort?.rahmen_verborgen || 0),
     schwelle_verborgen: Number(antwort?.schwelle_verborgen || 0),
+    // #1116: wie viele Treffer unter der Schwelle liegen (fuer den Trenner)
+    unter_schwelle_anzahl: Number(antwort?.unter_schwelle_anzahl || 0),
     optionen: { ...LEERE_META.optionen, ...(antwort?.optionen || {}) },
   };
 }
@@ -1052,10 +1062,11 @@ export default function JobsPage() {
     }
   }
 
-  async function saveApplication(force = false) {
+  async function saveApplication(force = false, datumBestaetigt = false) {
     const entwurf = applicationDialog.draft;
     try {
-      const erg = await postJson("/api/applications", { ...bewerbungNutzlast(entwurf), force: force === true });
+      const erg = await postJson("/api/applications",
+        { ...bewerbungNutzlast(entwurf), force: force === true, datum_bestaetigt: datumBestaetigt === true });
       setApplicationDialog({ open: false, draft: EMPTY_APPLICATION });
       await refreshChrome();
       // D43 (#981): wer sich erst bewerben WILL, braucht als Naechstes
@@ -1083,12 +1094,20 @@ export default function JobsPage() {
       if (neu) navigateTo(neu.seite, neu.intent);
       else navigateTo("bewerbungen");
     } catch (error) {
+      // #1339: ein unplausibles Datum wird nachgefragt, nicht still gespeichert
+      const frage = datumRueckfrage(error);
+      if (frage) {
+        if (await bestaetigen({ titel: "Bewerbungsdatum prüfen", text: frage, ja: "Datum stimmt", gefahr: false })) {
+          await saveApplication(force, true);
+        }
+        return;
+      }
       // #1094: eine vermutete Dublette wird genannt, nicht still angelegt
       const hinweis = dublettenHinweis(error);
       if (hinweis) {
         pushToast(hinweis, "amber", {
           duration: 15000,
-          action: { label: "Trotzdem anlegen", onClick: () => saveApplication(true) },
+          action: { label: "Trotzdem anlegen", onClick: () => saveApplication(true, datumBestaetigt) },
         });
         return;
       }
@@ -1151,8 +1170,14 @@ export default function JobsPage() {
       // fuer den Fall, dass der Toast schon weg ist.
       // #1095: ein ausgeloester Lerneffekt wird genannt, nicht verschwiegen
       const gelernt = (antwort?.lerneffekt || []).join(" ");
-      pushToast(gelernt ? `Stelle aussortiert. ${gelernt}` : "Stelle aussortiert.", "success", {
-        duration: gelernt ? 14000 : 9000,
+      // #1368 E7: nach der letzten noch nicht angesehenen Stelle sagt die Meldung, was jetzt dran ist (gemeinsame
+      // Fuehrung, #1364). Scheitert die Abfrage, bleibt es bei der kurzen Meldung.
+      let anschluss = "";
+      try {
+        anschluss = anschlussNachSichten((await optionalApi("/api/next-steps"))?.readiness);
+      } catch (_) { /* ohne Anschluss */ }
+      pushToast(["Stelle aussortiert.", gelernt, anschluss].filter(Boolean).join(" "), "success", {
+        duration: gelernt || anschluss ? 14000 : 9000,
         action: {
           label: "Rückgängig",
           onClick: () => holeZurueck(dismissed || { hash }),
@@ -1364,7 +1389,6 @@ export default function JobsPage() {
   // G62: "Filter (n)" — die Suche ist kein Filter im Klappfeld.
   const filterAnzahl = aktiveFilter.filter((f) => f.schluessel !== "query").length;
   const visibleDescriptionGaps = filteredJobs.filter(jobNeedsDescriptionAttention).length;
-  const searchNeedsRefresh = !chrome.searchStatus?.last_search || Number(chrome.searchStatus?.days_ago || 0) > 0;
   const jobsGuidance = (() => {
     // G63 (#1087 A6, C4): ohne Profil ist der naechste Schritt das Profil.
     if (!chrome.status?.has_profile) return ZUERST_PROFIL_STATUS;
@@ -1416,18 +1440,6 @@ export default function JobsPage() {
         })),
       };
     }
-    if (filters.view === "active" && listenTreffer === 0 && searchNeedsRefresh) {
-      return {
-        badge: "Suche",
-        tone: "danger",
-        title: "Erst die Jobsuche erneuern, dann wieder aussortieren",
-        description: "Die Suche ist veraltet oder noch nie gelaufen. Neue Treffer bringen jetzt mehr als noch feinere Filter.",
-        // #1049: der interne Lauf — "Jobsuche starten" hiess auch die
-        // Prompt-Karte, die Claude beauftragt.
-        actionLabel: "Jobsuche in PBP starten",
-        action: () => startJobsuche(),
-      };
-    }
     if (filters.view === "dismissed" && dismissedJobs.length > 0) {
       return {
         badge: "Review",
@@ -1436,20 +1448,14 @@ export default function JobsPage() {
         description: "Hier solltest du nur bewusst wiederherstellen, nicht wahllos zurückholen. Nutze die Gründe als Lernsignal für bessere Filter.",
       };
     }
-    // G63 (#1087 C4): "Auf Kurs" nur, wenn es auch etwas zu sichten gibt.
-    if (!aktivMeta.total) {
-      return {
-        badge: "Noch leer",
-        tone: "neutral",
-        title: "Noch keine Stellen",
-        description: "Die erste Jobsuche füllt die Liste. Sie startet über die Hinweiszone auf dem Dashboard oder hier unten.",
-      };
-    }
+    // #1365: ohne Besonderheit der Liste (Filter, Beschreibungen, Lauf) sagt die Zeile, was die gemeinsame Fuehrung
+    // sagt (#1364) - keine eigene Stufe mehr ("Noch leer", "Auf Kurs", "Suche veraltet").
+    const fuehrung = chrome.workspace?.readiness || {};
     return {
-      badge: "Auf Kurs",
-      tone: "success",
-      title: "Die Stellenliste ist arbeitsfähig",
-      description: "Prüfe jetzt die besten Treffer, bevor du neue Suchrunden startest. Erst sichten, dann bewerben, dann nachschärfen.",
+      badge: fuehrung.label || "Weiter",
+      tone: readinessTone(fuehrung.tone),
+      title: fuehrung.headline || "Deine Stellenliste",
+      description: fuehrung.begruendung || "",
     };
   })();
 
@@ -1513,6 +1519,9 @@ export default function JobsPage() {
       {/* #1049 (G50): was der interne Lauf ueberspringt, und der Weg zu
           Claude. `anlass` laedt neu, sobald eine Suche startet oder endet. */}
       <BrowserHandoffKarte anlass={searchJob.running ? 1 : 0} />
+
+      {/* #1365: der ganze Weg und der aktuelle Schritt - dieselbe Leiste wie auf der Startseite. */}
+      <SchrittLeiste ort="stellen" satz={false} />
 
       {/* #1184 (d): Treffer aus Google-Benachrichtigungen sind noch keine Stellen - eingeklappt, mit der Suche nach dem Original. */}
       <StellenHinweise anlass={reloadKey} />
@@ -2084,6 +2093,9 @@ export default function JobsPage() {
             </div>
           )}
 
+          {/* #1324: alte Notizen hinter "---" ueber alle Stellen auf einmal verschieben (Vorschau, dann ein Klick). */}
+          <AlteNotizenSammel key={`alte-notizen-${reloadKey}`} onFertig={() => loadPage({ silent: true })} />
+
           {verborgeneStellen > 0 && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber/30 bg-amber/[0.06] px-3 py-2">
               <span className="text-[13px] text-amber">
@@ -2110,9 +2122,23 @@ export default function JobsPage() {
             </div>
           )}
           {filteredJobs.length ? (
-            filteredJobs.map((job) => (
+            filteredJobs.map((job, index) => (
+              <Fragment key={job.hash}>
+              {/* #1116: unter der Schwelle heisst "am Ende", nicht "weg". Der
+                  Trenner zeigt den Uebergang, damit er nicht wie ein
+                  Sortierfehler aussieht (lib/stellenFilter.js). */}
+              {istSchwellenTrenner(filteredJobs, index) ? (
+                <div
+                  className="flex items-center gap-3 py-1 text-[12px] text-muted"
+                  data-schwellen-trenner
+                  title="Die Punkte messen deine Suchbegriffe, nicht ob du passt. Die Stellen darunter sind nicht aussortiert."
+                >
+                  <span className="h-px flex-1 bg-white/10" />
+                  {schwellenTrennerText(ansichtMeta.unter_schwelle_anzahl)}
+                  <span className="h-px flex-1 bg-white/10" />
+                </div>
+              ) : null}
               <Card
-                key={job.hash}
                 id={jobCardElementId(job.hash)}
                 data-stellenkarte
                 className={cn(
@@ -2308,6 +2334,7 @@ export default function JobsPage() {
                   ) : null}
                 </div>
               </Card>
+              </Fragment>
             ))
           ) : null}
 
@@ -2347,14 +2374,23 @@ export default function JobsPage() {
               title={filters.view === "active" ? "Keine aktiven Stellen" : "Keine aussortierten Stellen"}
               description={filters.view === "active" ? "Starte eine Jobsuche oder prüfe deine Suchbegriffe, um neue Stellen zu finden." : "Aussortierte Stellen kannst du hier wiederherstellen."}
               action={filters.view === "active" ? (
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <Button onClick={() => navigateTo("suche")}>Suchbegriffe öffnen</Button>
                   <Button variant="secondary" onClick={() => startJobsuche()}>
                     <Search size={15} />
                     Jobsuche in PBP starten
                   </Button>
+                  {/* #1368 E3: der zweite Weg - die Suche mit Claude (Browser-Quellen stehen in der Karte darueber) */}
+                  <Button variant="ghost" onClick={() => copyPrompt("/jobsuche_workflow")} data-leer-claude>
+                    <MitClaude>Jobsuche</MitClaude>
+                  </Button>
                 </div>
-              ) : null}
+              ) : (
+                // #1368 E5: auch die leere Ansicht "Aussortiert" fuehrt zurueck
+                <Button variant="secondary" onClick={() => setFilters((current) => ({ ...current, view: "active" }))} data-leer-zurueck>
+                  Zurück zur Liste
+                </Button>
+              )}
             />
           )}
 
@@ -2657,7 +2693,7 @@ export default function JobsPage() {
           </Field>
           {applicationDialog.draft.status === "beworben" ? (
             <Field label={BEWORBEN_AM_LABEL}>
-              <TextInput type="date" value={applicationDialog.draft.applied_at || ""} onChange={(event) => setApplicationDialog((current) => ({ ...current, draft: { ...current.draft, applied_at: event.target.value } }))} />
+              <DatumFeld value={applicationDialog.draft.applied_at || ""} onChange={(iso) => setApplicationDialog((current) => ({ ...current, draft: { ...current.draft, applied_at: iso } }))} />
             </Field>
           ) : null}
           <Field label="Notizen">

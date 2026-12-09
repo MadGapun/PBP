@@ -14,7 +14,7 @@
  *      der Einstieg die Verbindung selbst)
  *   2. kein Profil
  *   3. keine Quellen
- *   4. Suche empfohlen (neutral; dringlich erst nach 7 Tagen)
+ *   4. Suche empfohlen (wenn die Führung des Servers sie als nächsten Schritt nennt, #1364)
  *   5. Update bekannt (nur ein BEKANNTES Update; "Stand unbekannt" ist
  *      kein Banner, sondern steht in den Einstellungen)
  *   5a. Eine neuere VORABVERSION (#1179; genannt mit dem Weg dorthin, nie von selbst installiert)
@@ -31,11 +31,16 @@
  * Framework-frei, damit der Node-Test die Reihenfolge prüfen kann.
  */
 
+import { CLAUDE_BEENDEN_WEG } from "./claudeBeenden.js";
+
 import { updateHinweis, vorabHinweis } from "./autoUpdate.js";
 
-export const SUCHE_DRINGEND_NACH_TAGEN = 7;
+// #1364: KEINE eigene Grenze "Suche ist alt" mehr. Ob die Suche der nächste
+// Schritt ist, sagt die gemeinsame Führung des Servers (`fuehrung` =
+// `workspace.readiness`, services/workspace_service.py). Ein Wächter-Test
+// (tests/test_1364_eine_rechnung.py) schlägt an, wenn hier wieder eine Zahl steht.
 
-/** Tage seit einem ISO-Zeitpunkt, oder null. */
+/** Tage seit einem ISO-Zeitpunkt, oder null (nur noch zur Anzeige). */
 export function tageSeit(iso, jetzt = new Date()) {
   if (!iso) return null;
   const t = Date.parse(iso);
@@ -43,10 +48,19 @@ export function tageSeit(iso, jetzt = new Date()) {
   return Math.floor((jetzt.getTime() - t) / 86400000);
 }
 
+/** Die Wege der Führung als Knöpfe der Hinweiszone. */
+export function aktionenAusWegen(wege) {
+  return (Array.isArray(wege) ? wege : []).map((w) => {
+    if (w.art === "seite") return { art: "navigieren", ziel: w.ziel, label: w.label };
+    if (w.art === "prompt") return { art: "prompt", prompt: w.prompt, label: w.label };
+    return { art: w.art, label: w.label };
+  }).filter((a) => a.art !== "prompt" || a.prompt);
+}
+
 /**
  * @param {object} lage
  *   seite, verbunden (true/false/null=unbekannt), hatProfil,
- *   quellenAktiv, letzteSucheAm (ISO), updateBekannt ({version, url}), mcp (Verbindung zu Claude),
+ *   quellenAktiv, fuehrung (workspace.readiness, #1364), updateBekannt ({version, url}), mcp (Verbindung zu Claude),
  *   vorab ({version, url, zip} aus `vorabNeu`: eine neuere Vorabversion, #1179),
  *   neueLinie ({version, linie, url, titel, text} aus neueLinieHinweis),
  *   ollamaAngebot (bool), einstiegFertig (bool)
@@ -60,7 +74,7 @@ export function hinweisFuer(lage, jetzt = new Date()) {
       id: "verbindung",
       ton: "amber",
       titel: "Claude Desktop ist nicht verbunden",
-      text: "Dashboard und Claude arbeiten zusammen. Beende Claude Desktop komplett (Rechtsklick auf das Symbol in der Taskleiste → „Beenden“) und starte es neu.",
+      text: `Dashboard und Claude arbeiten zusammen. Beende Claude Desktop komplett (${CLAUDE_BEENDEN_WEG}) und starte es neu.`,
       aktion: { art: "anleitung", label: "Anleitung" },
     };
   }
@@ -79,27 +93,17 @@ export function hinweisFuer(lage, jetzt = new Date()) {
       aktion: { art: "navigieren", ziel: "einstellungen", label: "Jobbörsen auswählen" },
     };
   }
-  // #1371: die Grenze kommt vom Server (`sucheStatus` aus dem Suchstatus,
-  // dieselbe Quelle wie die Karte "Nächster Schritt"); nur ohne Status
-  // rechnet der Banner selbst (Fallback, SUCHE_DRINGEND_NACH_TAGEN).
-  const tage = Number.isFinite(lage.sucheTage) ? lage.sucheTage : tageSeit(lage.letzteSucheAm, jetzt);
-  const sucheFaellig = lage.sucheStatus
-    ? lage.sucheStatus === "nie" || lage.sucheStatus === "dringend"
-    : tage === null || tage >= SUCHE_DRINGEND_NACH_TAGEN;
-  // Eine Suche von gestern ist kein Anlass für ein Banner — erst wenn sie
-  // fällig ist (oder nie gelaufen). Hauptknopf wie auf der Karte: die
-  // Suche in PBP; der Weg über Claude steht als zweiter Knopf daneben.
-  if (sucheFaellig) {
-    const nie = tage === null || lage.sucheStatus === "nie";
+  // #1364: der Banner liest die Stufe der gemeinsamen Führung — dieselbe
+  // Antwort wie die Karte "Nächster Schritt" und `profil_status`. Ohne
+  // Führung (noch nicht geladen) sagt er zur Suche nichts.
+  const fuehrung = lage.fuehrung;
+  if (fuehrung && fuehrung.stage === "jobsuche_erneuern") {
     return {
       id: "suche",
       ton: "amber",
-      titel: nie ? "Noch keine Jobsuche gelaufen" : `Letzte Jobsuche ${tage === 1 ? "gestern" : `vor ${tage} Tagen`}`,
-      text: "Eine neue Suche findet Stellen, die seitdem erschienen sind.",
-      aktionen: [
-        { art: "jobsuche", label: "Jobsuche in PBP starten" },
-        { art: "prompt", prompt: "/jobsuche_workflow", label: "Jobsuche mit Claude" },
-      ],
+      titel: fuehrung.headline,
+      text: fuehrung.begruendung || fuehrung.description || "",
+      aktionen: aktionenAusWegen(fuehrung.wege),
     };
   }
   if (upd) return upd;

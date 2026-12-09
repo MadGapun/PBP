@@ -196,7 +196,7 @@ def search_stepstone(params: dict) -> list:
                         "is_search_url": is_search,
                         "source": "stepstone",
                         "description": "",
-                        "employment_type": "festanstellung",
+                        "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
                         "remote_level": detect_remote_level(f"{raw['title']} {raw['location']}"),
                     }
                     jobs.append(job)

@@ -44,7 +44,7 @@ def test_573_google_jobs_url_returns_extraction_js():
     assert 'innerText' in js
 
 
-def test_573_google_jobs_url_e2e_via_fastmcp():
+def test_573_google_jobs_url_e2e_via_fastmcp(monkeypatch):
     """End-to-end: Tool registrieren, aufrufen, Result-Shape pruefen."""
     from fastmcp import FastMCP
     from bewerbungs_assistent.tools.jobs import register as register_job_tools
@@ -53,6 +53,9 @@ def test_573_google_jobs_url_e2e_via_fastmcp():
         def get_search_criteria(self): return {}
         def get_active_jobs(self): return []
         def get_active_profile_id(self): return "p1"
+    # #1125: die Weiterverbreiter-Liste kommt aus der DB; der Stub hat keine.
+    from bewerbungs_assistent.services import weiterverbreiter as _wv
+    monkeypatch.setattr(_wv, "aktive_namen", lambda _db: frozenset(_wv.WEITERVERBREITER))
     import logging
     mcp = FastMCP("test")
     register_job_tools(mcp, _DBStub(), logging.getLogger("test"))

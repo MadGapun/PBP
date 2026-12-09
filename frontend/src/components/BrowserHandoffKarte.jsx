@@ -16,9 +16,15 @@
 // Suchkriterien stehen als Zahl statt als Liste, und aufgeklappt fuehren
 // "Suchbegriffe pflegen" (Einstellungen) und "Suche pflegen mit Claude"
 // zum naechsten Schritt.
+//
+// #1367: die Browser-Quellen sind ein Teil von "Suchen". Die Karte sagt, ob
+// sie seit dem letzten Suchlauf noch ausstehen (Server: `ausstehend`, aus
+// derselben Rechnung wie die Schritt-Leiste), bietet "Heute überspringen"
+// (gilt bis zum nächsten Suchlauf, rückgängig zu machen) und je Quelle den
+// Weg ohne Claude: die Suche der Börse mit dem eigenen Suchbegriff.
 
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Globe, Pencil } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Globe, Pencil } from "lucide-react";
 
 import { optionalApi, putJson } from "@/api";
 import { useApp } from "@/app-context";
@@ -26,9 +32,10 @@ import MitClaude from "@/components/MitClaude";
 import { Badge, Button, Card } from "@/components/ui";
 
 export default function BrowserHandoffKarte({ anlass = 0 }) {
-  const { copyPrompt, navigateTo, pushToast } = useApp();
+  const { copyPrompt, navigateTo, pushToast, refreshChrome } = useApp();
   const [daten, setDaten] = useState(null);
   const [offen, setOffen] = useState(false);
+  const [neuLaden, setNeuLaden] = useState(0);
 
   // `anlass` zaehlt der Aufrufer hoch, wenn ein Suchlauf gestartet wurde —
   // dann gilt die neue Auswahl.
@@ -42,7 +49,21 @@ export default function BrowserHandoffKarte({ anlass = 0 }) {
       })
       .catch(() => { if (!abgebrochen) setDaten(null); });
     return () => { abgebrochen = true; };
-  }, [anlass]);
+  }, [anlass, neuLaden]);
+
+  // #1367: "Heute überspringen" und zurück — gilt bis zum nächsten Suchlauf.
+  async function ueberspringen(wert) {
+    try {
+      await putJson("/api/jobsuche/browser-quellen/ueberspringen", { ueberspringen: wert });
+      setNeuLaden((n) => n + 1);
+      refreshChrome?.({ quiet: true });
+      pushToast?.(wert
+        ? "Browser-Quellen für diesen Suchlauf übersprungen. Nach der nächsten Suche stehen sie wieder an."
+        : "Die Browser-Quellen stehen wieder als offener Schritt da.", "success");
+    } catch {
+      pushToast?.("Das ließ sich nicht speichern.", "danger");
+    }
+  }
 
   async function umschalten() {
     const neu = !offen;
@@ -68,6 +89,7 @@ export default function BrowserHandoffKarte({ anlass = 0 }) {
   if (!daten?.prompt || !uebersprungen.length) return null;
 
   const anzahl = uebersprungen.length === 1 ? "1 Quelle" : `${uebersprungen.length} Quellen`;
+  const ausstehend = Array.isArray(daten?.ausstehend) ? daten.ausstehend : [];
 
   return (
     <Card className="glass-card-soft mb-4 rounded-xl" data-testid="browser-quellen-karte">
@@ -92,10 +114,30 @@ export default function BrowserHandoffKarte({ anlass = 0 }) {
             Chrome-Erweiterung abarbeiten — der Prompt enthält deine
             Suchbegriffe je Portal.
           </p>
+          {/* #1367: der Stand seit dem letzten Suchlauf, als Text (nicht nur Farbe) */}
+          {ausstehend.length ? (
+            <p className="mt-1 text-xs font-medium text-amber" data-testid="browser-quellen-stand">
+              Suchlauf fertig · {ausstehend.length === 1 ? "1 Browser-Quelle" : `${ausstehend.length} Browser-Quellen`} noch offen
+            </p>
+          ) : daten?.uebersprungen ? (
+            <p className="mt-1 text-xs text-muted" data-testid="browser-quellen-stand">
+              Für diesen Suchlauf übersprungen.{" "}
+              <button type="button" className="text-sky underline-offset-2 hover:underline" onClick={() => ueberspringen(false)}>
+                Rückgängig
+              </button>
+            </p>
+          ) : null}
         </div>
-        <Button variant="secondary" onClick={() => copyPrompt(daten.prompt)}>
-          <MitClaude>Browser-Quellen</MitClaude>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => copyPrompt(daten.prompt)}>
+            <MitClaude>Browser-Quellen</MitClaude>
+          </Button>
+          {ausstehend.length ? (
+            <Button variant="ghost" onClick={() => ueberspringen(true)} title="Gilt bis zum nächsten Suchlauf">
+              Heute überspringen
+            </Button>
+          ) : null}
+        </div>
       </div>
       {offen ? (
         <>
@@ -115,6 +157,18 @@ export default function BrowserHandoffKarte({ anlass = 0 }) {
                   // AK 6: ohne Suchprofil ein Hinweis, keine erfundenen Begriffe.
                   <Badge>keine Suchbegriffe je Jobbörse</Badge>
                 )}
+                {q.such_link ? (
+                  // #1367: der Weg ohne Claude — die Suche der Börse mit deinem Suchbegriff
+                  <a
+                    href={q.such_link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-sky underline-offset-2 hover:underline"
+                    title={`Die Suche bei ${q.name} selbst öffnen (ohne Claude; Treffer dann von Hand prüfen)`}
+                  >
+                    <ExternalLink size={12} /> Suche selbst öffnen
+                  </a>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => pflegen(q.key)}

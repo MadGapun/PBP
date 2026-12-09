@@ -119,3 +119,28 @@ def test_fremder_schritt_eines_anderen_profils_zaehlt_nicht(browser, server):
         _aktiver_schritt(page, "1. Unterlagen")
     finally:
         page.close()
+
+
+def test_escape_schliesst_den_einrichtungsdialog_wie_der_knopf(browser, server):
+    """#1376: Escape schliesst den Dialog und merkt das wie "Schliessen" (dieselbe Funktion onDismiss)."""
+    url, db, pid = server
+    page = browser.new_page(viewport={"width": 1440, "height": 960})
+    try:
+        _oeffnen(page, url)
+        _aktiver_schritt(page, "1. Unterlagen")
+        page.keyboard.press("Escape")
+        page.locator("#profile-onboarding-overlay").wait_for(state="detached", timeout=10000)
+        page.wait_for_function(
+            "async (k) => (await (await fetch('/api/user-preferences/' + k)).json()).value === true",
+            arg=f"profile_onboarding_dismissed_{pid}", timeout=10000)
+    finally:
+        page.close()
+
+
+def test_escape_in_einem_feld_des_dialogs_bricht_nur_das_feld_ab():
+    """Ein Feld, das Escape selbst verbraucht (Skill bearbeiten), schliesst den Dialog nicht mit."""
+    from pathlib import Path
+    ui = (Path(__file__).resolve().parent.parent / "frontend" / "src" / "components" / "ui.jsx").read_text(encoding="utf-8")
+    teil = ui[ui.index("export function useDialogFokus"):]
+    teil = teil[:teil.index("escapeRef.current?.()")]
+    assert "event.defaultPrevented" in teil

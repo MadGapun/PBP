@@ -123,22 +123,9 @@ _MUSTER = re.compile(r"\bnow\(\)\s*\.isoformat\(")
 #: Datei -> Zahl der Stellen, die weiter Ortszeit OHNE Zone als Text bilden, und warum.
 #: Ein Eintrag verlangt eine Begründung; wer eine Stelle auf `uhr.jetzt()` umstellt,
 #: senkt die Zahl. Neue Stellen lassen den Test rot werden.
-AUSNAHMEN = {
-    "dashboard.py": (4, "generated_at der API-Ausgabe (Anzeige); 'jetzt' fuer Termin-Vergleiche (Termine "
-                        "stehen in Ortszeit); 'jetzt' der Aufraeum-Runde und der Musteranalyse (Rechnung)"),
-    "database.py": (1, "'jetzt' als Vergleichsgrenze gegen naechster-Probelauf-Spalten; Leser rechnet mit "
-                       "datetime.now() (naiv)"),
-    "export_report.py": (1, "Fusszeile 'Erstellt mit PBP' im Bericht, Text"),
-    "job_scraper/__init__.py": (1, "Vorgabe fuer den Lauf-Stempel (`jetzt_iso`), Leser vergleicht naiv"),
-    "services/bewerbung_lebenszyklus.py": (2, "nur das DATUM ([:10]) wird gespeichert, Ortszeit des Tages ist richtig"),
-    "services/elwosa_dialog.py": (1, "Nachrichten fliessen in die Elwosa-Leser, die datetime.now() abziehen (naiv)"),
-    "services/kalibrierung.py": (1, "Leser: datetime.now() - fromisoformat(...) (naiv)"),
-    "services/lernprotokoll.py": (1, "Lernlauf-Protokoll, Leser in lernprotokoll.py (naiv)"),
-    "services/sicherung.py": (1, "Sicherungs-Zeit, Leser rechnen mit naivem 'jetzt'"),
-    "services/statistik_erweitert.py": (1, "Rechnung (Tage), nicht gespeichert"),
-    "tools/analyse.py": (1, "Zeile im Protokolltext, kein Datenbankwert"),
-    "tools/jobs.py": (1, "Registry-Stempel, Leser naiv"),
-}
+# #1399: die letzten zwoelf Dateien (16 Stellen) lesen und schreiben ueber `services/uhr.py`;
+# Anzeige-Texte nehmen `strftime`. Keine Ausnahme mehr - jede neue Stelle macht den Test rot.
+AUSNAHMEN: dict = {}
 
 
 def test_keine_neue_stelle_speichert_ortszeit_ohne_zone():

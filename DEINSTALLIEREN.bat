@@ -161,6 +161,12 @@ if !errorlevel! equ 0 (
     echo [WARN] Registry retry >> "%LOGFILE%"
 )
 
+:: #1261: bevor die Runtime (mit Python) geht, wird der Stand der Datenbank ueber die SQLite-Sicherungsfunktion gelesen,
+:: samt allem, was nur im WAL steht, und zur Probe gelesen. Das Backup in Schritt 6 nimmt diesen Stand statt der rohen Datei.
+set "SICHERUNG_DB="
+set "SICHERUNG_ORDNER=%TEMP%\pbp-deinstallation-sicherung"
+if exist "%APP_DIR%\python\python.exe" if exist "%DATA_DIR%\pbp.db" call :db_stand_sichern
+
 echo.
 echo  [5/7] Entferne Runtime-Dateien...
 set "REMOVE_ERRORS=0"
@@ -200,13 +206,15 @@ set /p CREATE_BACKUP="  Soll ein Backup auf dem Desktop erstellt werden? (j/n): 
 if /i "!CREATE_BACKUP!"=="j" (
     set "BACKUP_ZIP=%USERPROFILE%\Desktop\PBP-Backup-%BACKUP_DATUM%.zip"
     echo         Erstelle Backup...
-    powershell -ExecutionPolicy Bypass -NoProfile -Command "$ErrorActionPreference = 'Stop'; if (Test-Path -LiteralPath $env:DATA_DIR) { try { Compress-Archive -Path (Join-Path $env:DATA_DIR '*') -DestinationPath $env:BACKUP_ZIP -Force; if (-not (Test-Path -LiteralPath $env:BACKUP_ZIP)) { throw 'Die ZIP-Datei fehlt.' }; Write-Host ('        [OK] Backup erstellt: ' + $env:BACKUP_ZIP); exit 0 } catch { Write-Host ('        [FEHLER] Backup NICHT erstellt: ' + $_.Exception.Message); exit 2 } } else { Write-Host '        [--] Kein Datenordner gefunden'; exit 1 }" 2>>"%LOGFILE%"
+    powershell -ExecutionPolicy Bypass -NoProfile -Command "$ErrorActionPreference = 'Stop'; if (Test-Path -LiteralPath $env:DATA_DIR) { try { $teile = @(Get-ChildItem -LiteralPath $env:DATA_DIR -Force | ForEach-Object { $_.FullName }); if ($env:SICHERUNG_DB -and (Test-Path -LiteralPath $env:SICHERUNG_DB)) { $teile = @($teile | Where-Object { @('pbp.db', 'pbp.db-wal', 'pbp.db-shm') -notcontains (Split-Path -Leaf $_) }) + $env:SICHERUNG_DB; Write-Host '        Datenbank: gepruefter Stand ueber die SQLite-Sicherung' }; Compress-Archive -LiteralPath $teile -DestinationPath $env:BACKUP_ZIP -Force; if (-not (Test-Path -LiteralPath $env:BACKUP_ZIP)) { throw 'Die ZIP-Datei fehlt.' }; Write-Host ('        [OK] Backup erstellt: ' + $env:BACKUP_ZIP); exit 0 } catch { Write-Host ('        [FEHLER] Backup NICHT erstellt: ' + $_.Exception.Message); exit 2 } } else { Write-Host '        [--] Kein Datenordner gefunden'; exit 1 }" 2>>"%LOGFILE%"
     set "BACKUP_RC=!errorlevel!"
     if !BACKUP_RC! geq 2 set "BACKUP_FEHLER=1"
     if "!BACKUP_RC!"=="0" echo [INFO] Desktop-Backup erstellt >> "%LOGFILE%"
     if "!BACKUP_RC!"=="1" echo [INFO] Desktop-Backup uebersprungen ^(kein Datenordner^) >> "%LOGFILE%"
     if "!BACKUP_FEHLER!"=="1" echo [WARN] Desktop-Backup NICHT erstellt >> "%LOGFILE%"
 )
+
+if exist "%SICHERUNG_ORDNER%" rmdir /s /q "%SICHERUNG_ORDNER%" >nul 2>&1
 
 echo.
 echo  [7/7] Optional: Alle Bewerbungsdaten loeschen
@@ -336,6 +344,20 @@ exit /b %errorlevel%
 :remove_shortcut
 powershell -ExecutionPolicy Bypass -NoProfile -Command "$s = Join-Path ([Environment]::GetFolderPath('Desktop')) 'PBP Bewerbungs-Portal.lnk'; if (Test-Path $s) { Remove-Item -Path $s -Force; exit 0 } else { exit 1 }" >nul 2>&1
 exit /b %errorlevel%
+
+:db_stand_sichern
+:: #1261: SQLite-Sicherungsfunktion mit dem Python der Installation, danach integrity_check als Probe (DoD 8g).
+:: Scheitert es, bleibt SICHERUNG_DB leer und das Backup nimmt die Dateien wie bisher, samt pbp.db-wal.
+if exist "%SICHERUNG_ORDNER%" rmdir /s /q "%SICHERUNG_ORDNER%" >nul 2>&1
+mkdir "%SICHERUNG_ORDNER%" >nul 2>&1
+"%APP_DIR%\python\python.exe" -c "import sqlite3,sys;q=sqlite3.connect(sys.argv[1],timeout=30);z=sqlite3.connect(sys.argv[2]);q.backup(z);r=z.execute('PRAGMA integrity_check').fetchone()[0];n=z.execute('SELECT COUNT(*) FROM sqlite_master').fetchone()[0];z.close();q.close();sys.exit(0 if r=='ok' and n else 4)" "%DATA_DIR%\pbp.db" "%SICHERUNG_ORDNER%\pbp.db" >> "%LOGFILE%" 2>&1
+if errorlevel 1 goto :db_stand_fehlt
+set "SICHERUNG_DB=%SICHERUNG_ORDNER%\pbp.db"
+echo [OK] Datenbank-Stand ueber die SQLite-Sicherung gelesen und geprueft >> "%LOGFILE%"
+exit /b 0
+:db_stand_fehlt
+echo [WARN] SQLite-Sicherung der Datenbank gescheitert, das Backup nimmt die Dateien >> "%LOGFILE%"
+exit /b 0
 
 :remove_path
 :: v1.8.0 (#1149 Punkt 8): in den Bloecken !VAR! statt %VAR% - die Beschriftung nennt den Ordner, und ein Ordner wie

@@ -15,6 +15,7 @@
 // Kennung gegen prompt_katalog.EINTRAEGE.
 
 import { STARTSATZ } from "./startsatz.js";
+import { CLAUDE_BEENDEN_WEG } from "./claudeBeenden.js";
 
 export const MELDE_MAIL = "PBP-Service@Elwosa.de";
 export const GITHUB_NEU = "https://github.com/MadGapun/PBP/issues/new";
@@ -164,13 +165,13 @@ export const FAQ = [
 ];
 
 export const PROBLEME = [
-  { q: "Claude findet die PBP-Werkzeuge nicht", a: "1. Claude Desktop komplett beenden (auch unten rechts in der Taskleiste) und neu starten.\n2. In Claude unter Einstellungen > Entwickler muss PBP stehen.\n3. Die Verbindungsanzeige oben im Dashboard sagt, wann Claude PBP zuletzt aufgerufen hat." },
+  { q: "Claude findet die PBP-Werkzeuge nicht", a: `1. Claude Desktop komplett beenden (${CLAUDE_BEENDEN_WEG}) und neu starten.\n2. In Claude unter Einstellungen > Entwickler muss PBP stehen.\n3. Die Verbindungsanzeige oben im Dashboard sagt, wann Claude PBP zuletzt aufgerufen hat.` },
   { q: "Das Dashboard startet nicht", a: "1. Läuft PBP schon in einem anderen Fenster? Dann ist der Port belegt.\n2. Die Protokolle stehen unter Einstellungen > Erweitert > Logs." },
   { q: "Die Jobsuche findet nichts", a: "1. Sind Quellen gewählt?\n2. Sind Suchbegriffe gesetzt? Ohne MUSS-Begriffe gibt es nichts zu finden.\n3. Nach dem Lauf sagt PBP, wie viele Treffer an welchem Filter hängen geblieben sind." },
   { q: "Eine Börse blockiert", a: "Manche Börsen erkennen automatische Abrufe. Diese Quellen laufen über den Browser mit Claude: „Jobsuche mit Claude“ nennt sie und erklärt den Weg." },
   { q: "Die Fahrzeit ist viel zu kurz", a: "Fahrstrecke und Fahrzeit gelten fürs Auto. Wer mit Bus und Bahn pendelt, nimmt unter Suche & Bewertung › Max. Entfernung pro Stellentyp den Haken „Echte Fahrstrecke und Fahrzeit verwenden“ ab; dann rechnet PBP mit der Luftlinie." },
   { q: "Stellen ohne Anzeigentext", a: "Manche Börsen liefern in der Trefferliste keinen Text. PBP lädt ihn nach der Suche im Hintergrund nach, die Zahl steht im Hinweis zur Jobsuche; was dann noch fehlt, holt die tägliche Prüfung nach (Einstellungen › Automatik; dort geht es auch sofort mit „Jetzt prüfen“)." },
   { q: "Ein Dokument liefert keinen Text", a: "Gescannte PDFs haben oft keine Textebene. PBP sagt das beim Hochladen. Mit der Texterkennung (Einstellungen › Erweitert › Erweiterungen) liest PBP sie selbst; sonst kannst du den Text über Claude nachtragen." },
-  { q: "Nach einem Update läuft die alte Version", a: "1. Schließe das schwarze Fenster „PBP Bewerbungs-Portal“, beende Claude Desktop ganz (Rechtsklick auf das Symbol unten rechts in der Taskleiste → „Beenden“) und starte beides neu.\n2. Steht danach noch die alte Version in der Seitenleiste, hat sich die neue nicht starten lassen: PBP ist von selbst auf die vorige zurückgesprungen und sagt es auf dem Dashboard. Du verlierst nichts.\n3. Einstellungen › Erweitert › Updates › Verlauf zeigt, was geschehen ist." },
+  { q: "Nach einem Update läuft die alte Version", a: `1. Schließe das schwarze Fenster „PBP Bewerbungs-Portal“, beende Claude Desktop ganz (${CLAUDE_BEENDEN_WEG}) und starte beides neu.\n2. Steht danach noch die alte Version in der Seitenleiste, hat sich die neue nicht starten lassen: PBP ist von selbst auf die vorige zurückgesprungen und sagt es auf dem Dashboard. Du verlierst nichts.\n3. Einstellungen › Erweitert › Updates › Verlauf zeigt, was geschehen ist.` },
   { q: "PBP bietet kein Update an", a: "PBP bietet nur fertige Versionen der eigenen Linie an, zum Beispiel 1.8.x für 1.8. Eine neuere Vorabversion (Beta) nennt PBP in der Seitenleiste und unter Einstellungen › Erweitert › Updates. Auf einer Vorabversion installiert PBP die nächste Vorabversion derselben Linie nur, wenn du dort „Vorabversionen automatisch“ einschaltest; eine stabile Installation wird nie auf eine Vorabversion gezogen. Sonst holst du das ZIP und startest den Installer (INSTALLIEREN.bat unter Windows, INSTALLIEREN.command auf dem Mac). Eine neue Hauptversion wird in der Seitenleiste genannt; die installierst du einmal von Hand (ZIP laden, Installer starten). Mit „Jetzt prüfen“ unter Einstellungen › Erweitert › Updates fragst du sofort nach." },
 ];

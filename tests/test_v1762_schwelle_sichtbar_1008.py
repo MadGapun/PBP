@@ -115,7 +115,8 @@ def test_1008_die_verborgenen_stellen_werden_gezaehlt(db):
     _stellen_anlegen(db, anzahl=8, score=3)
     _schwelle_setzen(db, 50)
 
-    antwort = _werkzeug(db, "stellen_anzeigen")()
+    # 1.9.0 (#1360): die Schwelle blendet nur noch auf ausdruecklichen Wunsch aus.
+    antwort = _werkzeug(db, "stellen_anzeigen")(schwelle_anwenden=True)
     assert antwort["anzahl"] == 0
     assert antwort["durch_schwelle_verborgen"] == 8
 
@@ -131,13 +132,13 @@ def test_1008_die_leere_liste_nennt_die_richtige_ursache(db):
     _stellen_anlegen(db, anzahl=8, score=3)
     _schwelle_setzen(db, 50)
 
-    antwort = _werkzeug(db, "stellen_anzeigen")()
+    antwort = _werkzeug(db, "stellen_anzeigen")(schwelle_anwenden=True)
     assert "Schwelle" in antwort["nachricht"]
     assert "Filter" in antwort["nachricht"]
     assert "jobsuche_starten" not in antwort["nachricht"]
-    # v1.7.127 (#1082): der Weg heisst jetzt ohne_schwelle (fuer diesen
-    # Aufruf) bzw. schwelle_stufe_setzen (dauerhaft, #1063).
-    assert "ohne_schwelle=True" in antwort["naechster_schritt"]
+    # 1.9.0 (#1360): alle zeigt stellen_anzeigen() ohne schwelle_anwenden;
+    # dauerhaft schwelle_stufe_setzen (#1063).
+    assert "stellen_anzeigen()" in antwort["naechster_schritt"]
     assert "schwelle_stufe_setzen" in antwort["naechster_schritt"]
 
 
@@ -153,7 +154,7 @@ def test_1008_bei_teilweiser_filterung_steht_der_hinweis_dabei(db):
     }])
     _schwelle_setzen(db, 50)
 
-    antwort = _werkzeug(db, "stellen_anzeigen")()
+    antwort = _werkzeug(db, "stellen_anzeigen")(schwelle_anwenden=True)
     assert antwort["anzahl_gesamt"] == 1
     assert antwort["durch_schwelle_verborgen"] == 4
     assert "nicht aussortiert" in antwort["schwellen_hinweis"]
@@ -201,7 +202,7 @@ def test_1008_min_score_null_holt_die_verborgenen_nicht_zurueck(db):
     _stellen_anlegen(db, anzahl=8, score=3)
     _schwelle_setzen(db, 50)
 
-    antwort = _werkzeug(db, "stellen_anzeigen")(min_score=0)
+    antwort = _werkzeug(db, "stellen_anzeigen")(min_score=0, schwelle_anwenden=True)
     assert antwort["anzahl"] == 0
     assert antwort["durch_schwelle_verborgen"] == 8
 
@@ -218,7 +219,7 @@ def test_1008_der_genannte_weg_existiert_wirklich(db):
 
     _stellen_anlegen(db, anzahl=3, score=3)
     _schwelle_setzen(db, 50)
-    antwort = _werkzeug(db, "stellen_anzeigen")()
+    antwort = _werkzeug(db, "stellen_anzeigen")(schwelle_anwenden=True)
     text = antwort["naechster_schritt"]
 
     from bewerbungs_assistent.tools import analyse as analyse_tools

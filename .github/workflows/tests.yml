@@ -163,6 +163,14 @@ jobs:
         # Reihenfolge; Suche erst nach sieben Tagen dringlich.
         run: node frontend/src/lib/hinweisZone.test.mjs
 
+      - name: Schritt-Leiste (Node)
+        # #1365: die Leiste zeichnet nur die gemeinsame Fuehrung (#1364); ohne Claude nur der eigene Weg.
+        run: node frontend/src/lib/schrittLeiste.test.mjs
+
+      - name: Profil-Luecken (Node)
+        # #1369: die Profilseite nennt, was fehlt, und wohin ein Klick fuehrt.
+        run: node frontend/src/lib/profilLuecken.test.mjs
+
       - name: Stellenkarte - eine Kernaussage, ein Grund (G62)
         # G62 (#1087): Urteil vor Daumen, Grund in Klartext, Fakten als Zeile.
         run: node frontend/src/lib/stellenKarte.test.mjs
@@ -298,6 +306,24 @@ jobs:
         # v1.8 (#1256 F58): neu ist, was eine groessere Kennung traegt als die zuletzt gesehene - nicht, was die Liste laenger macht (die Seitenleiste
         # holt nur zehn Nachrichten). Ausgeblendete und aeltere, die ins Fenster ruecken, zaehlen nie; das erste Laden ist nichts Neues.
         run: node frontend/src/lib/elwosaStrom.test.mjs
+
+      - name: Alle Node-Tests im Sammellauf (#1354)
+        # Faengt jede Testdatei unter frontend/src/lib, auch eine ohne eigenen Schritt oben (datumDe, mailErkannt).
+        # Derselbe Lauf wie `pnpm test` (frontend/node-tests.mjs, jede Datei mit TZ=UTC).
+        run: node frontend/node-tests.mjs
+
+      - name: Schreibaufrufe pruefen die Antwort (Node, #1347)
+        # Kein rohes fetch mit POST/PUT/PATCH/DELETE ausserhalb von api.js: sonst kommt
+        # "gespeichert", obwohl der Server abgelehnt hat. Technische Fehlertexte werden uebersetzt.
+        run: node frontend/src/lib/serverFehler.test.mjs
+
+      - name: Ablage auf der Startseite fuehrt weiter (Node, #1459)
+        # Je Datei erkannte Art, Sicherheit und naechster Schritt; bei Unsicherheit erst die Auswahl, Mails ueber den Mail-Weg.
+        run: node frontend/src/lib/ablage.test.mjs
+
+      - name: Gelernte Aussagen mit Beleg (Node, #792)
+        # Fallzahl, Sicherheit und Belege je Aussage; zwei Faelle sehen anders aus als dreissig.
+        run: node frontend/src/lib/lernBeleg.test.mjs
 
       - name: UI-Texte - echte Umlaute und ein Wort je Begriff (G66)
         # G66 (#1087 E1, E2): kein "ae/oe/ue" als Umschrift in sichtbaren

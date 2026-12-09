@@ -55,7 +55,7 @@ import WegLeiste from "@/components/WegLeiste";
 import ListenUebersicht from "@/components/ListenUebersicht";
 import { bewerbungLeiste } from "@/lib/wegleiste";
 import ZuerstProfil, { ZUERST_PROFIL_STATUS } from "@/components/ZuerstProfil";
-import { BEWERBUNG_ANLEGEN, BEWERBUNG_FELDER, BEWORBEN_AM_LABEL, VORGABE_STATUS, angelegtMeldung, bewerbungNutzlast, brauchtBewerbungsdatum, dublettenHinweis, heuteIso } from "@/lib/bewerbungFormular";
+import { BEWERBUNG_ANLEGEN, BEWERBUNG_FELDER, BEWORBEN_AM_LABEL, VORGABE_STATUS, angelegtMeldung, bewerbungNutzlast, brauchtBewerbungsdatum, datumRueckfrage, dublettenHinweis, heuteIso } from "@/lib/bewerbungFormular";
 
 const EMPTY_APPLICATION = {
   title: "",
@@ -90,12 +90,7 @@ function EmailUploadButton({ pushToast, onImported }) {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch("/api/emails/upload", { method: "POST", body: formData });
-      const data = await res.json();
-      if (!res.ok) {
-        pushToast(data.error || "E-Mail-Upload fehlgeschlagen", "danger");
-        return;
-      }
+      const data = await api("/api/emails/upload", { method: "POST", body: formData });
       const matchInfo = data.match?.application
         ? ` → ${data.match.application.company} (${Math.round(data.match.confidence * 100)}%)`
         : " (nicht zugeordnet)";
@@ -354,20 +349,28 @@ export default function ApplicationsPage() {
     }
   }
 
-  async function saveApplication(force = false) {
+  async function saveApplication(force = false, datumBestaetigt = false) {
     try {
       const erg = await postJson("/api/applications",
-        { ...bewerbungNutzlast(createDialog.draft), force: force === true });
+        { ...bewerbungNutzlast(createDialog.draft), force: force === true, datum_bestaetigt: datumBestaetigt === true });
       setCreateDialog({ open: false, draft: EMPTY_APPLICATION });
       await refreshChrome();
       pushToast(angelegtMeldung(erg), "success");
     } catch (error) {
+      // #1339: ein unplausibles Datum wird nachgefragt, nicht still gespeichert
+      const frage = datumRueckfrage(error);
+      if (frage) {
+        if (await bestaetigen({ titel: "Bewerbungsdatum prüfen", text: frage, ja: "Datum stimmt", gefahr: false })) {
+          await saveApplication(force, true);
+        }
+        return;
+      }
       // #1094: eine vermutete Dublette wird genannt, nicht still angelegt
       const hinweis = dublettenHinweis(error);
       if (hinweis) {
         pushToast(hinweis, "amber", {
           duration: 15000,
-          action: { label: "Trotzdem anlegen", onClick: () => saveApplication(true) },
+          action: { label: "Trotzdem anlegen", onClick: () => saveApplication(true, datumBestaetigt) },
         });
         return;
       }
@@ -383,6 +386,8 @@ export default function ApplicationsPage() {
       const params = new URLSearchParams({
         stelle: application?.title || "",
         firma: application?.company || "",
+        // #1417 T3: die Kennung, damit Claude genau diese Bewerbung liest
+        bewerbung_id: application?.id || "",
       });
       const resolved = await api(`/api/workflow-prompt/interview_vorbereitung?${params}`);
       // G72 (#1087 E4): kopiert wird ueber copyPrompt — scheitert die
@@ -978,10 +983,10 @@ export default function ApplicationsPage() {
               </SelectInput>
             </Field>
             <Field label="Von">
-              <TextInput type="date" value={filters.fromDate} onChange={(event) => setFilters((current) => ({ ...current, fromDate: event.target.value }))} />
+              <DatumFeld value={filters.fromDate} onChange={(iso) => setFilters((current) => ({ ...current, fromDate: iso }))} />
             </Field>
             <Field label="Bis">
-              <TextInput type="date" value={filters.toDate} onChange={(event) => setFilters((current) => ({ ...current, toDate: event.target.value }))} />
+              <DatumFeld value={filters.toDate} onChange={(iso) => setFilters((current) => ({ ...current, toDate: iso }))} />
             </Field>
           </div>
         </Card>
@@ -1236,7 +1241,7 @@ export default function ApplicationsPage() {
           </Field>
           {brauchtBewerbungsdatum(createDialog.draft.status) ? (
             <Field label={BEWORBEN_AM_LABEL}>
-              <TextInput type="date" value={createDialog.draft.applied_at || ""} onChange={(event) => setCreateDialog((current) => ({ ...current, draft: { ...current.draft, applied_at: event.target.value } }))} />
+              <DatumFeld value={createDialog.draft.applied_at || ""} onChange={(iso) => setCreateDialog((current) => ({ ...current, draft: { ...current.draft, applied_at: iso } }))} />
             </Field>
           ) : null}
           <Field label="Notizen">
@@ -1504,14 +1509,24 @@ export default function ApplicationsPage() {
                     </SelectInput>
                   </Field>
                   <Field label="Bewerbungsdatum">
-                    <TextInput
-                      type="date"
-                      defaultValue={(app.applied_at || "").slice(0, 10)}
-                      onBlur={async (e) => {
-                        const newVal = e.target.value;
+                    <DatumFeld
+                      beimVerlassen
+                      value={(app.applied_at || "").slice(0, 10)}
+                      onChange={async (newVal) => {
                         if (newVal === (app.applied_at || "").slice(0, 10)) return;
                         try {
-                          await putJson(`/api/applications/${app.id}`, { applied_at: newVal });
+                          try {
+                            await putJson(`/api/applications/${app.id}`, { applied_at: newVal });
+                          } catch (err) {
+                            // #1339: ein unplausibles Datum wird nachgefragt
+                            const frage = datumRueckfrage(err);
+                            if (!frage) throw err;
+                            if (!(await bestaetigen({ titel: "Bewerbungsdatum prüfen", text: frage, ja: "Datum stimmt", gefahr: false }))) {
+                              e.target.value = (app.applied_at || "").slice(0, 10);
+                              return;
+                            }
+                            await putJson(`/api/applications/${app.id}`, { applied_at: newVal, datum_bestaetigt: true });
+                          }
                           await reloadTimeline(app.id);
                           pushToast("Bewerbungsdatum aktualisiert.", "success");
                         } catch (err) {
@@ -2316,14 +2331,13 @@ export default function ApplicationsPage() {
               <Card key={`${event.id}-${event.event_date}`} className="glass-card-soft rounded-xl shadow-none">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <Badge tone={statusTone(event.status || event.event_type)}>{event.status || event.event_type || "notiz"}</Badge>
+                    <Badge tone={statusTone(event.status || event.event_type)}>{statusLabel(event.status || event.event_type || "notiz")}</Badge>
                     {/* v1.7.0-beta.60 (#631): Inline-Edit fuer Event-Datum */}
                     {editingDateEventId === event.id ? (
                       <div className="flex items-center gap-1">
-                        <input
-                          type="date"
+                        <DatumFeld
                           value={editingDateValue}
-                          onChange={(e) => setEditingDateValue(e.target.value)}
+                          onChange={(iso) => setEditingDateValue(iso)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") updateEventDate(event.id);
                             if (e.key === "Escape") setEditingDateEventId(null);
@@ -2450,10 +2464,9 @@ export default function ApplicationsPage() {
             <TextInput value={acceptanceDialog.application?.title || ""} disabled />
           </Field>
           <Field label="Start-Datum">
-            <TextInput
-              type="date"
+            <DatumFeld
               value={acceptanceDialog.start_date || ""}
-              onChange={(e) => setAcceptanceDialog((s) => ({ ...s, start_date: e.target.value }))}
+              onChange={(iso) => setAcceptanceDialog((s) => ({ ...s, start_date: iso }))}
             />
           </Field>
           <Field label="Tatsächliches Gehalt (optional)">
@@ -2512,13 +2525,9 @@ function ApplicationJobsSection({ applicationId, pushToast }) {
 
   async function linkJob(jobHash) {
     try {
-      await fetch(`/api/applications/${applicationId}/jobs`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          job_hash: jobHash,
-          version_label: versionLabel || undefined,
-        }),
+      await postJson(`/api/applications/${applicationId}/jobs`, {
+        job_hash: jobHash,
+        version_label: versionLabel || undefined,
       });
       pushToast("Stelle verknüpft", "success");
       await reload();
@@ -2532,9 +2541,7 @@ function ApplicationJobsSection({ applicationId, pushToast }) {
 
   async function unlinkJob(jobHash) {
     try {
-      await fetch(`/api/applications/${applicationId}/jobs/${encodeURIComponent(jobHash)}`, {
-        method: "DELETE",
-      });
+      await deleteRequest(`/api/applications/${applicationId}/jobs/${encodeURIComponent(jobHash)}`);
       pushToast("Verknüpfung entfernt", "success");
       await reload();
     } catch (err) {
@@ -2833,15 +2840,11 @@ function ApplicationAufwandSection({ applicationId, pushToast }) {
       return;
     }
     try {
-      await fetch(`/api/applications/${applicationId}/costs`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: costForm.kategorie,
-          amount: betrag,
-          description: costForm.beschreibung,
-          incurred_at: costForm.datum || heuteIso(),
-        }),
+      await postJson(`/api/applications/${applicationId}/costs`, {
+        kind: costForm.kategorie,
+        amount: betrag,
+        description: costForm.beschreibung,
+        incurred_at: costForm.datum || heuteIso(),
       });
       pushToast(`${euro(betrag)} erfasst`, "success");
       setCostForm({ kategorie: "tool", betrag_eur: "", beschreibung: "", datum: heuteIso() });
@@ -2854,9 +2857,11 @@ function ApplicationAufwandSection({ applicationId, pushToast }) {
 
   async function deleteCost(id) {
     try {
-      await fetch(`/api/costs/${id}`, { method: "DELETE" });
+      await deleteRequest(`/api/costs/${id}`);
       await reload();
-    } catch {}
+    } catch (err) {
+      pushToast(`Nicht gelöscht: ${err.message}`, "danger");
+    }
   }
 
   if (!data) return null;
@@ -2951,11 +2956,10 @@ function ApplicationAufwandSection({ applicationId, pushToast }) {
               <option value="fortbildung">Fortbildung</option>
               <option value="sonstiges">Sonstiges</option>
             </select>
-            <input
-              type="date"
+            <DatumFeld
               aria-label="Datum der Kosten"
               value={costForm.datum}
-              onChange={(e) => setCostForm({ ...costForm, datum: e.target.value })}
+              onChange={(iso) => setCostForm({ ...costForm, datum: iso })}
               className="rounded border border-white/8 bg-white/[0.03] px-2 py-1 text-[12px] text-ink"
             />
             <input
@@ -3040,14 +3044,10 @@ function ApplicationContactsSection({ applicationId, pushToast }) {
 
   async function linkExisting(contactId) {
     try {
-      await fetch(`/api/contacts/${contactId}/links`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          target_kind: "application",
-          target_id: applicationId,
-          role: linkRole,
-        }),
+      await postJson(`/api/contacts/${contactId}/links`, {
+        target_kind: "application",
+        target_id: applicationId,
+        role: linkRole,
       });
       pushToast("Verknüpft", "success");
       await reload();
@@ -3062,23 +3062,15 @@ function ApplicationContactsSection({ applicationId, pushToast }) {
     if (!newName.trim()) return;
     setCreating(true);
     try {
-      const created = await fetch("/api/contacts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          full_name: newName.trim(),
-          tags: [linkRole],
-        }),
-      }).then((r) => r.json());
+      const created = await postJson("/api/contacts", {
+        full_name: newName.trim(),
+        tags: [linkRole],
+      });
       if (created?.id) {
-        await fetch(`/api/contacts/${created.id}/links`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            target_kind: "application",
-            target_id: applicationId,
-            role: linkRole,
-          }),
+        await postJson(`/api/contacts/${created.id}/links`, {
+          target_kind: "application",
+          target_id: applicationId,
+          role: linkRole,
         });
         pushToast(`„${newName}" angelegt und verknüpft`, "success");
         setNewName("");
@@ -3094,7 +3086,7 @@ function ApplicationContactsSection({ applicationId, pushToast }) {
 
   async function unlink(linkId) {
     try {
-      await fetch(`/api/contacts/links/${linkId}`, { method: "DELETE" });
+      await deleteRequest(`/api/contacts/links/${linkId}`);
       pushToast("Entfernt", "success");
       await reload();
     } catch (err) {
@@ -3309,11 +3301,10 @@ function MeetingCreator({ applicationId, pushToast, onCreated }) {
         </div>
         <div>
           <label className="text-xs text-muted">Datum</label>
-          <input
-            type="date"
+          <DatumFeld
             className="mt-0.5 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-sm text-ink"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(iso) => setDate(iso)}
           />
         </div>
         <div>

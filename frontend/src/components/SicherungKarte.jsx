@@ -4,6 +4,7 @@ import { api, deleteRequest, postJson, putJson } from "@/api";
 import { Button } from "@/components/ui";
 import { formatDateTime } from "@/utils";
 import { alterText, groesseText, versuchText } from "@/lib/sicherung";
+import { CLAUDE_BEENDEN_WEG } from "@/lib/claudeBeenden";
 
 /**
  * Datensicherung (#1098): wann zuletzt, was behalten wird, jetzt sichern
@@ -190,8 +191,8 @@ export default function SicherungKarte({ pushToast }) {
         <div className="rounded-xl border border-amber/40 p-3 text-sm text-ink" data-testid="sicherung-vorgemerkt">
           <p>
             Beim nächsten Start wird die Sicherung <strong>{stand.vorgemerkt}</strong> eingespielt.
-            Beende dafür PBP und Claude Desktop ganz (Claude Desktop: Rechtsklick auf das Symbol
-            unten rechts in der Taskleiste → Beenden) und starte beides neu.
+            Beende dafür PBP und Claude Desktop ganz (Claude Desktop: {CLAUDE_BEENDEN_WEG}) und
+            starte beides neu.
           </p>
           <Button variant="ghost" size="sm" onClick={vormerkungAufheben}>Vormerkung aufheben</Button>
         </div>

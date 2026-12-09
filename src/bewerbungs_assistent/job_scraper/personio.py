@@ -121,8 +121,10 @@ def _parse_position(pos_elem: ET.Element, firma: str) -> dict | None:
         emp = "freelance"
     elif "part" in schedule or "teilzeit" in schedule:
         emp = "teilzeit"
-    else:
+    elif "permanent" in employment_type or "full" in schedule:
         emp = "festanstellung"
+    else:
+        emp = ""  # #1335: ohne Angabe nicht angegeben, keine Vermutung
 
     url = (
         f"https://{firma}.jobs.personio.de/job/{pos_id}"

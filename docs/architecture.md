@@ -1,136 +1,73 @@
-# PBP Architektur
+# So ist PBP gebaut
 
-Stand: 2026-03-21
-Referenz: Release-Linie v0.30.0
+Diese Seite beschreibt den Aufbau, wie er im Code steht, ohne Zahlen, die mit jedem Release veralten. Was sich wann
+geändert hat, steht im `CHANGELOG.md`; was als Nächstes kommt, im [Master-Plan](https://github.com/MadGapun/PBP/wiki/Master-Plan).
+Anwenderhilfe gibt es im [Wiki](https://github.com/MadGapun/PBP/wiki).
 
-## Systemüberblick
+## Überblick
 
-PBP (Persönliches Bewerbungs-Portal) ist ein lokal-first MCP-Server für Claude Desktop.
-Er deckt den Bewerbungsprozess von der Profilerstellung über Jobsuche und Dokument-Analyse
-bis zum Bewerbungstracking ab.
-
-```text
-Claude Desktop (Windows / Linux)
-    │
-    │ stdio (MCP Protocol)
-    ▼
-server.py (FastMCP, ~140 Zeilen)
-    │
-    ├── tools/              die MCP-Werkzeuge, nach Fachgebiet in Module geteilt
-    ├── prompts.py          14 MCP-Prompts
-    ├── resources.py        6 MCP-Resources
-    ├── services/           4 Services (Profil, Suche, Workspace, E-Mail)
-    ├── database.py         SQLite, Schema v15, 21 Tabellen
-    ├── dashboard.py        FastAPI :8200 + React 19 SPA
-    ├── export.py           PDF/DOCX Export
-    └── job_scraper/        17 Jobquellen
-```
-
-## Komponenten
-
-### server.py
-
-`src/bewerbungs_assistent/server.py` ist seit v0.12.0 nur noch Composition Root.
-Die Datei initialisiert Logging, Datenbank und FastMCP, registriert Tools, Prompts
-und Resources und startet optional das Dashboard in einem Hintergrund-Thread.
-
-### tools/
-
-Die Tools sind fachlich in Module getrennt (die Zahl steht in `python scripts/werkzeug_inventar.py`):
-
-- `profil.py` — Profilverwaltung, Multi-Profil, Erfassungsfortschritt
-- `dokumente.py` — Dokument-Analyse, Extraktion, Profil-Im/Export
-- `jobs.py` — Jobsuche, Stellenverwaltung, Fit-Analyse
-- `bewerbungen.py` — Bewerbungstracking, Status, Statistiken, Edit
-- `analyse.py` — Gehalt, Trends, Skill-Gap, Follow-ups, E-Mail
-- `export_tools.py` — Lebenslauf- und Anschreiben-Export
-- `suche.py` — Suchkriterien und Blacklist
-- `workflows.py` — Geführte Workflows (12 Workflow-Typen)
-
-Diese Aufteilung ist der zentrale Strukturgewinn gegenüber dem alten monolithischen
-`server.py` (vor v0.12.0).
-
-### prompts.py und resources.py
-
-- `prompts.py` kapselt die 14 MCP-Prompts (inkl. email_analyse, quick_check seit v0.29.0).
-- `resources.py` kapselt die 6 MCP-Resources.
-
-### services/
-
-`src/bewerbungs_assistent/services/` kapselt gemeinsam genutzte Domänenlogik
-zwischen Dashboard und MCP-Tools:
-
-- `profile_service.py` — Profilstatus, Präferenzen, Vollständigkeit
-- `search_service.py` — Suchstatus, Quellen, Source-Listen
-- `workspace_service.py` — Übergreifende Guidance, Navigation
-- `email_service.py` — E-Mail-Parsing (.eml/.msg), Matching (6 Strategien), Meeting-Extraktion
-
-### database.py
-
-`src/bewerbungs_assistent/database.py` ist die persistente Basis des Systems.
-Aktuell existieren 21 Tabellen.
-
-Wichtige Eigenschaften:
-
-- Schema-Version `v15` (Migrationskette v1→v15, voll abwärtskompatibel)
-- SQLite WAL Mode
-- `foreign_keys=ON` mit CASCADE
-- Automatische Migrationen beim Start
-- Profil-Isolation über `profile_id`
-- Content-Hashing (SHA256) für Dokument-Deduplizierung
-
-### dashboard.py
-
-`src/bewerbungs_assistent/dashboard.py` stellt das lokale Web-Dashboard bereit
-auf Port **8200**. Das Frontend ist eine React 19 SPA (Vite + Tailwind), die als
-statische Assets ausgeliefert wird.
-
-7 Bereiche: Dashboard, Profil, Stellen, Bewerbungen, Statistiken, Einstellungen, Onboarding.
-
-Features: Drag & Drop, Live-Update-Polling, Toast-Notifications, Responsive Layout,
-Meeting-Widget, E-Mail-Import, Lazy Loading mit Pagination.
-
-### export.py
-
-`src/bewerbungs_assistent/export.py` erzeugt Lebenslauf und Anschreiben als PDF oder DOCX.
-Technologie: fpdf2 (reines Python, keine System-Dependencies) + python-docx.
-
-### job_scraper/
-
-`src/bewerbungs_assistent/job_scraper/` enthält den Dispatcher und 17 Quellen:
-
-**Festanstellung (11):** Bundesagentur, StepStone, Hays, Monster, Indeed,
-ingenieur.de, Heise Jobs, Stellenanzeigen.de, Jobware, FERCHAU, Kimeta
-
-**Freelance (4):** Freelancermap, Freelance.de, GULP, SOLCOM
-
-**Netzwerk (2, Login):** LinkedIn, XING
-
-Die Quellen sind bewusst heterogen umgesetzt: REST, HTML-Scraping, JSON-LD oder Playwright,
-je nachdem was für die jeweilige Plattform robust genug ist.
-
-## Datenfluss
+PBP (Persönliches Bewerbungs-Portal) läuft lokal auf dem Rechner des Menschen, der sich bewirbt. Zwei Wege führen
+zu denselben Daten:
 
 ```text
-1. Nutzer interagiert in Claude Desktop oder im Dashboard
-2. MCP-Tools bzw. Dashboard-API rufen dieselbe Domänenlogik auf
-3. database.py liest und schreibt den lokalen Zustand
-4. export.py und job_scraper/ ergänzen Dokumente und Stellenmarktdaten
-5. email_service.py verarbeitet importierte E-Mails (Matching, Meetings)
+Claude Desktop / Claude Code            Browser (http://localhost:8200)
+        │ MCP über stdio                         │ REST + React-Oberfläche
+        ▼                                        ▼
+  server.py (FastMCP 3)                   dashboard.py (FastAPI)
+        │                                        │
+        ├── tools/      Werkzeuge                │
+        ├── prompts.py  geführte Abläufe         │
+        └── resources.py                         │
+                    \                           /
+                     services/  gemeinsame Fachlogik
+                              │
+                     database.py  SQLite (WAL) im Datenordner
 ```
 
-## Datenspeicherung
+PBP ist auch ohne Claude bedienbar: was ein Werkzeug kann, soll es auch im Dashboard geben (Dashboard-Parität).
 
-- Windows: `%LOCALAPPDATA%/BewerbungsAssistent/pbp.db`
-- Linux: `~/.bewerbungs-assistent/pbp.db`
-- alternativ explizit über `BA_DATA_DIR`
+## Ordner
 
-Zusatzverzeichnisse im Datenordner: `dokumente/`, `export/`, `logs/`
+| Ort | Inhalt |
+|---|---|
+| `src/bewerbungs_assistent/server.py` | Composition Root: Logging, Datenbank, FastMCP, Registrierung von Werkzeugen, Prompts und Resources, Start des Dashboards im Hintergrund |
+| `src/bewerbungs_assistent/tools/` | die MCP-Werkzeuge, nach Fachgebiet (Profil, Dokumente, Stellen, Bewerbungen, Analyse, Export, Suche, Abläufe, Elwosa, Update, Speicher, Firmen, Mail-Ordner, Komponenten ...) |
+| `src/bewerbungs_assistent/services/` | Fachlogik, die Werkzeuge und Dashboard gemeinsam nutzen (eine Frage, eine Funktion) |
+| `src/bewerbungs_assistent/services/werkzeug_katalog.py` | Tags, Kurzbeschreibungen und Expertenmodus der Werkzeuge |
+| `src/bewerbungs_assistent/prompts.py`, `services/prompt_katalog.py` | geführte Abläufe (Ersterfassung, Jobsuche, Bewerbung, Interview ...) |
+| `src/bewerbungs_assistent/dashboard.py` | FastAPI-App: REST-Schnittstelle und die gebaute Oberfläche aus `static/dashboard/` |
+| `src/bewerbungs_assistent/database.py` | Schema, Migrationen, Zugriffe; `SCHEMA_VERSION` nennt den Stand |
+| `src/bewerbungs_assistent/job_scraper/` | Stellenquellen (Jobportale, Feeds, Browser-Übergaben) und das Punkte-Scoring |
+| `src/bewerbungs_assistent/export*.py` | Lebenslauf, Anschreiben und Bewerbungsbericht als PDF/DOCX |
+| `src/bewerbungs_assistent_boot/` | Startbaustein des Auto-Updates (nur Standardbibliothek, eingefrorener Vertrag) |
+| `frontend/` | React-Oberfläche (Vite, Tailwind); Node-Tests unter `frontend/src/lib/*.test.mjs` |
+| `installer/`, `INSTALLIEREN.bat`, `INSTALLIEREN.command` | Installation und Deinstallation für Windows, macOS und Linux |
+| `scripts/` | Release-, Prüf- und Pflegeskripte (PII-Prüfer, Werkzeuginventar, Update-Archiv ...) |
+| `tests/` | pytest-Suite; `tests/conftest.py` isoliert jede Datenbank über `BA_DATA_DIR` |
 
-## Qualitätsstand
+## Regeln, die der Aufbau trägt
 
-- 317 Tests (13 Testdateien + conftest), alle grün
-- Modulare MCP-Struktur mit klarer Trennung
-- Browser-Smoke-Tests für Dashboard
-- E-Mail-Service mit 46 dedizierten Tests
-- Regressionstests für alle Major-Versionen
+- **Eine Schnittstelle zu den Daten.** Claude schreibt nie direkt in die Datenbank; alle Änderungen laufen über
+  Werkzeuge oder die REST-Schnittstelle, damit Verlauf, Zähler und Lerneffekte stimmen.
+- **Schema nur additiv.** Neue Tabellen und Spalten entstehen idempotent beim Start (`initialize()`), damit stabile
+  Linie und Vorabversion dieselbe Datenbank lesen. Eine neue Tabelle braucht einen Löschbereich.
+- **Expertenmodus.** Wartungs- und Entwicklerwerkzeuge sind ohne ihn unsichtbar; Texte nennen sie nur mit dem Zusatz
+  „im Expertenmodus“.
+- **Auto-Update.** Unter Windows liegen Fassungen nebeneinander (`app\versions\<fassung>\`); der Startbaustein wählt
+  die aktuelle und fällt bei einem Fehler auf die vorige zurück. Updates sind signiert und werden vor dem Umschalten
+  selbst getestet.
+- **Lokal zuerst.** Daten bleiben auf dem Rechner; welche Anfragen nach draußen gehen, steht in `SECURITY.md`.
+
+## Datenordner
+
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\` (darin `pbp.db`, Dokumente, Sicherungen, Protokolle)
+- macOS und Linux: `~/.bewerbungs-assistent/`
+- abweichend über die Umgebungsvariable `BA_DATA_DIR` (Tests und Prüfläufe setzen sie immer)
+
+Den Ort rechnet nur `datenordner_standard.py` aus.
+
+## Tests
+
+- Python: `.venv/Scripts/python.exe -m pytest` (Windows) bzw. `.venv/bin/python -m pytest`; FastMCP 3 ist Pflicht.
+- Node: `cd frontend && pnpm test` startet alle Node-Tests (`frontend/node-tests.mjs`).
+- Die CI (`.github/workflows/tests.yml`) läuft auf `main` und Pull Requests, dazu eine Windows-Probe des Installers.

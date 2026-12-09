@@ -10,6 +10,8 @@
 // - Performance < 50ms Impact pro UI-Interaktion
 // - Alles lokal, keine externen Calls
 
+import { postJson } from "./api";
+
 const FLUSH_INTERVAL_MS = 10_000;
 const MAX_BUFFER_SIZE = 200;
 
@@ -42,16 +44,9 @@ async function _flush() {
   if (!_buffer.length) return;
   const events = _buffer.splice(0, _buffer.length);
   try {
-    const r = await fetch("/api/activity/track", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ events }),
-    });
-    if (!r.ok) {
-      // Bei 4xx/5xx Buffer nicht weiter aufblähen — verwerfen
-      return;
-    }
-    const j = await r.json();
+    // #1347: Schreibaufrufe nur ueber die Helfer aus api.js. Bei 4xx/5xx wirft
+    // postJson; der Buffer ist dann schon geleert (verworfen, nicht aufgeblaeht).
+    const j = await postJson("/api/activity/track", { events });
     if (j?.status === "disabled") {
       // Tracking serverseitig deaktiviert → Hook schaltet sich aus
       _enabled = false;

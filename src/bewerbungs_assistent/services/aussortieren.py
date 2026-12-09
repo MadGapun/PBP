@@ -171,7 +171,8 @@ def regler_anpassen(db_ref, reason: str, count: int) -> str | None:
 def aussortieren(db, job_hash: str, reason_list: list[str],
                  collect_hints: bool = True,
                  skip_auto_adjust: bool = False,
-                 herkunft: str = "ich") -> dict:
+                 herkunft: str = "ich",
+                 notiz: str = "") -> dict:
     """Wendet 'aussortieren' auf eine Stelle an mit voller PBP-Lifecycle-Logik.
 
     Geht durch alle Hooks: dismiss_counts, blacklist-hint, auto-adjust-scoring,
@@ -196,7 +197,8 @@ def aussortieren(db, job_hash: str, reason_list: list[str],
     if "duplikat" in reason_list:
         dup_info = duplikat_finden(db, job_hash)
 
-    db.dismiss_job(job_hash, reason_str, herkunft=herkunft)
+    # 1.9.0 (#1362): die Begruendung des Aufrufers steht in `dismiss_note`.
+    db.dismiss_job(job_hash, reason_str, herkunft=herkunft, notiz=notiz)
 
     # Track rejection counts for learning (#66)
     counts = db.get_setting("dismiss_counts", {})

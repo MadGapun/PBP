@@ -1273,7 +1273,8 @@ class TestStatistics:
         """Next Steps abrufbar."""
         r = client.get("/api/next-steps")
         assert r.status_code == 200
-        assert "steps" in r.json()
+        # #1364: dieselbe Fuehrung wie die Karte, keine eigene Liste mehr
+        assert r.json()["readiness"]["stage"] == client.get("/api/workspace-summary").json()["readiness"]["stage"]
 
     def test_search_status(self, client):
         """Such-Status zeigt 'nie' wenn keine Suche lief."""

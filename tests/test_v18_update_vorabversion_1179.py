@@ -133,7 +133,7 @@ def _patchen(page, muster, aender):
     page.route(muster, handler)
 
 
-def _seite(browser, umgebung, au, info, *, hash_="dashboard", ruhiges_dashboard=False, anfragen=None):
+def _seite(browser, umgebung, au, info, *, hash_="dashboard", ruhiges_dashboard=False, anfragen=None, ohne_quellen=False):
     """Öffnet das Dashboard mit den beiden Auskünften aus Attrappen. Gibt (Kontext, Seite) zurück."""
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
     # Nie das echte GitHub erreichen: die Knöpfe öffnen Adressen dorthin.
@@ -160,6 +160,9 @@ def _seite(browser, umgebung, au, info, *, hash_="dashboard", ruhiges_dashboard=
         d["version"] = au["laufend"]
         d["mcp_connection"] = {**(d.get("mcp_connection") or {}), "status": "connected", "version": au["laufend"]}
     _patchen(page, "**/api/status", status)
+    if ohne_quellen:
+        # Die Lage "keine Quellen" selbst herstellen, statt vom Zustand frueherer Tests abzuhaengen.
+        _patchen(page, "**/api/workspace-summary", lambda d: d.update(sources={**(d.get("sources") or {}), "active": 0}))
     if ruhiges_dashboard:
         # Damit vor dem Update-Hinweis nichts anderes steht: Quellen aktiv, die letzte Suche gestern.
         def workspace(d):
@@ -252,7 +255,8 @@ def test_das_dashboard_nennt_die_vorabversion_in_der_hinweiszone(browser, umgebu
 
 def test_dringenderes_steht_vor_der_vorabversion(browser, umgebung):
     """Ohne aktive Quellen steht der Hinweis zu den Quellen vorn — die Vorabversion drängt sich nicht vor."""
-    ctx, page = _seite(browser, umgebung, _au(), _info(NEUERE_BETA), ruhiges_dashboard=False)
+    ctx, page = _seite(browser, umgebung, _au(), _info(NEUERE_BETA), ruhiges_dashboard=False,
+                     ohne_quellen=True)
     try:
         # Direkt nach `wait_for` war die Zone in manchen Laeufen kurz weg und kam eine Sekunde spaeter zurueck
         # (gemessen: [] direkt danach, danach eine Zone) - ein Rennen im Test, nicht in der Seite. Darum wird mit
@@ -260,7 +264,7 @@ def test_dringenderes_steht_vor_der_vorabversion(browser, umgebung):
         # haengt davon ab, ob ein frueherer Test des Moduls Quellen aktiviert hat (`quellen` oder `suche`) -
         # entscheidend ist nur, dass es EINE ist und nicht die Vorabversion.
         from playwright.sync_api import expect
-        expect(page.locator("[data-hinweiszone]")).to_have_count(1, timeout=15000)
+        expect(page.locator('[data-hinweiszone="quellen"]')).to_have_count(1, timeout=15000)
         expect(page.locator('[data-hinweiszone="update-vorab"]')).to_have_count(0)
     finally:
         ctx.close()

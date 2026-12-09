@@ -56,7 +56,8 @@ def tabelle_anlegen(conn) -> None:
 
 
 def _jetzt() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+    from . import uhr as _uhr
+    return _uhr.jetzt()  # #1399: UTC mit Zone; die Anzeige rechnet in Ortszeit um
 
 
 def regeln_lauf(db: Any, ausloeser: str, budget_sekunden: int = 20) -> dict:

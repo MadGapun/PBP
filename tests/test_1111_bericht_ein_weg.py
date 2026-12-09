@@ -44,7 +44,7 @@ def _claude(db, fmt):
 
     async def lauf():
         t = await mcp.get_tool("bewerbungsbericht_exportieren")
-        return (await t.run({"format": fmt})).structured_content
+        return (await t.run({"format": fmt, "art": "bericht"})).structured_content  # #798: der Gesamtbericht
     return asyncio.run(lauf())
 
 

@@ -25,6 +25,7 @@ import {
   TrendingDown, UserCheck,
 } from "lucide-react";
 
+import { putJson } from "@/api";
 import { Button, Card } from "@/components/ui";
 import MitClaude from "@/components/MitClaude";
 import { cn } from "@/utils";
@@ -81,13 +82,9 @@ export default function SchnellzugriffKarten({ copyPrompt, openHelp, pushToast }
   async function speichern(ids) {
     setGewaehlt(ids);
     try {
-      await fetch("/api/prompts/schnellzugriff", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompts: ids }),
-      });
-    } catch {
-      pushToast?.("Auswahl konnte nicht gespeichert werden.", "danger");
+      await putJson("/api/prompts/schnellzugriff", { prompts: ids });
+    } catch (err) {
+      pushToast?.(`Auswahl nicht gespeichert: ${err.message}`, "danger");
       laden();
     }
   }

@@ -315,7 +315,7 @@ def test_formular_schickt_das_datum_der_kosten():
     jsx = (Path(__file__).resolve().parents[1] / "frontend" / "src" / "pages"
            / "ApplicationsPage.jsx").read_text(encoding="utf-8")
     assert "incurred_at: costForm.datum" in jsx
-    assert 'type="date"' in jsx and "KOSTEN_ART" in jsx and "euro(" in jsx
+    assert "<DatumFeld" in jsx and "Datum der Kosten" in jsx and "KOSTEN_ART" in jsx and "euro(" in jsx
 
 
 # ── B6/B7 ─────────────────────────────────────────────────────────────

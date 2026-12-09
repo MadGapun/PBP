@@ -129,7 +129,8 @@ def test_1082_fachschwache_stelle_bleibt_verborgen(db):
     """Gegenrichtung: der Fachwert unter der Schwelle blendet weiter aus."""
     db.save_jobs([_stelle("schwach1", 2, distance_km=5)])
     db.set_scoring_config("schwellenwert", "auto_ignore", 5)
-    antwort = _werkzeug(db, "stellen_anzeigen")()
+    # 1.9.0 (#1360): ausgeblendet wird nur noch auf ausdruecklichen Wunsch.
+    antwort = _werkzeug(db, "stellen_anzeigen")(schwelle_anwenden=True)
     assert antwort.get("anzahl", 0) == 0
     assert antwort["durch_schwelle_verborgen"] == 1
     assert antwort["davon_allein_durch_rahmen"] == 0
@@ -174,7 +175,8 @@ def test_1082_stellen_tab_blendet_unter_schwelle_aus():
     from bewerbungs_assistent.services import stellen_liste
     jobs = [{"hash": "a", "title": "A", "score": 20},
             {"hash": "b", "title": "B", "score": 2, "unter_schwelle": True}]
-    antwort = stellen_liste.aufbereiten(jobs, {"rahmen_ausblenden": False})
+    # 1.9.0 (#1116): Vorgabe AUS - der Schalter blendet weiter aus, wenn er gesetzt ist.
+    antwort = stellen_liste.aufbereiten(jobs, {"rahmen_ausblenden": False, "schwelle_ausblenden": "true"})
     assert [j["hash"] for j in antwort["jobs"]] == ["a"]
     assert antwort["schwelle_verborgen"] == 1
 

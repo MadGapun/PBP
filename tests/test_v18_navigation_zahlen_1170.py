@@ -70,7 +70,8 @@ def test_jedes_wort_gehoert_zu_einer_zahl_und_jede_zahl_hat_ihr_wort():
 def test_die_zahlen_selbst_sind_unveraendert_und_der_titel_bleibt():
     nav = _summary(jobs=7, faellig=2, quellen=0)["navigation"]
     assert nav["jobs_badge"] == "7" and nav["applications_badge"] == "2" and nav["settings_badge"] == "1"
-    assert nav["kurz"]["stellen"] == "aktiv" and nav["kurz"]["bewerbungen"] == "fällig"
+    # #1366 (E4): die Zahl an "Stellen" sind die noch nicht angesehenen Stellen
+    assert nav["kurz"]["stellen"] == "neu" and nav["kurz"]["bewerbungen"] == "fällig"
     assert "warten" in nav["titel"]["stellen"] and "fällig" in nav["titel"]["bewerbungen"]
 
 
@@ -212,7 +213,7 @@ def test_die_zahl_in_der_seitenleiste_traegt_ihr_wort(browser, umgebung):
         page.goto(f"{umgebung['url']}/#dashboard", wait_until="load", timeout=30000)
         page.locator("#tab-badge-stellen").wait_for(timeout=20000)
         stellen = page.locator("[data-tab-badge-gruppe='stellen']")
-        assert _warte(lambda: " ".join(stellen.inner_text().split()) == "3 aktiv"), stellen.inner_text()
+        assert _warte(lambda: " ".join(stellen.inner_text().split()) == "3 neu"), stellen.inner_text()
         # die Zahl selbst bleibt eine Zahl (Bestandsvertrag: `#tab-badge-<seite>`)
         assert page.locator("#tab-badge-stellen").inner_text().strip() == "3"
         profil = page.locator("[data-tab-badge-gruppe='profil']")

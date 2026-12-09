@@ -105,8 +105,14 @@ def test_eine_auswahl_aus_lauter_defekten_ist_keine(db):
     """Der naechste Schritt im Dashboard muss "Quellen aktivieren" nennen —
     sonst steht dort nichts, und jeder Suchlauf ueberspringt alles."""
     db.set_profile_setting("active_sources", ["heise_jobs", "workday_dax"])
-    aktionen = [s["aktion"] for s in db.get_next_steps()]
-    assert "Jobquellen aktivieren" in aktionen
+    # Seit #1364 kommt der naechste Schritt aus EINER Rechnung (database.get_next_steps ist entfallen).
+    from bewerbungs_assistent.services.workspace_service import workspace_aus_db
+    summary = workspace_aus_db(db)
+    assert summary["sources"]["active"] == 0, summary["sources"]
+    # Mit vollstaendigem Profil und Suchbegriffen fuehrt das zum Schritt "Quellen aktivieren".
+    from bewerbungs_assistent.services.workspace_service import stufe_waehlen
+    assert stufe_waehlen({"has_profile": True, "completeness": 100, "suchbegriffe": True,
+                          "quellen_aktiv": summary["sources"]["active"]}) == "quellen_aktivieren"
 
 
 def test_die_automatik_startet_keine_suche_nur_mit_defekten(db):

@@ -82,6 +82,7 @@ import {
 } from "@/lib/seitenleiste";
 import { fehlerText, workflowPfad, zerlegePrompt } from "@/lib/promptAufloesung";
 import { initActivityTracking, track } from "@/activity-tracking";
+import { CLAUDE_BEENDEN_WEG } from "@/lib/claudeBeenden";
 
 const DEFAULT_WORKSPACE = {
   has_profile: false,
@@ -245,7 +246,12 @@ function GlobalSearch({ navigateTo, pushToast }) {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onFocus={() => results && setOpen(true)}
-        onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); setMobilOffen(false); } }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") { setOpen(false); setMobilOffen(false); }
+          // #1416: eine eindeutige Kennung oeffnet mit Enter direkt ihr Objekt
+          const eindeutig = results?.groups?.find((g) => g.kind === "kennung" && g.eindeutig);
+          if (e.key === "Enter" && eindeutig) handleResultClick(eindeutig.items[0]);
+        }}
         placeholder="Suchen..."
         aria-label="Suchen"
         autoFocus={mobilOffen}
@@ -258,9 +264,14 @@ function GlobalSearch({ navigateTo, pushToast }) {
               <p className="px-3 pt-2 pb-1 text-xs uppercase tracking-[0.15em] text-teal">
                 {group.label}
               </p>
+              {group.kind === "kennung" && group.items.length > 1 ? (
+                <p data-kennung-mehrdeutig className="px-3 pb-1 text-xs text-amber">
+                  {group.items.length} Einträge beginnen mit dieser Kennung — wähle den richtigen.
+                </p>
+              ) : null}
               <ul>
                 {group.items.map((item) => (
-                  <li key={`${item.kind}-${item.id}`}>
+                  <li key={`${group.kind}-${item.kind}-${item.id}`}>
                     <button
                       type="button"
                       onClick={() => handleResultClick(item)}
@@ -1255,20 +1266,14 @@ export default function App() {
     : profileOptions.find((item) => item.is_active)?.id || profileOptions[0]?.id || "";
   const currentProfile = profileOptions.find((p) => p.id === selectedProfileId);
   const currentProfileName = currentProfile?.display_name || "Kein Profil";
-  const showWizard =
-    !chrome.loading && !chrome.status?.has_profile && !chrome.wizardCompleted && wizardOpen;
+  // #1369: `showWizard` wurde hier berechnet und nirgends gelesen (ein nie angeschlossener Einrichtungs-Ablauf). Der Weg
+  // der Einrichtung steht jetzt in der Schritt-Leiste (#1365) und auf der Profilseite ("Was noch fehlt").
   const showProfileOnboarding =
     !chrome.loading &&
     chrome.status?.has_profile &&
     chrome.profileOnboarding?.started &&
     !chrome.profileOnboarding?.completed &&
     profileOnboardingOpen;
-  const showProfileOnboardingCta =
-    !chrome.loading &&
-    chrome.status?.has_profile &&
-    chrome.profileOnboarding?.started &&
-    !chrome.profileOnboarding?.completed &&
-    !showProfileOnboarding;
   const profileIsComplete = (chrome.workspace?.profile?.completeness || 0) >= 100;
   // G60 (#1087 B1): die Kopfleiste nur noch auf dem Dashboard — auf dem
   // Aufgaben-Tab standen vorher drei Bloecke, die nichts mit Aufgaben zu
@@ -1556,9 +1561,15 @@ export default function App() {
                   } else if (linkType === "job_filter") {
                     if (linkId === "missing_desc") {
                       navigateTo("stellen", { missingDescriptionOnly: true });
+                    } else if (linkId === "dismissed") {
+                      // #1443: Aussortierte Stellen (Ergebnis der Auto-Aussortierung)
+                      navigateTo("stellen", { view: "dismissed" });
                     } else {
                       navigateTo("stellen");
                     }
+                  } else if (linkType === "einstellungen") {
+                    // #1443: z. B. der Lernstand der lokalen KI (Reiter "ai")
+                    navigateTo("einstellungen", linkId ? { tab: linkId } : null);
                   } else if (linkType === "page") {
                     navigateTo(linkId);
                   }
@@ -1790,18 +1801,7 @@ export default function App() {
               </div>
             </div>
 
-            {showProfileOnboardingCta ? (
-              <div className="workspace-actions flex shrink-0 gap-2">
-                {/* G60 (#1087 B5): keine zweite Aktion fuer dieselbe Sache —
-                    der naechste Schritt steht in der Hinweiszone bzw. in der
-                    Karte "Naechster Schritt" darunter. */}
-                {showProfileOnboardingCta ? (
-                  <Button size="sm" variant="ghost" onClick={reopenProfileOnboarding}>
-                    Setup fortsetzen
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
+            {/* #1365: "Setup fortsetzen" ist in der Schritt-Leiste aufgegangen (Punkt "Einrichten"). */}
           </Card>
           </div>
         ) : null}
@@ -2221,7 +2221,7 @@ export default function App() {
                           </li>
                           <li>
                             <strong className="text-ink">Hilft das nicht: Claude Desktop neu starten</strong>
-                            <span className="block ml-5 mt-0.5">Beende Claude Desktop vollständig (auch unten rechts in der Taskleiste) und starte es neu.</span>
+                            <span className="block ml-5 mt-0.5">Beende Claude Desktop vollständig ({CLAUDE_BEENDEN_WEG}) und starte es neu.</span>
                           </li>
                         </ol>
                       </div>

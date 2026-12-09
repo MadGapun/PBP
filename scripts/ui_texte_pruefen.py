@@ -218,13 +218,17 @@ BACKEND_DATEIEN = [BACKEND / p for p in (
     "services/quellen_texte.py", "services/menue.py", "services/dashboard_bereiche.py",
     "dashboard.py", "job_scraper/__init__.py", "export.py",
     # #1420: der PDF-Erzeuger war nie erfasst; Umschrift und Rohwerte standen darin.
+    # #1419 B3: die Arten der Referenzen sind Beschriftungen (Auswahl in Kontakte > Referenzen).
+    "services/referenzen.py",
     "export_report.py", "services/bericht.py", "services/bericht_zeitraum.py", "services/bericht_daten.py", "services/nachweis_daten.py", "export_nachweis.py", "services/auswertung_daten.py", "export_auswertung.py", "services/rohdaten.py",
 )]
 # Die ganze Datei ist Anzeige (Linienpool) — auch kleingeschriebene Texte.
 BACKEND_NUR_ANZEIGE = {"elwosa_lines.py"}
 # Dateien, in denen auch einzelne Woerter Beschriftungen sind.
-BACKEND_EINZELWORTE = {"export_report.py"}
+BACKEND_EINZELWORTE = {"export_report.py", "referenzen.py"}
 TAGESIMPULSE = BACKEND / "content" / "tagesimpulse.json"
+# #1417 T6: die Wiki-Hinweise, die Elwosa in der Seitenleiste zeigt.
+WIKI_SNIPPETS = REPO / "docs" / "wiki-snippets"
 
 # Kein Anzeigetext: SQL, Shell-Zeilen fuer Skripte.
 _KEIN_TEXT = re.compile(r"^\s*(SELECT|UPDATE|INSERT|DELETE|CREATE|ALTER|WITH|PRAGMA)\b"
@@ -284,6 +288,23 @@ def backend_texte():
             yield pfad, n.lineno, t
     for nr, eintrag in enumerate(json.loads(TAGESIMPULSE.read_text(encoding="utf-8")), 1):
         yield TAGESIMPULSE, nr, eintrag["text"]
+    # Nur Hinweise unter dem geprueften Repository (Tests biegen REPO auf einen Temp-Ordner um).
+    if WIKI_SNIPPETS.resolve().is_relative_to(REPO.resolve()):
+        yield from snippet_texte()
+
+
+def snippet_texte():
+    """(pfad, zeile, text) je Wiki-Hinweis der Seitenleiste (#1417 T6); ohne Link-Markup."""
+    for pfad in sorted(WIKI_SNIPPETS.glob("*.md")):
+        if pfad.name.lower() == "readme.md":
+            continue
+        roh = pfad.read_text(encoding="utf-8")
+        teile = roh.split("---", 2)
+        if len(teile) < 3:
+            continue
+        zeile = teile[0].count("\n") + teile[1].count("\n") + 2
+        text = re.sub(r"\[link:[^|\]]*\|([^\]]*)\]", r"\1", teile[2]).strip()
+        yield pfad, zeile, text
 
 
 # ── Texte fuer Claude (H33) ──────────────────────────────────────────

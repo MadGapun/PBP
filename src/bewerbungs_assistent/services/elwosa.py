@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from .elwosa_lines import (
-    AI_STATE_LINES, CLUSTER_LINES, EASTER_EGGS, FREQUENCY_LIMITS,
+    AI_STATE_LINES, ARBEITS_ARTEN, ARBEITS_ARTEN_KURZ, CLUSTER_LINES, EASTER_EGGS, FREQUENCY_LIMITS,
     IDLE_LINES, SETTINGS_REFLECTION_LINES, STATUS_CHANGE_LINES,
     STATUS_LINES, TIP_LINES, WELCOME_MESSAGE, WORLD_LINES,
 )
@@ -183,7 +183,10 @@ def fill_template(line: str, ctx: dict) -> str:
         return line
     _now_local = datetime.now()
     try:
+        # #1443: auch die Schluessel des Anlasses ({failed}, {checked}, {first_company}, ...). Vorher fehlten
+        # sie hier, `format` scheiterte und die Linie erschien mit rohen Klammern.
         return line.format(**{
+            **{k: v for k, v in ctx.items() if isinstance(k, str)},
             "firma": ctx.get("firma", ""),
             "count": ctx.get("count", 0),
             "title": ctx.get("title", ""),
@@ -338,6 +341,116 @@ _WORLD_KINDS = frozenset(WORLD_LINES.keys())
 _ANREDENDE_KINDS = frozenset({"late_night"})
 
 _AMBIENTE_KLASSEN = ("world", "idle")
+
+# #1443: Arbeitsmeldungen der lokalen KI - Beginn eines Laufs und sein Ergebnis. Ohne Kontingent und ohne
+# Abkuehlzeit (wie die Status-Trigger), dafuer je Lauf hoechstens eine Meldung am Anfang und eine am Ende.
+ARBEITS_KINDS = frozenset({
+    "ki_arbeitet", "ki_gelernt", "ki_arbeit_ohne_ergebnis",
+    "auto_dismiss_ran", "mail_classify", "dokumente_eingeordnet", "auto_deep_analysis", "kontakte_erkannt",
+})
+
+# #1443: Wohin eine Meldung fuehrt. Jede Meldung mit Bezug traegt einen Link, unabhaengig von der gezogenen
+# Variante. Form `pbp://<art>/<ziel>`; die Seitenleiste (frontend/src/lib/elwosaLink.js) loest sie auf.
+ZIEL_JE_ANLASS: dict[str, tuple[str, str]] = {
+    "mail_classify": ("pbp://tab/bewerbungen", "Bewerbungen ansehen"),
+    "dokumente_eingeordnet": ("pbp://tab/dokumente", "Dokumente ansehen"),
+    "auto_dismiss_ran": ("pbp://job_filter/dismissed", "Aussortierte Stellen ansehen"),
+    "extract_skills": ("pbp://tab/profil", "Profil ansehen"),
+    "analyze_user_patterns": ("pbp://tab/statistiken", "Statistik ansehen"),
+    "match_job_to_skills": ("pbp://tab/stellen", "Stellen ansehen"),
+    "llm_idle_long": ("pbp://tab/stellen", "Stellen ansehen"),
+    "llm_task_running": ("pbp://tab/stellen", "Stellen ansehen"),
+    "auto_refetch_descriptions": ("pbp://tab/stellen", "Stellen ansehen"),
+    "auto_url_aging": ("pbp://job_filter/dismissed", "Aussortierte Stellen ansehen"),
+    "auto_deep_analysis": ("pbp://tab/dokumente", "Dokumente ansehen"),
+    "auto_followup_overdue": ("pbp://tab/bewerbungen", "Bewerbungen ansehen"),
+    "kontakte_erkannt": ("pbp://tab/kontakte", "Kontakte ansehen"),
+    "ki_gelernt": ("pbp://einstellungen/ai", "Lernstand ansehen"),
+    "ki_arbeit_ohne_ergebnis": ("pbp://einstellungen/ai", "Einstellungen der lokalen KI"),
+    # #1370: ein Schritt des Hauptwegs ist geschafft - die Startseite zeigt den naechsten
+    "schritt_gewechselt": ("pbp://tab/dashboard", "Zum nächsten Schritt"),
+}
+ZIEL_JE_ARBEIT: dict[str, tuple[str, str]] = {
+    "nachlernen": ("pbp://einstellungen/ai", "Lernstand ansehen"),
+    "aussortieren": ("pbp://job_filter/dismissed", "Aussortierte Stellen ansehen"),
+    "dokumente": ("pbp://tab/dokumente", "Dokumente ansehen"),
+    "dokumente_einordnen": ("pbp://tab/dokumente", "Dokumente ansehen"),
+    "mails": ("pbp://tab/bewerbungen", "Bewerbungen ansehen"),
+}
+
+
+def ziel_fuer(trigger_kind: str, ctx: Optional[dict] = None) -> tuple[str, str]:
+    """#1443: Link und Beschriftung einer Meldung aus Anlass und Bezug; ("", "") ohne Bezug.
+
+    Eine Funktion fuer alle Anlaesse - so traegt jede Variante einer Linie denselben Link. Ein Status-Wechsel
+    fuehrt zur Bewerbung (`ref` = ihre ID), eine Arbeitsmeldung dorthin, wo ihr Ergebnis steht.
+    """
+    ctx = ctx or {}
+    if ctx.get("link_url"):
+        return str(ctx["link_url"]), str(ctx.get("link_label") or "Ansehen")
+    ref = str(ctx.get("ref") or "").strip()
+    if trigger_kind in STATUS_CHANGE_LINES:
+        if ref:
+            return f"pbp://application/{ref}", "Bewerbung öffnen"
+        return "pbp://tab/bewerbungen", "Bewerbungen ansehen"
+    if trigger_kind == "auto_followup_overdue" and ref:
+        return f"pbp://application/{ref}", "Bewerbung öffnen"
+    if trigger_kind == "auto_refetch_descriptions" and int(ctx.get("failed") or 0) > 0:
+        return "pbp://job_filter/missing_desc", "Stellen ohne Beschreibung ansehen"
+    if trigger_kind == "ki_arbeitet":
+        return ZIEL_JE_ARBEIT.get(str(ctx.get("art") or ""), ("", ""))
+    return ZIEL_JE_ANLASS.get(trigger_kind, ("", ""))
+
+
+def arbeit_beginnt(db, art: str, count: int = 0) -> Optional[int]:
+    """#1443: "Ich mache gerade ..." - Art und Umfang einer KI-Aufgabe, bevor sie laeuft. Wirft nie."""
+    try:
+        was = ARBEITS_ARTEN[art].format(count=count)
+        return speak(db, "ki_arbeitet", ctx={"art": art, "was": was, "count": count})
+    except Exception as exc:  # noqa: BLE001 - eine Meldung darf die Arbeit nie stoeren
+        logger.debug("Elwosa (Arbeit beginnt): %s", exc)
+        return None
+
+
+def arbeit_ohne_ergebnis(db, art: str) -> Optional[int]:
+    """#1443: ein Lauf, der nichts geschafft hat, wird ehrlich gemeldet. Wirft nie."""
+    try:
+        return speak(db, "ki_arbeit_ohne_ergebnis",
+                     ctx={"art": art, "was_kurz": ARBEITS_ARTEN_KURZ[art]})
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Elwosa (ohne Ergebnis): %s", exc)
+        return None
+
+
+def _zahl(wert) -> str:
+    return f"{float(wert):g}".replace(".", ",")
+
+
+def gelernt_text(vorher: dict, nachher: dict) -> str:
+    """#1443: was ein Lernlauf am Lernstand (`ki_lernen.lernstand`) geaendert hat; "" ohne Aenderung."""
+    neu_bewertet = int(nachher.get("bewertet") or 0) - int(vorher.get("bewertet") or 0)
+    if neu_bewertet <= 0:
+        return ""
+    neu_richtig = max(0, int(nachher.get("richtig") or 0) - int(vorher.get("richtig") or 0))
+    teile = [f"bei {neu_bewertet} weiteren Stellen lag ich {neu_richtig}-mal so wie du"]
+    q_vorher, q_nachher = vorher.get("trefferquote_prozent"), nachher.get("trefferquote_prozent")
+    if q_nachher is not None and q_vorher is None:
+        teile.append(f"jetzt reicht es für eine Trefferquote: {_zahl(q_nachher)} %")
+    elif q_nachher is not None and q_nachher != q_vorher:
+        teile.append(f"die Trefferquote steht jetzt bei {_zahl(q_nachher)} % statt {_zahl(q_vorher)} %")
+    return ", ".join(teile)
+
+
+def gelernt_melden(db, vorher: dict, nachher: dict) -> Optional[int]:
+    """#1443: nach einem Lernlauf - nur wenn sich am Lernstand etwas geaendert hat. Wirft nie."""
+    try:
+        neu = gelernt_text(vorher, nachher)
+        if not neu:
+            return None
+        return speak(db, "ki_gelernt", ctx={"neu": neu})
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Elwosa (gelernt): %s", exc)
+        return None
 
 
 def _trigger_klasse(trigger_kind: str) -> str:
@@ -502,7 +615,7 @@ def can_post_class(db, trigger_kind: str, settings: dict) -> bool:
     if trigger_kind == "easter_egg" and _rueckschlag_aktiv(db):
         return False
 
-    if trigger_kind in _HARD_TRIGGER_KINDS:
+    if trigger_kind in _HARD_TRIGGER_KINDS or trigger_kind in ARBEITS_KINDS:
         return True
 
     # --- ab hier nur Ambiente/tip — die Sperren gelten IMMER (#822) ---
@@ -655,7 +768,9 @@ def speak(db, trigger_kind: str, ctx: Optional[dict] = None,
             pass
     # v1.7.0-beta.38 (#601): cooldown aus Settings (Default 90s)
     cooldown = int(settings.get("cooldown_seconds") or 90)
-    if is_in_cooldown(db, seconds=cooldown):
+    # #1443: Arbeitsmeldungen (Beginn und Ergebnis eines Laufs) fallen nicht in die Abkuehlzeit, sonst schluckte
+    # die Meldung "Ich lese gerade ..." das Ergebnis desselben Laufs. Sie kommen hoechstens einmal je Lauf.
+    if trigger_kind not in ARBEITS_KINDS and is_in_cooldown(db, seconds=cooldown):
         return None
     if not can_post_class(db, trigger_kind, settings):
         return None
@@ -704,11 +819,13 @@ def speak(db, trigger_kind: str, ctx: Optional[dict] = None,
     if not line:
         return None
 
+    link_url, link_label = ziel_fuer(trigger_kind, ctx)
     msg_id = db.add_elwosa_message(
         content=line,
         trigger_kind=trigger_kind,
         trigger_ref=str(ctx.get("ref") or ""),
         cluster=cluster or ctx.get("cluster") or "",
+        link_url=link_url, link_label=link_label,
     )
     # v1.7.12 (#823): Tipp-Linien tragen die Hint-ID als trigger_ref —
     # Grundlage fuer den geteilten Dismiss-Zustand (Linie im Stream
@@ -728,6 +845,42 @@ def speak(db, trigger_kind: str, ctx: Optional[dict] = None,
         except Exception:
             pass
     return msg_id
+
+
+# ── #1370: "Schritt gewechselt" ─────────────────────────────────────────
+#
+# Elwosa kennt den naechsten Schritt aus der gemeinsamen Fuehrung
+# (services/workspace_service.py, #1364) und meldet, wenn der Mensch einen
+# Schritt abgeschlossen hat. Keine eigene Stufenlogik: gelesen wird die
+# fertige Antwort (Stufe, Kette). Hoechstens einmal je Wechsel (Merker im
+# Profil); kein Hard-Trigger, also mit Sperrfrist je Art und im
+# Frequenz-Regler.
+SCHRITT_MERKER = "elwosa_letzte_stufe"
+
+
+def schritt_melden(db, fuehrung: Optional[dict]) -> Optional[int]:
+    """Meldet einen abgeschlossenen Schritt. Rueckgabe: message_id oder None."""
+    f = fuehrung or {}
+    stufe = f.get("stage")
+    if not stufe:
+        return None
+    try:
+        alt = db.get_profile_setting(SCHRITT_MERKER, "") or ""
+    except Exception:
+        return None
+    if alt == stufe:
+        return None
+    db.set_profile_setting(SCHRITT_MERKER, stufe)
+    from .workspace_service import READINESS_STUFEN
+    # Ohne vorigen Stand (erster Aufruf) gibt es keinen alten Schritt und damit keine Zeile.
+    alter_schritt = (READINESS_STUFEN.get(alt) or {}).get("schritt")
+    kette = {k.get("id"): k for k in (f.get("kette") or [])}
+    # Nur ein abgeschlossener Schritt zaehlt — ein Rueckschritt (neue
+    # Stellen, faellige Nachfassung) ist kein Anlass fuer eine Zeile.
+    if not alter_schritt or (kette.get(alter_schritt) or {}).get("zustand") != "erledigt":
+        return None
+    naechster = next((k.get("name") for k in kette.values() if k.get("zustand") == "aktuell"), "")
+    return speak(db, "schritt_gewechselt", ctx={"title": naechster or "nichts Dringendes", "ref": stufe})
 
 
 def post_candidate(db, cand) -> Optional[int]:

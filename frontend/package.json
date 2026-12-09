@@ -1,14 +1,14 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "1.8.14",
+  "version": "1.9.0-beta.1",
   "type": "module",
   "packageManager": "pnpm@10.28.2",
   "scripts": {
     "dev": "pnpm exec vite",
     "build": "pnpm exec vite build",
     "preview": "pnpm exec vite preview",
-    "test": "node src/lib/relativeDate.test.mjs && node src/lib/jobLink.test.mjs"
+    "test": "node node-tests.mjs"
   },
   "keywords": [],
   "author": "",
@@ -22,6 +22,7 @@
     "vite": "^8.0.0"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.1",
     "lucide-react": "^0.577.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",

@@ -380,7 +380,7 @@ def _process_raw_job(
     employment = (
         "freelance"
         if ("interim" in title.lower() or "freelance" in title.lower())
-        else "festanstellung"
+        else ""  # #1335: ohne Angabe nicht angegeben, keine Vermutung
     )
 
     # Use LinkedIn Job-ID in hash for better deduplication

@@ -128,10 +128,10 @@ def register(mcp, db, logger: logging.Logger):
                 if ziel is None or quelle is None:
                     return {"status": "nicht_gefunden", "text": "Ziel oder Quelle gibt es nicht (mehr)."}
                 if bestaetigung is not True:
-                    return {"status": "bestaetigung_noetig", "ziel": ziel["name"], "quelle": quelle["name"],
-                            "text": (f"„{quelle['name']}“ ginge in „{ziel['name']}“ auf: Name und {len(quelle['aliase'])} Schreibweisen wandern "
-                                     "zum Ziel, die Quelle verschwindet. Bewerbungen und Stellen bleiben unverändert."),
-                            "naechster_schritt": "Den Menschen fragen. Nur bei einem Ja: dasselbe mit bestaetigung=True."}
+                    vorschau = fs.zusammenfuehren_vorschau(db, firma_id, quelle_id)
+                    vorschau["naechster_schritt"] = ("Dem Menschen Übernahme und Widersprüche nennen. Nur bei einem Ja: dasselbe "
+                                                     "mit bestaetigung=True.")
+                    return vorschau
                 return fs.zusammenfuehren(db, firma_id, quelle_id)
             # loeschen
             f = fs.firma_laden(db, firma_id)

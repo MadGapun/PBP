@@ -144,7 +144,7 @@ def _stelle(titel: str, firma: str, ort: str, url: str, beschreibung: str = "") 
         "url": url,
         "source": "stellenanzeigen_de",
         "description": beschreibung or fuer_speicher(""),
-        "employment_type": "festanstellung",
+        "employment_type": "",  # #1335: nicht angegeben, die Anzeige entscheidet
         "remote_level": detect_remote_level(f"{titel} {ort} {beschreibung}"),
     }
 

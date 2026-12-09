@@ -15,6 +15,7 @@ import { cn, docTypeLabel, firstIncompleteStepIndex, getKnownProfileFacts, sanit
 
 const STEP_IDS = ["documents", "conversation", "sources", "jobs"];
 import { STARTSATZ } from "@/lib/startsatz";
+import { CLAUDE_BEENDEN_WEG } from "@/lib/claudeBeenden";
 
 // Die AUSFUEHRLICHE Anleitung (auf Wunsch). Der Standard ist der Satz (STARTSATZ): #1170 U10 (c).
 const CONVERSATION_COMMAND = "/ersterfassung";
@@ -451,7 +452,9 @@ export default function ProfileOnboarding({ open, profile, workspace, onDismiss,
   // G71 (#1087 H2): die Einrichtung ist ein Dialog — Fokus hinein und drin.
   const overlayRef = useRef(null);
   const overlayTitelId = useId();
-  useDialogFokus(overlayRef, Boolean(open && profile), null);
+  // #1376: Escape schliesst die Einrichtung wie der Knopf "Schliessen" (onDismiss); ob sie danach zu bleibt, entscheidet
+  // dieselbe Stelle wie beim Klick, hier wird nichts Neues festgelegt.
+  useDialogFokus(overlayRef, Boolean(open && profile), onDismiss);
 
   if (!open || !profile) return null;
 
@@ -1019,7 +1022,7 @@ export default function ProfileOnboarding({ open, profile, workspace, onDismiss,
           <div className="mt-2 space-y-1 text-xs text-muted">
             <p>Falls nicht:</p>
             <p>1. Ist das PBP-Konsolenfenster noch offen? (Nicht schlie&szlig;en!)</p>
-            <p>2. Claude Desktop beenden: Rechtsklick auf Symbol in Taskleiste &rarr; Beenden</p>
+            <p>2. Claude Desktop beenden: {CLAUDE_BEENDEN_WEG}</p>
             <p>3. Claude Desktop neu starten</p>
             <p>4. Unter Einstellungen &gt; Entwickler den MCP-Status pr&uuml;fen</p>
           </div>
