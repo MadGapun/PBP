@@ -690,7 +690,7 @@ export default function App() {
       const connStatus = chrome.status?.mcp_connection?.status;
       if (connStatus && connStatus !== "connected") {
         pushToast(
-          "Claude Desktop scheint nicht verbunden zu sein. Bitte prüfen: 1) Läuft das PBP-Fenster noch? 2) Claude Desktop komplett beenden und neu starten 3) Unter Einstellungen > Entwickler den MCP-Status prüfen.",
+          "Claude Desktop scheint nicht verbunden zu sein. Bitte prüfen: 1) Läuft das PBP-Fenster noch? 2) Claude Desktop komplett beenden und neu starten. 3) In Claude Desktop (nicht in PBP) unter Einstellungen › Entwickler nachsehen, ob PBP dort als laufend steht.",
           "amber",
           { duration: 12000, dedupe: true }
         );
@@ -1770,12 +1770,11 @@ export default function App() {
           )}
         >
           <Card className="workspace-grid flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl px-5 py-3">
-            <div className="min-w-0 flex-1">
-              <h2 className="workspace-headline truncate text-[13px] font-semibold text-ink">
-                {readiness.headline}
-              </h2>
-              <p className="mt-0.5 truncate text-[12px] text-muted">
-                {chrome.workspace?.profile_name || "Kein Profil"} — {readiness.description}
+            <div className="min-w-0 flex-1" data-workspace-name>
+              {/* #1266 B5: Hier stand der Satz zum Stand („Die Jobsuche ist noch nicht startbereit.“) - derselbe, den direkt
+                  darunter die Schritt-Leiste (oder der Block „Offen“) mit seinem Knopf sagt. Die Leiste behält die Zahlen. */}
+              <p className="truncate text-[13px] font-semibold text-ink">
+                {chrome.workspace?.profile_name || "Kein Profil"}
               </p>
             </div>
 

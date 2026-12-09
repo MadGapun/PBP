@@ -70,6 +70,7 @@ import WegLeiste from "@/components/WegLeiste";
 import ListenUebersicht from "@/components/ListenUebersicht";
 import StellenNotizen from "@/components/StellenNotizen";
 import { mitHerkunft, stelleLeiste } from "@/lib/wegleiste";
+import { suchStandText } from "@/lib/dashboardRegeln";
 import {
   ANSTELLUNGSFORM_TEXT, REMOTE_STUFE_TEXT, UMFANG_AUSWAHL_TEXT, UMFANG_TEXT, anstellungsformMarke, entfernungText, firmaText,
   gehaltText, stelleSpeichernNutzlast, umfangText,
@@ -1479,7 +1480,8 @@ export default function JobsPage() {
     ? `Jobsuche läuft${searchJob.progress > 0 ? ` (${Math.round(searchJob.progress)}%)` : ""}`
     : chrome.searchStatus?.last_search
       ? `Aktualisiert ${chrome.searchStatus.days_ago === 0 ? "heute" : chrome.searchStatus.days_ago === 1 ? "gestern" : `vor ${chrome.searchStatus.days_ago} Tagen`}`
-      : "Noch nie gesucht";
+      // #1266 B5: über vorhandenen Stellen nicht „Noch nie gesucht“ (Stellen entstehen auch ohne Suchlauf)
+      : suchStandText({ stellenAnzahl: jobsTotal });
 
   return (
     <div id="page-stellen" className="page active">

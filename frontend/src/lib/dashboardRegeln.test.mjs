@@ -11,7 +11,9 @@ import {
   beschreibungWiederholtWoertlich,
   labelWiederholtHeadline,
   readinessWirdVomBlockGetragen,
+  suchStandText,
   zeigeProfilKpi,
+  zombiesOhneNachfassung,
 } from "./dashboardRegeln.js";
 
 let failed = 0;
@@ -112,6 +114,19 @@ check(
 // --- #984: leerer Zustand ---
 check("leerer Zustand ist eine Zeile", NICHTS_OFFEN, "Nichts offen");
 check("und traegt keine Erklaerung", NICHTS_OFFEN.includes("."), false);
+
+// --- #1266 B5: dieselbe Lage nicht zweimal ---
+const zombies = [{ id: "a1" }, { id: "a2" }];
+check("faellige Nachfassung steht im Block: keine Empfehlung dafuer",
+  zombiesOhneNachfassung(zombies, [{ application_id: "a1", faellig: true }]).map((z) => z.id).join(","), "a2");
+check("nur geplante Nachfassung: die Empfehlung bleibt",
+  zombiesOhneNachfassung(zombies, [{ application_id: "a1", faellig: false }]).length, 2);
+check("ohne Daten", zombiesOhneNachfassung(null, null).length, 0);
+// --- #1266 B5: "Noch nie gesucht" nicht ueber vorhandenen Stellen ---
+check("nie gesucht, keine Stellen", suchStandText({ stellenAnzahl: 0 }), "Noch nie gesucht");
+check("nie gesucht, aber Stellen da", suchStandText({ stellenAnzahl: 2 }), "Noch kein Suchlauf in PBP");
+check("heute", suchStandText({ letzteSuche: "2026-12-09", tageHer: 0, stellenAnzahl: 2 }), "Aktualisiert heute");
+check("vor 3 Tagen", suchStandText({ letzteSuche: "2026-12-06", tageHer: 3 }), "Aktualisiert vor 3 Tagen");
 
 if (failed) {
   console.error(`\n${failed} Fehler`);

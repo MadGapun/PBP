@@ -120,3 +120,26 @@ export function readinessWirdVomBlockGetragen(stage, blockAnzahl) {
 
 /** Der leere Zustand des Blocks "Offen": eine Zeile, kein Rahmen. (#984) */
 export const NICHTS_OFFEN = "Nichts offen";
+
+/**
+ * #1266 B5: Dieselbe Lage stand zweimal da — die Empfehlung „Lange keine Antwort bekommen: 1 Bewerbung wartet seit über
+ * 60 Tagen“ und darüber im Block „Offen“ die überfällige Nachfassung derselben Bewerbung. Eine lange stille Bewerbung, deren
+ * Nachfassung schon fällig ist, steht im Block; die Empfehlung zählt nur die übrigen.
+ */
+export function zombiesOhneNachfassung(zombies, followUps) {
+  const faellig = new Set((followUps || []).filter((f) => f && f.faellig).map((f) => String(f.application_id || "")));
+  return (zombies || []).filter((z) => z && !faellig.has(String(z.id || "")));
+}
+
+/**
+ * #1266 B5: der Suchstand neben „Top-Stellen“ und über der Stellenliste. „Noch nie gesucht“ stand auch über vorhandenen
+ * Stellen — die können ohne Suchlauf entstehen (von Hand, über Claude, aus dem Browser). Dann sagt der Text nur, dass PBP
+ * selbst noch nicht gesucht hat.
+ */
+export function suchStandText({ letzteSuche = "", tageHer = null, stellenAnzahl = 0 } = {}) {
+  if (letzteSuche) {
+    const t = Number(tageHer);
+    return `Aktualisiert ${t === 0 ? "heute" : t === 1 ? "gestern" : `vor ${t} Tagen`}`;
+  }
+  return Number(stellenAnzahl) > 0 ? "Noch kein Suchlauf in PBP" : "Noch nie gesucht";
+}

@@ -182,7 +182,7 @@ export default function BrowserHandoffKarte({ anlass = 0 }) {
           </ul>
           {optional.length ? (
             <p className="mt-3 text-xs text-muted">
-              Optional, als defekt geführt, im Browser erreichbar:{" "}
+              Außerdem im Browser nutzbar (die automatische Suche klappt dort gerade nicht):{" "}
               {optional.map((q) => q.name).join(", ")}
             </p>
           ) : null}

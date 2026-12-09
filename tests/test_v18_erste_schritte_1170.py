@@ -109,7 +109,7 @@ def test_u6_ohne_profil_ist_die_karte_der_ganze_inhalt(browser, umgebung, route,
         assert text.count("Zuerst dein Profil") == 1, text[:600]
         # kein Kennzahlen-Gerüst aus Nullen, keine Filter, keine Quellenkarte, keine Knöpfe ohne Wirkung
         for weg in ("AKTIVE STELLEN", "Aktive Bewerbungen", "GEHALTSDURCHSCHNITT", "0 EUR", "Browser-Quellen mit Claude",
-                    "CV als DOCX", "Bewerbung anlegen", "Filter", "Auf Kurs"):
+                    "CV als DOCX", "Allgemeiner Lebenslauf", "Bewerbung anlegen", "Filter", "Auf Kurs"):
             assert weg not in text, f"{weg!r} steht ohne Profil auf der Seite {route}"
         # und der eine Knopf ist da
         expect(page.get_by_role("button", name="Lebenslauf hochladen")).to_have_count(1)
