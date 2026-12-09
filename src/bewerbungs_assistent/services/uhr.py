@@ -123,3 +123,26 @@ def tage_zwischen(von, bis) -> float | None:
     if a is None or b is None:
         return None
     return (b - a).total_seconds() / 86400
+
+
+# -- Ein vom Menschen gewaehlter Zeitpunkt (#1386, Rest) ----------------------
+#
+# Waehlt der Mensch ein Datum ("der Statuswechsel war am 15.04."), ist das Ortszeit.
+# Gespeichert wird es in DERSELBEN Form wie `jetzt()`: UTC mit Zone. Ein reines
+# Datum ist 12:00 Ortszeit, damit das Datum in jeder Zeitzone Europas gleich bleibt.
+
+def speicherform(dt: datetime) -> str:
+    """Ein Zeitpunkt in der Speicherform von `jetzt()`. Ohne Zone gilt er als Ortszeit."""
+    if dt.tzinfo is None:
+        dt = dt.astimezone()
+    return dt.astimezone(timezone.utc).isoformat()
+
+
+def lokales_datum(text) -> str:
+    """Das Datum (JJJJ-MM-TT) eines gespeicherten Zeitpunkts in Ortszeit; Unlesbares wie gespeichert gekuerzt.
+
+    `wert[:10]` an UTC nimmt kurz nach Mitternacht Ortszeit noch den Vortag."""
+    dt = zeitpunkt(text)
+    if dt is None:
+        return str(text or "")[:10]
+    return dt.astimezone().date().isoformat()

@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 from ..services import werkzeug_katalog as _werkzeug_katalog
+from ..services import uhr as _uhr  # #1386
 from ..services.dashboard_link import dashboard_link as _dashboard_link
 from ..services import profilgrenze as _pg  # #1338
 
@@ -952,7 +953,7 @@ def register(mcp, db, logger):
         conn.execute("""
             INSERT INTO application_events (application_id, status, event_date, notes)
             VALUES (?, ?, ?, ?)
-        """, (bewerbung_id, "stil_tracking", datetime.now(timezone.utc).isoformat(), event_notes))
+        """, (bewerbung_id, "stil_tracking", _uhr.jetzt(), event_notes))  # #1386: die eine Funktion
         conn.commit()
 
         return {

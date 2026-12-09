@@ -7545,15 +7545,16 @@ class Database:
                 parsed = _dt.strptime(new_date, fmt)
                 if fmt in ("%Y-%m-%d", "%d.%m.%Y"):
                     parsed = parsed.replace(hour=12)
-                normalized = parsed.isoformat()
+                # #1386: dieselbe Form wie jeder andere Eintrag im Verlauf (UTC mit Zone);
+                # die Eingabe des Menschen ist Ortszeit.
+                normalized = _uhr.speicherform(parsed)
                 break
             except ValueError:
                 continue
         if not normalized:
             try:
-                normalized = _dt.fromisoformat(
-                    new_date.replace("Z", "+00:00")
-                ).isoformat()
+                normalized = _uhr.speicherform(_dt.fromisoformat(
+                    new_date.replace("Z", "+00:00")))
             except (ValueError, AttributeError):
                 return {
                     "fehler": f"Datum '{new_date}' nicht erkannt. "
@@ -9504,15 +9505,16 @@ class Database:
         dismiss_reasons, _ = gruende_zaehlen(conn, pid, ausser=())
 
         # --- Recent activity (last 10 events) ---
+        # #1386: nach Zeitpunkt, nicht nach Text (Altbestand: Ortszeit ohne Zone neben UTC mit Zone).
         recent = conn.execute("""
-            SELECT e.event_date, e.status, e.notes,
+            SELECT e.id, e.event_date, e.status, e.notes,
                    a.title, a.company
             FROM application_events e
             JOIN applications a ON e.application_id = a.id
             WHERE (a.profile_id=? OR a.profile_id IS NULL)
-            ORDER BY e.event_date DESC LIMIT 10
         """, (pid,)).fetchall()
-        recent_activity = [dict(r) for r in recent]
+        recent_activity = [{k: e[k] for k in ("event_date", "status", "notes", "title", "company")}
+                           for e in _uhr.nach_zeit([dict(r) for r in recent], rueckwaerts=True)[:10]]
 
         # --- Start date ---
         start_date = conn.execute(
