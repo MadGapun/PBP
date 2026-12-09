@@ -4,13 +4,13 @@ import json
 import re
 from ..services.typed_ids import kurz_job_kennung as _kurz
 from ..services.nutzerfuehrung import kein_profil, leer
-from ..services.profile_service import stufe_heute
 from collections import Counter
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 
 from ..services import werkzeug_katalog as _werkzeug_katalog
+from ..services import uhr as _uhr  # #1386
 from ..services.dashboard_link import dashboard_link as _dashboard_link
 from ..services import profilgrenze as _pg  # #1338
 
@@ -208,6 +208,14 @@ def register(mcp, db, logger):
                 Bewerbung gespeichert (#674, Kategorie 'firmenrecherche').
             job_hash: Optional — speichert die Recherche an diese Stelle.
         """
+        # #1265 A9 (#1200): was Claude ueber den Bestand hinaus findet (Netz,
+        # Anzeige, Gespraech), blieb im Chat. Der Weg dafuer steht in der Antwort.
+        ziel_arg = (f"bewerbung_id='{bewerbung_id}'" if bewerbung_id else
+                    f"job_hash='{job_hash}'" if job_hash else "bewerbung_id=...")
+        netz_hinweis = (
+            "Was du über die Firma zusätzlich herausfindest (Webseite, Branche, Größe, "
+            "Nachrichten), speichere mit recherche_speichern(text=..., "
+            f"{ziel_arg}, kategorie='firmenrecherche') — sonst bleibt es im Chat.")
         jobs = db.get_company_jobs(firma)
         if not jobs:
             return {
@@ -215,6 +223,7 @@ def register(mcp, db, logger):
                 "firma": firma,
                 "hinweis": "Keine Stellen von dieser Firma in der Datenbank. "
                            "Starte eine Jobsuche oder prüfe den Firmennamen.",
+                "weitere_recherche": netz_hinweis,
             }
 
         standorte = list(set(j.get("location", "unbekannt") for j in jobs if j.get("location")))
@@ -270,6 +279,7 @@ def register(mcp, db, logger):
                                       bewerbung_id, job_hash)
             if ziel:
                 result["gespeichert_als"] = ziel
+        result["weitere_recherche"] = netz_hinweis
         return result
 
     @mcp.tool()
@@ -943,7 +953,7 @@ def register(mcp, db, logger):
         conn.execute("""
             INSERT INTO application_events (application_id, status, event_date, notes)
             VALUES (?, ?, ?, ?)
-        """, (bewerbung_id, "stil_tracking", datetime.now(timezone.utc).isoformat(), event_notes))
+        """, (bewerbung_id, "stil_tracking", _uhr.jetzt(), event_notes))  # #1386: die eine Funktion
         conn.commit()
 
         return {
@@ -2424,74 +2434,21 @@ def register(mcp, db, logger):
 
     def _keyword_vorschlaege_aus_profil(muss, plus, ausschluss) -> dict:
         """G17/F24 (#744/#745): Keyword-Vorschlaege fuer frische Profile
-        ohne Stellen-Bestand. Lokale KI bevorzugt (EXTRACT_KEYWORDS),
-        sonst Heuristik aus Jobtiteln + fachlichen Skills.
-        Kein MCP-Tool — interner Helper von keyword_vorschlaege."""
-        profile = db.get_profile()
-        if not profile:
+        ohne Stellen-Bestand. Kein MCP-Tool — interner Helper von keyword_vorschlaege.
+
+        #1369: die Rechnung wohnt in `services/suchbegriff_vorschlag.aus_profil`; das
+        Dashboard fragt dieselbe Funktion (eine Frage, eine Funktion)."""
+        from ..services import suchbegriff_vorschlag as _sv
+        vorschlag = _sv.aus_profil(db, muss, plus, ausschluss)
+        if vorschlag is None:
             return kein_profil("passende Suchbegriffe vorschlagen")
-
-        vorhandene = muss + plus + ausschluss
-        bereits = {str(v).lower() for v in vorhandene}
-        quelle = "heuristik_profil"
-        vorschlag_muss: list = []
-        vorschlag_plus: list = []
-
-        # F24 (#745): lokale KI bevorzugt — Feature-Gate + Verfuegbarkeit
-        try:
-            if db.is_ki_feature_enabled("stellenanalyse"):
-                from ..services.llm_service import (
-                    Backend, TaskKind, build_profil_kurztext, get_llm_service,
-                )
-                service = get_llm_service(db)
-                if service.select_backend(TaskKind.EXTRACT_KEYWORDS) == Backend.LOCAL:
-                    result = service.run(TaskKind.EXTRACT_KEYWORDS, {
-                        "profil_text": build_profil_kurztext(profile),
-                        "vorhandene_keywords": vorhandene,
-                    })
-                    if result.success and isinstance(result.payload, dict):
-                        vorschlag_muss = result.payload.get("keywords_muss") or []
-                        vorschlag_plus = result.payload.get("keywords_plus") or []
-                        if vorschlag_muss or vorschlag_plus:
-                            quelle = "lokale_ki"
-        except Exception as exc:
-            logger.debug("EXTRACT_KEYWORDS lokal fehlgeschlagen: %s", exc)
-
-        if not vorschlag_muss and not vorschlag_plus:
-            # Heuristik: gespeicherte Jobtitel als MUSS-Kandidaten,
-            # fachliche Skills/Tools/Methoden nach Level als PLUS
-            try:
-                pid = db.get_active_profile_id()
-                vorschlag_muss = [
-                    t["title"] for t in db.get_suggested_job_titles(pid)
-                    if t.get("is_active", 1)
-                ][:4]
-            except Exception:
-                vorschlag_muss = []
-            skills = sorted(
-                profile.get("skills", []),
-                key=lambda s: -stufe_heute(s),  # #1264: heutiger Stand, nicht die Spitze
-            )
-            vorschlag_plus = [
-                s["name"] for s in skills
-                if s.get("name")
-                and s.get("category") in ("fachlich", "tool", "methodisch")
-            ][:8]
-
-        # Bereits gesetzte Keywords nicht nochmal vorschlagen
-        vorschlag_muss = [k for k in vorschlag_muss if str(k).lower() not in bereits]
-        vorschlag_plus = [
-            k for k in vorschlag_plus
-            if str(k).lower() not in bereits
-            and str(k).lower() not in {str(m).lower() for m in vorschlag_muss}
-        ]
+        quelle = vorschlag["quelle"]
+        vorschlag_muss = vorschlag["muss"]
+        vorschlag_plus = vorschlag["plus"]
 
         return {
             "aktive_stellen": 0,
-            "datenquelle": (
-                "Profil via lokale KI" if quelle == "lokale_ki"
-                else "Profil (Heuristik: Jobtitel + Skills)"
-            ),
+            "datenquelle": vorschlag["datenquelle"],
             "quelle": quelle,
             "aktuelle_keywords": {"muss": muss, "plus": plus, "ausschluss": ausschluss},
             "profil_vorschlaege": {
@@ -2755,7 +2712,7 @@ def register(mcp, db, logger):
             text: Der Analysetext / die Recherche-Ergebnisse
             job_hash: Hash der Stelle (optional, wenn stellenbezogen)
             bewerbung_id: ID der Bewerbung (optional, wenn bewerbungsbezogen)
-            kategorie: Art der Recherche (allgemein, firmenrecherche, skillgap, gehalt, markt)
+            kategorie: Art der Recherche (allgemein, firmenrecherche, skillgap, gehalt, markt, interview)
         """
         if not job_hash and not bewerbung_id:
             return {"fehler": "Entweder job_hash oder bewerbung_id muss angegeben werden."}
@@ -2793,10 +2750,19 @@ def register(mcp, db, logger):
         if ziel_job:
             saved_to.append(f"Stelle {str(ziel_job)[:8]}")
 
+        # #1265 A10 (#1200): "Wo finde ich es?" - der Link fuehrt direkt hin.
+        if ziel_bewerbung:
+            _link = _dashboard_link("bewerbungen", ziel_bewerbung)
+            _wo = "Bewerbungen › diese Bewerbung › Abschnitt „Recherchen“"
+        else:
+            _link = _dashboard_link("stellen", ziel_job)
+            _wo = "Stellen › diese Stelle"
         return {
             "status": "gespeichert",
             "id": note_id,
             "gespeichert_in": saved_to,
+            "dashboard_link": _link,
+            "wo_im_dashboard": _wo,
             "zielfeld": "research_notes-Tabelle (Bewerbungs-Detail, Abschnitt 'Recherchen')",
             "kategorie": (kategorie or "allgemein").strip().lower(),
             "laenge": len(text),
@@ -2808,10 +2774,10 @@ def register(mcp, db, logger):
     # v1.6.3 / #514 — Capability-Awareness + Limitation-Reporting
     # ========================================================================
 
-    def _dashboard_saetze() -> list:
+    def _dashboard_saetze(pakete_aus=()) -> list:
         try:
             from ..services.onboarding_hints import dashboard_saetze
-            return dashboard_saetze()
+            return dashboard_saetze(pakete_aus)
         except Exception:
             return []
 
@@ -2828,8 +2794,11 @@ def register(mcp, db, logger):
             an: True zeigt die Werkzeuge, False blendet sie aus.
         """
         ergebnis = _werkzeug_katalog.expertenmodus_setzen(db, bool(an), mcp=mcp)
-        # #1454: die eigene Sitzung bekommt die Meldung auch dann, wenn der Server sie noch nicht kennt
-        # (das Werkzeug laeuft in einem Worker-Thread von anyio; `from_thread` erreicht die Schleife der Sitzung).
+        return _eigene_sitzung_melden(ergebnis)
+
+    def _eigene_sitzung_melden(ergebnis: dict) -> dict:
+        """#1454: die eigene Sitzung bekommt die Meldung auch dann, wenn der Server sie noch nicht kennt
+        (das Werkzeug laeuft in einem Worker-Thread von anyio; `from_thread` erreicht die Schleife der Sitzung)."""
         try:
             from fastmcp.server.dependencies import get_context
             import anyio.from_thread
@@ -2840,6 +2809,41 @@ def register(mcp, db, logger):
         except Exception as exc:  # noqa: BLE001
             logger.debug("Aenderung der Werkzeugliste nicht gemeldet: %s", exc)
         return ergebnis
+
+    @mcp.tool()
+    def werkzeugpakete(aktion: str = "anzeigen", voreinstellung: str = "", pakete: list[str] | None = None,
+                       bestaetigt: bool = False) -> dict:
+        """Zeigt oder setzt, welche Bereiche (Werkzeugpakete) Claude sieht. Setzen nur auf ausdrücklichen Wunsch,
+        sonst den Link nennen.
+
+        Args:
+            aktion: 'anzeigen' oder 'setzen'.
+            voreinstellung: 'sparsam' oder 'alles'.
+            pakete: statt dessen die Bereiche, die an sein sollen.
+            bestaetigt: True, wenn der Mensch es ausdrücklich will.
+        """
+        from ..services import werkzeugpakete as _wp
+        aktion = (aktion or "anzeigen").strip().lower()
+        if aktion == "anzeigen":
+            return _wp.anzeigen(db, mcp)
+        if aktion != "setzen":
+            return {"fehler": f"Unbekannte Aktion '{aktion}'. Möglich: 'anzeigen', 'setzen'."}
+        try:
+            neu = _wp.normalisieren(voreinstellung or None, pakete)
+        except _wp.PaketFehler as exc:
+            return {"fehler": str(exc)}
+        if not bestaetigt:
+            jetzt = set(_wp.pakete_lesen(db)["pakete"])
+            return {
+                "vorschau": True,
+                "einschalten": [p for p in neu if p not in jetzt],
+                "ausschalten": [p for p in _werkzeug_katalog.PAKETE if p in jetzt and p not in neu],
+                "hinweis": ("Noch nichts geändert. Frag den Menschen, ob er das will, und ruf dann mit "
+                            "bestaetigt=True auf. Alternativ den Link nennen: dort schaltet er selbst."),
+                "link": _wp.anzeigen(db, mcp)["link"],
+                "wirkung": _wp.WIRKUNG_SATZ,
+            }
+        return _eigene_sitzung_melden(_wp.setzen(db, pakete=neu, mcp=mcp))
 
     @mcp.tool()
     def pbp_capabilities(kategorie: str = "") -> dict:
@@ -2854,7 +2858,8 @@ def register(mcp, db, logger):
         Args:
             kategorie: Optional. Eine der folgenden Kategorien für Detail-View:
                 'profil', 'jobsuche', 'bewerbungen', 'dokumente', 'kalender',
-                'analyse', 'export', 'workflows', 'einstellungen', 'system'.
+                'analyse', 'export', 'workflows', 'einstellungen', 'system',
+                oder die Kennung eines Werkzeugpakets ('bewerben', ...).
                 Leer = Übersicht aller Kategorien.
         """
         catalog = {
@@ -3102,6 +3107,34 @@ def register(mcp, db, logger):
         except Exception:
             grundlast_info = None
 
+        # #1457 (H51): ausgeschaltete Werkzeugpakete. Claude sieht ihre Werkzeuge nicht; statt einer Liste, die es nicht
+        # aufrufen kann, bekommt es Grund, Beispiele, Anteil und den Link zum Schalter.
+        from ..services import werkzeugpakete as _wp
+        try:
+            _aus = _wp.aus(db, mcp)
+            _messung = _wp.messung(mcp)
+        except Exception:  # noqa: BLE001 - im Zweifel gilt alles als an
+            _aus, _messung = [], None
+        _alle_namen = set(_werkzeug_katalog._PAKET_VON)
+
+        def _werkzeuge_der_kategorie(name: str) -> list:
+            gefunden = []
+            for eintrag in catalog[name]["hauptwerkzeuge"]:
+                for wort in re.findall(r"[a-z][a-z0-9_]+", eintrag):
+                    if wort in _alle_namen and wort not in gefunden:
+                        gefunden.append(wort)
+            return gefunden
+
+        def _pakete_aus_der_kategorie(name: str) -> list:
+            pakete = {_werkzeug_katalog.paket(w) for w in _werkzeuge_der_kategorie(name)}
+            return [p for p in _werkzeug_katalog.PAKETE if p in pakete and p in _aus]
+
+        def _kategorien_des_pakets(paket: str) -> list:
+            return [k for k in catalog if paket in {_werkzeug_katalog.paket(w) for w in _werkzeuge_der_kategorie(k)}]
+
+        def _auskunft(paket: str) -> dict:
+            return _wp.auskunft(paket, _messung, kategorien=_kategorien_des_pakets(paket))
+
         if not kategorie:
             if tools_gesamt:
                 count_text = (
@@ -3147,13 +3180,19 @@ def register(mcp, db, logger):
                     "will, lokale Tasks bevorzugen (Einstellungen › Claude (Cloud))."
                 ),
                 "kategorien": {
-                    name: {"use_case": data["use_case"], "tool_count": len(data["hauptwerkzeuge"])}
+                    name: {"use_case": data["use_case"], "tool_count": len(data["hauptwerkzeuge"]),
+                           **({"paket_aus": _pakete_aus_der_kategorie(name)} if _pakete_aus_der_kategorie(name) else {})}
                     for name, data in catalog.items()
                 },
+                # #1457 (H51): was ausgeschaltet ist, mit Grund und Link (leer = alles an).
+                "pakete_aus": [_auskunft(p) for p in _aus],
+                "pakete_hinweis": (
+                    "Fehlt dir ein Werkzeug, steht hier, ob sein Bereich ausgeschaltet ist. Dann Grund und Link "
+                    "weitergeben und nicht ausweichen.") if _aus else None,
                 # #1062: ein Satz aus dem Dashboard ("Sag Claude: ...") kommt im
                 # Chat ohne den Hinweis darueber an. Hier steht, welches
                 # Werkzeug er meint.
-                "dashboard_saetze": _dashboard_saetze(),
+                "dashboard_saetze": _dashboard_saetze(_aus),
                 "dashboard_saetze_hinweis": (
                     "Nennt der Mensch einen dieser Sätze (auch ungefähr), ist "
                     "das zugehörige Werkzeug gemeint — nicht ein Werkzeug mit "
@@ -3162,17 +3201,34 @@ def register(mcp, db, logger):
             }
 
         kat_lower = kategorie.lower().strip()
+        if kat_lower in _werkzeug_katalog.PAKETE and kat_lower not in catalog:
+            if kat_lower in _aus:
+                return {"kategorie": kat_lower, "paket_aus": True, "pakete": [_auskunft(kat_lower)]}
+            return {"kategorie": kat_lower, "paket": kat_lower, "an": True, "name": _wp.INFO[kat_lower]["name"],
+                    "tools": sorted(w for w in _werkzeug_katalog.ZUORDNUNG[kat_lower]
+                                    if w in _alle_namen and not _werkzeug_katalog.ausgeblendet(w))}
         if kat_lower not in catalog:
             return {
                 "fehler": f"Unbekannte Kategorie '{kategorie}'.",
                 "verfuegbare_kategorien": sorted(catalog.keys()),
+                "pakete": list(_werkzeug_katalog.PAKETE),
             }
 
-        return {
+        werkzeuge = _werkzeuge_der_kategorie(kat_lower)
+        aus_hier = _pakete_aus_der_kategorie(kat_lower)
+        nicht_sichtbar = [w for w in werkzeuge if _werkzeug_katalog.paket(w) in aus_hier]
+        if werkzeuge and len(nicht_sichtbar) == len(werkzeuge):
+            # Alles in dieser Kategorie ist ausgeschaltet: genau die Auskunft, keine Liste, die Claude nicht aufrufen kann.
+            return {"kategorie": kat_lower, "paket_aus": True, "pakete": [_auskunft(p) for p in aus_hier]}
+        antwort = {
             "kategorie": kat_lower,
             "use_case": catalog[kat_lower]["use_case"],
             "tools": catalog[kat_lower]["hauptwerkzeuge"],
         }
+        if aus_hier:
+            antwort["nicht_sichtbar"] = nicht_sichtbar
+            antwort["pakete_aus"] = [_auskunft(p) for p in aus_hier]
+        return antwort
 
     @mcp.tool()
     def pbp_grenze_melden(
@@ -3574,11 +3630,12 @@ def register(mcp, db, logger):
         Liefert je Task Intervall, letzten und nächsten Lauf. Läuft nur,
         solange Claude Desktop / der MCP-Server offen ist (kein Dienst).
         """
-        from ..services import aufraeum_runde
+        from ..services import aufraeum_runde, stellen_aufraeumen
         from ..services.automatik_scheduler import compute_status
         return {**compute_status(db),
                 "bewerbungen_abschliessen": aufraeum_runde.expire_automatisch(db),
-                "letzter_lauf_aufraeumen": aufraeum_runde.letzter_lauf(db)}
+                "letzter_lauf_aufraeumen": aufraeum_runde.letzter_lauf(db),
+                "nach_suche_aufraeumen": stellen_aufraeumen.modus(db)}
 
     @mcp.tool()
     def automatik_setzen(
@@ -3587,6 +3644,7 @@ def register(mcp, db, logger):
         nach_suche_aussortieren: bool | None = None,
         aufraeumen_intervall_tage: int | None = None,
         bewerbungen_abschliessen: bool | None = None,
+        nach_suche_aufraeumen: str | None = None,
     ) -> dict:
         """Setzt die Hintergrund-Automatik (#677/#678, #1092).
 
@@ -3605,11 +3663,13 @@ def register(mcp, db, logger):
                 ohne Antwort von selbst auf „abgelaufen“ setzt (Vorgabe aus;
                 der Knopf „Jetzt prüfen“ tut es immer). Nur auf ausdrücklichen
                 Wunsch des Menschen einschalten.
+            nach_suche_aufraeumen: Regel-Stufen nach jeder Suche: 'aus',
+                'vorschau' (Vorgabe, meldet nur) oder 'anwenden' (nur auf Wunsch).
         """
-        from ..services import auto_aussortierung, aufraeum_runde
+        from ..services import auto_aussortierung, aufraeum_runde, stellen_aufraeumen
         if (jobsuche_intervall_tage is None and lernen_intervall_tage is None
                 and nach_suche_aussortieren is None and aufraeumen_intervall_tage is None
-                and bewerbungen_abschliessen is None):
+                and bewerbungen_abschliessen is None and nach_suche_aufraeumen is None):
             return {
                 "fehler": "Mindestens eine Einstellung angeben.",
                 "aktueller_stand": db.get_automatik_settings(),
@@ -3625,6 +3685,11 @@ def register(mcp, db, logger):
                 )
             except ValueError as exc:
                 return {"fehler": str(exc)}
+        if nach_suche_aufraeumen is not None:
+            try:
+                stellen_aufraeumen.modus_setzen(db, nach_suche_aufraeumen)
+            except ValueError as exc:
+                return {"fehler": str(exc)}
         if bewerbungen_abschliessen is not None:
             aufraeum_runde.expire_automatisch_setzen(db, bewerbungen_abschliessen)
         if nach_suche_aussortieren is not None:
@@ -3633,6 +3698,7 @@ def register(mcp, db, logger):
         from ..services.automatik_scheduler import compute_status
         return {"status": "gespeichert", **compute_status(db),
                 "nach_suche_aussortieren": auto_aussortierung.schalter_an(db),
+                "nach_suche_aufraeumen": stellen_aufraeumen.modus(db),
                 "bewerbungen_abschliessen": aufraeum_runde.expire_automatisch(db)}
 
     # === MCP-Tool-Telemetrie (#636, beta.60) ===========================

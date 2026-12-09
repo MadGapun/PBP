@@ -53,6 +53,7 @@ import { SCORE_BEDEUTUNG } from "@/lib/score";
 import { zahlOderVorgabe } from "@/lib/zahl";
 import { zahlDe } from "@/lib/anzeige";
 import { ANSTELLUNGSFORM_TEXT } from "@/lib/stellenAngaben";
+import SuchbegriffVorschlag from "@/components/SuchbegriffVorschlag";
 
 const EMPTY_PROFILE = {
   name: "",
@@ -1450,6 +1451,8 @@ export default function ProfilePage({ bereich = "profil" }) {
         {zeigeSuche && (
         <Card id="suche-begriffe" className="rounded-2xl">
           <SectionHeading title="Suchbegriffe" description="Welche Stellen gefunden werden und wofür sie Punkte bekommen." />
+          {/* #1369: Vorschlag aus dem Profil ohne Claude — gesetzt wird erst mit "Übernehmen" (über das Autospeichern unten). */}
+          <SuchbegriffVorschlag kriterien={criteriaDraft} onUebernehmen={(neu) => setCriteriaDraft(neu)} reloadKey={reloadKey} />
           {/* #458 / beta.29: Keyword-Vorschlaege aus Bewerbungen vs Aussortierten */}
           {keywordSuggestions?.status === "ok" && (keywordSuggestions.vorschlaege_plus?.length > 0 || keywordSuggestions.vorschlaege_ausschluss?.length > 0) && (
             <div className="mb-4 rounded-xl border border-sky/20 bg-sky/[0.04] p-3">

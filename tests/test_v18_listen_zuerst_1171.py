@@ -187,9 +187,9 @@ def test_der_suchstand_steht_in_der_zeile_des_listenkopfs(browser, umgebung):
     try:
         status = page.locator('[data-listen-uebersicht="stellen"] [data-listen-uebersicht-status]')
         status.wait_for(timeout=20000)
-        assert re.search(r"Noch nie gesucht|Aktualisiert|Jobsuche läuft", status.inner_text()), status.inner_text()
+        assert re.search(r"Noch nie gesucht|Noch kein Suchlauf in PBP|Aktualisiert|Jobsuche läuft", status.inner_text()), status.inner_text()
         # steht genau einmal da — keine eigene Zeile vor dem Kopf mehr
-        expect(page.get_by_text(re.compile(r"Noch nie gesucht|^Aktualisiert "))).to_have_count(1)
+        expect(page.get_by_text(re.compile(r"Noch nie gesucht|Noch kein Suchlauf in PBP|^Aktualisiert "))).to_have_count(1)
         # „Zuletzt aktualisiert“ ist in der Filterkarte, also UEBER der ersten Stelle und nicht als eigene Zeile davor
         zuletzt = page.locator("[data-stellen-zuletzt]")
         expect(zuletzt).to_have_count(1)

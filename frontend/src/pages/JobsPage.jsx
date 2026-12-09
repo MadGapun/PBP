@@ -48,9 +48,11 @@ import {
   minScoreGesetzt,
   minScoreParameter,
   mitZahlen,
+  naechsteNachAussortieren,
   schwellenTrennerText,
   sprachFilterText,
   voreinstellungGilt,
+  wiederEinsetzen,
 } from "@/lib/stellenFilter";
 import { AnsichtAuswahl, SprachFilter, SpracheMarke } from "@/components/StellenFilterAuswahl";
 import {
@@ -59,7 +61,7 @@ import {
   symbol as daumenSymbol, titel as daumenTitel, ton as daumenTon,
 } from "@/lib/daumen";
 import { detailbewertungKnopf, detailbewertungPrompt } from "@/lib/detailbewertung";
-import { kartenFakten as faktenZeile, kartenGrund, kernaussage } from "@/lib/stellenKarte";
+import { REMOTE_TEXT, hauptAktion, kartenFakten as faktenZeile, kartenGrund, kartenSatz } from "@/lib/stellenKarte";
 import MitClaude from "@/components/MitClaude";
 import { grundText, klartext, quelleText } from "@/lib/anzeige";
 import { nichtBelegt } from "@/lib/herkunft";
@@ -69,7 +71,9 @@ import { zuBewerbung } from "@/lib/wege";
 import WegLeiste from "@/components/WegLeiste";
 import ListenUebersicht from "@/components/ListenUebersicht";
 import StellenNotizen from "@/components/StellenNotizen";
-import { stelleLeiste } from "@/lib/wegleiste";
+import AussortierBefund from "@/components/AussortierBefund";
+import { mitHerkunft, stelleLeiste } from "@/lib/wegleiste";
+import { suchStandText } from "@/lib/dashboardRegeln";
 import {
   ANSTELLUNGSFORM_TEXT, REMOTE_STUFE_TEXT, UMFANG_AUSWAHL_TEXT, UMFANG_TEXT, anstellungsformMarke, entfernungText, firmaText,
   gehaltText, stelleSpeichernNutzlast, umfangText,
@@ -100,6 +104,53 @@ function kartenFakten(job) {
 // nur gezeigt. Ein zweiter Rechenweg im Browser waere #963. Laeuft die
 // Bewerbung noch, faellt der Hinweis auf (amber): dort geht es darum, nicht
 // ein zweites Mal zu bewerben. Der naechste Schritt steht direkt daneben.
+// #1444 Wunsch 3: dasselbe Projekt bei anderen Vermittlern. Der Server rechnet die Gruppe
+// (services/projekt_gruppen.py, dieselbe Regel wie der Bewerbungs-Abgleich); hier nur zeigen und
+// zur anderen Fassung springen, damit der Mensch einmal waehlt und die Bedingungen vergleicht.
+const PROJEKT_GRUPPE_SICHTBAR = 3;
+function ProjektGruppeHinweis({ job, navigateTo, onOeffnen = null }) {
+  const g = job?.projekt_gruppe;
+  if (!g?.stellen?.length) return null;
+  if (onOeffnen) {
+    // Auf der Karte ein Abzeichen in der Kopfzeile (die Karte bleibt im ersten Bildschirm, #1171);
+    // die Spruenge zu den anderen Fassungen stehen in den Details.
+    return (
+      <button
+        type="button"
+        data-projekt-gruppe-marke
+        title={g.text}
+        className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-sky/50"
+        onClick={(e) => { e.stopPropagation(); onOeffnen(); }}
+      >
+        <Badge tone="sky">Dasselbe Projekt: {g.stellen.length} weitere</Badge>
+      </button>
+    );
+  }
+  // Eine Zeile: drei Fassungen als Sprung, der Rest als Zahl; der ganze Satz steht im Titel.
+  const rest = g.stellen.length - PROJEKT_GRUPPE_SICHTBAR;
+  return (
+    <div
+      data-projekt-gruppe
+      title={g.text}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-sky/25 bg-sky/[0.06] px-3 py-1.5 text-[13px] text-sky"
+    >
+      <span className="font-medium" data-projekt-gruppe-text>{g.kurz || g.text}</span>
+      {g.stellen.slice(0, PROJEKT_GRUPPE_SICHTBAR).map((s) => (
+        <button
+          key={s.hash}
+          type="button"
+          data-projekt-gruppe-stelle={s.hash}
+          className="underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-sky/50"
+          onClick={(e) => { e.stopPropagation(); navigateTo("stellen", { focus: "job", jobHash: s.hash }); }}
+        >
+          {s.firma || s.titel}{REMOTE_TEXT[s.remote_level] ? ` (${REMOTE_TEXT[s.remote_level]})` : ""}
+        </button>
+      ))}
+      {rest > 0 ? <span className="text-muted" data-projekt-gruppe-rest>+{rest}</span> : null}
+    </div>
+  );
+}
+
 function SchonBeworbenHinweis({ job, navigateTo, ausfuehrlich = false }) {
   const d = job?.repost_details;
   if (!d) return null;
@@ -214,16 +265,18 @@ function FuerClaudeMenue({ job, pushToast }) {
 const PUNKTE_ANSEHEN = "Punkte ansehen";
 const PUNKTE_ANSEHEN_TITEL = "PBP rechnet die Punkte hier auf dem Rechner nach und zeigt, woher sie kommen.";
 
-function PruefenKnoepfe({ job, onLokal, onClaude }) {
+function PruefenKnoepfe({ job, onLokal, onClaude, haupt = false, schlicht = false }) {
   const knopf = detailbewertungKnopf(job);
+  // #1266 B4: auf der Karte ist "Mit Claude bewerten" die Hauptaktion, solange die Stelle nicht gelesen ist;
+  // "Punkte ansehen" steht dort als schlichter Textknopf (`schlicht`).
   return (
     <>
-      <Button variant="secondary" data-punkte-ansehen title={PUNKTE_ANSEHEN_TITEL} onClick={onLokal}>
+      <Button variant={haupt ? "primary" : schlicht ? "ghost" : "secondary"} data-mit-claude-bewerten data-hauptaktion={haupt ? "ja" : undefined} title={knopf.titel} onClick={onClaude}>
+        <MitClaude>{knopf.text}</MitClaude>
+      </Button>
+      <Button variant={schlicht ? "ghost" : "secondary"} data-punkte-ansehen title={PUNKTE_ANSEHEN_TITEL} onClick={onLokal}>
         <Target size={15} />
         {PUNKTE_ANSEHEN}
-      </Button>
-      <Button variant="secondary" data-mit-claude-bewerten title={knopf.titel} onClick={onClaude}>
-        <MitClaude>{knopf.text}</MitClaude>
       </Button>
     </>
   );
@@ -908,15 +961,16 @@ export default function JobsPage() {
         missingDescriptionOnly: true,
       }));
     }
-    if (intent.pruefstand || intent.view) {
+    if (intent.pruefstand || intent.view || intent.sort) {
       // #1187 (Stufe 3): "Stellen zu pruefen" auf dem Dashboard springt mit dem Filter in die Liste; "von Claude
       // aussortiert" in die Ansicht Ausgeblendet. Beides raeumt ueber dieselbe Definition ab wie ein Sprung auf eine Stelle.
+      // #1367 P6: der Link nach einem Browserlauf (`#stellen/neueste`) sortiert die neuesten nach oben.
       setFilters((current) => ({
         ...current,
         ...FILTER_STANDARD,
         view: intent.view === "dismissed" ? "dismissed" : "active",
         pruefstand: intent.pruefstand || "",
-        sort: current.sort,
+        sort: intent.sort || current.sort,
       }));
     }
     clearIntent();
@@ -1026,11 +1080,14 @@ export default function JobsPage() {
     ladeAutoAussortiert(autoLimit);
   }, [ladeAutoAussortiert, autoLimit]);
 
-  async function holeZurueck(job) {
+  async function holeZurueck(job, platz = 0) {
     try {
       await postJson("/api/jobs/restore", { hash: job.hash });
       setAutoDismissed((cur) => cur.filter((j) => String(j.hash) !== String(job.hash)));
-      setJobs((cur) => [{ ...job, status: "aktiv" }, ...cur]);
+      setDismissedJobs((cur) => cur.filter((j) => String(j.hash) !== String(job.hash)));
+      // #1368 E1: an den alten Platz (Rueckgaengig) und dorthin scrollen - sonst sucht man die Stelle.
+      setJobs((cur) => wiederEinsetzen(cur, { ...job, status: "aktiv" }, platz));
+      setPendingFocusJobHash(String(job.hash));
       refreshChrome({ quiet: true });
       pushToast("Stelle zurückgeholt — die Rücknahme ist protokolliert.", "success");
     } catch (error) {
@@ -1155,10 +1212,15 @@ export default function JobsPage() {
       // Die Stelle VOR dem Entfernen festhalten — der Rueckgaengig-Knopf
       // im Toast braucht sie noch, und aus der Liste ist sie dann weg.
       const dismissed = jobs.find((j) => String(j.hash) === String(hash));
+      // #1368 E1: die Auswahl rueckt auf die naechste Stelle (in der Reihenfolge, die der Mensch sieht), und
+      // "Rueckgaengig" setzt die Stelle an ihren alten Platz zurueck.
+      const naechste = naechsteNachAussortieren(filteredJobs, hash);
+      const platz = jobs.findIndex((j) => String(j.hash) === String(hash));
       startTransition(() => {
         setJobs((cur) => cur.filter((j) => String(j.hash) !== String(hash)));
         if (dismissed) setDismissedJobs((cur) => [{ ...dismissed, status: "aussortiert" }, ...cur]);
       });
+      if (naechste) setPendingFocusJobHash(naechste);
       refreshChrome({ quiet: true });
       // Reload dismiss reasons so custom reasons appear immediately (#302)
       try {
@@ -1180,7 +1242,7 @@ export default function JobsPage() {
         duration: gelernt || anschluss ? 14000 : 9000,
         action: {
           label: "Rückgängig",
-          onClick: () => holeZurueck(dismissed || { hash }),
+          onClick: () => holeZurueck(dismissed || { hash }, platz),
         },
       });
       setDismissDialog(EMPTY_DISMISS_DIALOG);
@@ -1479,7 +1541,8 @@ export default function JobsPage() {
     ? `Jobsuche läuft${searchJob.progress > 0 ? ` (${Math.round(searchJob.progress)}%)` : ""}`
     : chrome.searchStatus?.last_search
       ? `Aktualisiert ${chrome.searchStatus.days_ago === 0 ? "heute" : chrome.searchStatus.days_ago === 1 ? "gestern" : `vor ${chrome.searchStatus.days_ago} Tagen`}`
-      : "Noch nie gesucht";
+      // #1266 B5: über vorhandenen Stellen nicht „Noch nie gesucht“ (Stellen entstehen auch ohne Suchlauf)
+      : suchStandText({ stellenAnzahl: jobsTotal });
 
   return (
     <div id="page-stellen" className="page active">
@@ -2160,9 +2223,16 @@ export default function JobsPage() {
                       Details bzw. im Menue "Für Claude kopieren". */}
                   <div className="flex flex-wrap items-center gap-2">
                     {job.is_pinned ? <Badge tone="amber"><Pin size={12} className="inline -mt-0.5" /> Angepinnt</Badge> : null}
+                    {/* #1266 B4: EIN Satz statt Kern- und Rahmen-Abzeichen ("Trifft deine Suchbegriffe mittel ·
+                        Entfernung unbekannt"); die Begruendung steht im Titel (lib/stellenKarte.js kartenSatz). */}
                     {(() => {
-                      const k = kernaussage(job);
-                      const abzeichen = <Badge tone={k.ton}>{k.text}</Badge>;
+                      const k = kartenSatz(job);
+                      const abzeichen = (
+                        <Badge tone={k.ton}>
+                          <span data-satz-fach>{k.fach}</span>
+                          {k.rahmen ? <>{" · "}<span data-satz-rahmen>{k.rahmen}</span></> : null}
+                        </Badge>
+                      );
                       return k.urteil ? (
                         <button
                           type="button"
@@ -2177,7 +2247,6 @@ export default function JobsPage() {
                         <span data-kernaussage title={k.titel}>{abzeichen}</span>
                       );
                     })()}
-                    <DaumenAbzeichen marke={job.rahmen_daumen} art={DAUMEN_RAHMEN} />
                     {/* #1301: die Anstellungsform beim Namen — die Farbe des Rands steht nie allein */}
                     {(() => {
                       const form = anstellungsformMarke(job.employment_type);
@@ -2185,6 +2254,8 @@ export default function JobsPage() {
                     })()}
                     {/* #1308: die Sprache der Anzeige, nur wenn sie nicht Deutsch ist */}
                     <SpracheMarke job={job} />
+                    {/* #1444 Wunsch 3: dasselbe Projekt bei anderen Vermittlern */}
+                    <ProjektGruppeHinweis job={job} navigateTo={navigateTo} onOeffnen={() => openDetailDialog(job)} />
                     {/* #154: Bereits-beworben aus den verknuepften Bewerbungen */}
                     {appliedJobHashes.has(job.hash) ? (
                       <button
@@ -2235,7 +2306,7 @@ export default function JobsPage() {
                   </div>
                   <SchonBeworbenHinweis job={job} navigateTo={navigateTo} />
                   {(() => {
-                    const grund = kartenGrund(job, datenguetMarke(job));
+                    const grund = kartenGrund(job, datenguetMarke(job), kartenSatz(job).text);
                     return grund ? (
                       <p data-karten-grund className="text-[13px] text-muted" title={job.muss_tor?.erklaerung || job.muss_tor?.text || ""}>
                         {grund}
@@ -2277,25 +2348,38 @@ export default function JobsPage() {
                     ) : null}
                   </div>
                 </div>
-                <div className="mt-4 flex flex-wrap gap-3 border-t border-white/[0.06] pt-4">
-                  <Button variant={job.is_pinned ? "subtle" : "secondary"} onClick={() => togglePin(job)}>
-                    {job.is_pinned ? <PinOff size={15} /> : <Pin size={15} />}
-                    {job.is_pinned ? "Entpinnen" : "Anpinnen"}
-                  </Button>
+                {/* #1266 B4: EINE Hauptaktion (lib/stellenKarte.js hauptAktion) - gelesen und passend: die
+                    Bewerbung, sonst die Bewertung mit Claude. Alles andere als schlichter Textknopf; "Passt
+                    nicht" ist kein roter Knopf mehr (die Aussortierung laesst sich zuruecknehmen). */}
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4" data-karten-aktionen={hauptAktion(job)}>
+                  {hauptAktion(job) === "bewerben" ? (
+                    <Button data-hauptaktion="ja" onClick={() => openApplicationDialog(job)}>
+                      <Plus size={15} />
+                      {BEWERBUNG_ANLEGEN}
+                    </Button>
+                  ) : null}
                   {/* #1113: zwei Wege, je ein Knopf mit sprechendem Namen —
                       lokal nachrechnen oder gruendlich mit Claude (#1050:
                       das Urteil wird dort gespeichert). */}
                   <PruefenKnoepfe
                     job={job}
+                    haupt={hauptAktion(job) === "bewerten"}
+                    schlicht
                     onLokal={() => showFitAnalysis(job)}
                     onClaude={() => copyPrompt(detailbewertungPrompt(job))}
                   />
-                  <Button onClick={() => openApplicationDialog(job)}>
-                    <Plus size={15} />
-                    {BEWERBUNG_ANLEGEN}
+                  {hauptAktion(job) !== "bewerben" ? (
+                    <Button variant="ghost" onClick={() => openApplicationDialog(job)}>
+                      <Plus size={15} />
+                      {BEWERBUNG_ANLEGEN}
+                    </Button>
+                  ) : null}
+                  <Button variant={job.is_pinned ? "subtle" : "ghost"} onClick={() => togglePin(job)}>
+                    {job.is_pinned ? <PinOff size={15} /> : <Pin size={15} />}
+                    {job.is_pinned ? "Entpinnen" : "Anpinnen"}
                   </Button>
                   {filters.view === "active" ? (
-                    <Button variant="danger" onClick={() => openDismissDialog(job)}>
+                    <Button variant="ghost" data-passt-nicht onClick={() => openDismissDialog(job)}>
                       <EyeOff size={15} />
                       Passt nicht
                     </Button>
@@ -2324,10 +2408,12 @@ export default function JobsPage() {
                         <RotateCcw size={15} />
                         Wiederherstellen
                       </Button>
+                      {/* #1362 P4/P5: Widerspruch zur Bewertung, fehlende Begruendung */}
+                      <div className="basis-full"><AussortierBefund job={job} onGeaendert={() => loadPage({ silent: true })} /></div>
                     </>
                   )}
                   {job.url ? (
-                    <LinkButton href={sichereAdresse(job.url)} target="_blank" rel="noreferrer">
+                    <LinkButton variant="ghost" href={sichereAdresse(job.url)} target="_blank" rel="noreferrer">
                       <ExternalLink size={15} />
                       Anzeige
                     </LinkButton>
@@ -2877,7 +2963,7 @@ export default function JobsPage() {
                 const ziel = zuBewerbung(bewerbungId);
                 if (!ziel) return;
                 schliessen();
-                navigateTo(ziel.seite, { ...ziel.intent, von: selbst });
+                navigateTo(ziel.seite, { ...ziel.intent, von: mitHerkunft(selbst, detailDialog.von) });
               },
               anzeige_oeffnen: () => oeffneAdresse(job.url, "_blank", "noopener,noreferrer"),
             };
@@ -2957,6 +3043,7 @@ export default function JobsPage() {
                   {entfernungText(detailDialog.job) ? (
                     <p className="text-xs text-muted">{entfernungText(detailDialog.job)}</p>
                   ) : null}
+                  <AussortierBefund job={detailDialog.job} onGeaendert={() => loadPage({ silent: true })} />
                   {nichtBelegt(detailDialog.job).length ? (
                     <ul className="mt-1 space-y-0.5 text-xs text-muted" data-testid="herkunft-liste">
                       {nichtBelegt(detailDialog.job).map((e) => (
@@ -3004,6 +3091,7 @@ export default function JobsPage() {
                 {detailDialog.job.is_pinned ? <Badge tone="amber"><Pin size={12} className="inline" /> Angepinnt</Badge> : null}
               </div>
               <SchonBeworbenHinweis job={detailDialog.job} navigateTo={navigateTo} ausfuehrlich />
+              <ProjektGruppeHinweis job={detailDialog.job} navigateTo={navigateTo} />
               {/* #1052: die Begruendung beider Daumen im Klartext, dazu
                   das fachlich Erreichbare als DETAIL. Kein Prozentwert —
                   es gibt weder Ober- noch Untergrenze, und die besten

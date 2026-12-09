@@ -99,6 +99,12 @@ def _lauf(db, job_id: str, params: dict) -> None:
                 auto_aussortierung.nach_suche(db, job_id)  # #1092, Schalter
             except Exception as exc:  # noqa: BLE001 — die Suche war gut
                 logger.warning("Auto-Aussortierung nach der Suche: %s", exc)
+            # #1119: die Regel-Stufen A-C zuletzt (Vorgabe: nur Vorschau und Meldung).
+            from . import stellen_aufraeumen
+            try:
+                stellen_aufraeumen.nach_suche(db, job_id)
+            except Exception as exc:  # noqa: BLE001 — die Suche war gut
+                logger.warning("Aufräumen nach der Suche: %s", exc)
     except Exception as exc:  # noqa: BLE001
         logger.error("Jobsuche fehlgeschlagen (%s): %s", params.get("herkunft"), exc,
                      exc_info=True)

@@ -323,14 +323,13 @@ def test_karte_und_dialog_zeigen_beide_daumen():
     """Sechs Akzeptanzkriterien betreffen die Anzeige — ein Grep auf die
     Datei ist dort kein Beleg, aber ein FEHLENDER Aufruf ist einer."""
     quelle = _ohne_kommentare(JOBS_PAGE.read_text(encoding="utf-8"))
-    # G62 (#1087 C2): auf der Karte ist der Fach-Daumen die Kernaussage
-    # (`kernaussage(job)` liest `fach_daumen`), der Rahmen-Daumen steht
-    # daneben; der Dialog zeigt weiter beide als Abzeichen.
-    assert quelle.count("<DaumenAbzeichen") >= 3, (
-        "Rahmen auf der Karte, beide im Dialog")
-    assert "kernaussage(job)" in quelle and "job.rahmen_daumen" in quelle
+    # G62 (#1087 C2), #1266 B4: auf der Karte stehen beide Daumen in EINEM
+    # Satz (`kartenSatz(job)` liest `fach_daumen` und `rahmen_daumen`); der
+    # Dialog zeigt weiter beide als Abzeichen.
+    assert quelle.count("<DaumenAbzeichen") >= 2, "beide im Dialog"
+    assert "kartenSatz(job)" in quelle
     lib = (JOBS_PAGE.parent.parent / "lib" / "stellenKarte.js").read_text(encoding="utf-8")
-    assert "job?.fach_daumen" in lib
+    assert "job?.fach_daumen" in lib and "job?.rahmen_daumen" in lib
     assert "detailDialog.job.fach_daumen" in quelle
     assert "detailDialog.job.rahmen_daumen" in quelle
 

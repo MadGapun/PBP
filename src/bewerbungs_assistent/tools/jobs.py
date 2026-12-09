@@ -400,6 +400,13 @@ def _maybe_auto_dismiss_after_search(db, job_id: str) -> None:
         import logging as _log
         _log.getLogger("bewerbungs_assistent.tools.jobs").warning(
             "Auto-Aussortierung nach der Suche fehlgeschlagen: %s", exc)
+    try:  # #1119: die Regel-Stufen danach, Vorgabe nur Vorschau
+        from ..services import stellen_aufraeumen
+        stellen_aufraeumen.nach_suche(db, job_id)
+    except Exception as exc:  # nicht fatal — die Suche selbst war gut
+        import logging as _log
+        _log.getLogger("bewerbungs_assistent.tools.jobs").warning(
+            "Aufräumen nach der Suche fehlgeschlagen: %s", exc)
 
 
 def _regeln_nach_uebernahme(db, ergebnis: dict, hashes: list) -> None:
@@ -783,7 +790,8 @@ def register(mcp, db, logger):
         # #695: Existenz-Guard — vorher meldete das Tool bei unbekanntem Hash
         # "aussortiert"/"als_passend_markiert" und zaehlte sogar die
         # Ablehnungs-Statistik hoch (Phantom-Eintraege im Lerneffekt).
-        if not db.get_job(job_hash):
+        _vorher = db.get_job(job_hash)
+        if not _vorher:
             return {"fehler": "Stelle nicht gefunden. "
                               "Prüfe den Hash mit stellen_anzeigen()."}
 
@@ -795,6 +803,12 @@ def register(mcp, db, logger):
             fehlt = _begruendung_fehlt(reason_list, begruendung)
             if fehlt:
                 return fehlt
+            # 1.9.0-beta.2 (#1362 P5): schon aussortiert, dieselben Gruende, eine
+            # Begruendung dazu -> nur nachtragen. Herkunft und Zeitpunkt bleiben.
+            from ..services import aussortier_protokoll as _ap
+            if (not _vorher.get("is_active") and (begruendung or "").strip()
+                    and set(_ap._kerne(_vorher.get("dismiss_reason"))) == set(reason_list)):
+                return _ap.begruendung_nachtragen(db, job_hash, begruendung)
 
             ctx = _apply_dismiss_with_lifecycle(job_hash, reason_list, collect_hints=True,
                                                 notiz=(begruendung or "").strip())
@@ -902,6 +916,9 @@ def register(mcp, db, logger):
             "status": "gespeichert",
             "urteil": urteil.strip().upper(),
             "grundlage": grundlage or "detailanalyse",
+            # #1265 A10 (#1200): "Wo finde ich es?"
+            "dashboard_link": _dashboard_link("stellen", job_hash),
+            "wo_im_dashboard": "Stellen › diese Stelle (die Bewertung steht an der Karte)",
             "hinweis": ("Der Befund hängt jetzt an der Stelle und "
                         "erscheint in der Trefferliste. Ändert sich dein "
                         "Profil, wird er als möglicherweise überholt "
@@ -956,7 +973,8 @@ def register(mcp, db, logger):
 
     @mcp.tool()
     def aussortier_protokoll(zeitfenster: str = "7tage", limit: int = 50,
-                             herkunft: str = "") -> dict:
+                             herkunft: str = "",
+                             nur_ohne_begruendung: bool = False) -> dict:
         """Was wurde wann und von wem aussortiert (#1010).
 
         Der Rückholweg für einen Verklicker. Rückholen ging schon
@@ -973,6 +991,7 @@ def register(mcp, db, logger):
             zeitfenster: 'heute', '7tage' (Standard), '30tage' oder 'alle'.
             limit: höchstens so viele Zeilen (Standard 50).
             herkunft: '' für beide, 'ich' oder 'automatik'.
+            nur_ohne_begruendung: nur „sonstiges“ ohne Begründung (zum Nachtragen).
 
         Stellen aus der Zeit vor v1.7.64 tragen keinen Zeitpunkt. Sie
         werden als solche ausgewiesen und erscheinen nur bei
@@ -981,7 +1000,8 @@ def register(mcp, db, logger):
         """
         from ..services import aussortier_protokoll as _protokoll
         befund = _protokoll.eintraege(db, zeitfenster=zeitfenster,
-                                      limit=limit, herkunft_filter=herkunft)
+                                      limit=limit, herkunft_filter=herkunft,
+                                      nur_ohne_begruendung=nur_ohne_begruendung)
         if "fehler" not in befund:
             befund["naechster_schritt"] = (
                 "Zurückholen mit stelle_reaktivieren(job_hash).")
@@ -1032,7 +1052,11 @@ def register(mcp, db, logger):
         # Aussortieren ohne Rueckfrage hat den Preis, dass eine zu
         # scharfe Regel niemandem auffaellt — ausser der Nutzer holt die
         # Stelle zurueck. Genau dann gehoert es protokolliert.
-        war_automatik = alter_grund.startswith("auto:")
+        # #1395: die gespeicherte Herkunft, nicht nur das Praefix - die lokale
+        # KI schreibt `profil_match_negativ` ohne `auto:` und legt die Herkunft
+        # `automatik` getrennt ab; ihr Lernsignal ging sonst verloren.
+        from ..services.aussortier_protokoll import herkunft as _herkunft
+        war_automatik = _herkunft(job_before) == "automatik"
         if war_automatik:
             try:
                 db.add_activity_event({
@@ -1208,8 +1232,8 @@ def register(mcp, db, logger):
         gruende: list[str] = None,
         dry_run: bool = True,
         # Filter (alle optional, kombinierbar mit AND-Logik)
-        min_score: int = None,
-        max_score: int = None,
+        min_score: float = None,
+        max_score: float = None,
         min_alter_tage: int = None,
         max_alter_tage: int = None,
         quelle: str = "",
@@ -1221,6 +1245,7 @@ def register(mcp, db, logger):
         beschreibung_enthaelt: list[str] = None,
         sprache: list[str] = None,
         begruendung: str = "",
+        aufraeumen: bool = False,
     ) -> dict:
         """Bewertet mehrere aktive Stellen auf einmal anhand von Filtern (#514).
 
@@ -1251,7 +1276,7 @@ def register(mcp, db, logger):
             begruendung: Freitext (Pflicht bei 'sonstiges').
             dry_run: bei True (Default) wird NICHTS verändert, nur Preview.
                 Bei False: alle Treffer werden tatsächlich bewertet.
-            min_score / max_score: Score-Bereich (None = unbegrenzt)
+            min_score / max_score: Punkte wie in stellen_anzeigen, Kommazahl erlaubt
             min_alter_tage / max_alter_tage: relativ zu found_at
             quelle: Quelle als String (z.B. 'bundesagentur')
             firma: Firmenname (case-insensitive Substring-Match)
@@ -1264,6 +1289,9 @@ def register(mcp, db, logger):
                 wenig Text; nur getroffen, wenn genannt).
             max_treffer: harter Cap auf die Anzahl Treffer (0 = kein Limit).
                 Sinnvoll wenn man nicht sicher ist wie weit der Filter trifft.
+            aufraeumen: True = statt der Filter die Regeln nach der Suche
+                (Rahmen belegt verletzt, dieselbe Anzeige, kein Pflichtbegriff),
+                je Stelle ihr eigener Grund; dazu prompt_lesen für den Rest.
 
         v1.7.0-beta.74 (#646): Wall-Clock-Budget von 90 Sekunden. Falls
         ein Lauf länger braucht (z.B. weil _run_auto_refetch_descriptions
@@ -1306,6 +1334,14 @@ def register(mcp, db, logger):
                 ),
             }
 
+        # 1.9.0-beta.2 (#1119): die Regel-Stufen A-C statt der Filter, Vorschau zuerst.
+        if aufraeumen:
+            if bewertung != "passt_nicht":
+                return {"fehler": "aufraeumen gibt es nur mit bewertung='passt_nicht'."}
+            from ..services import stellen_aufraeumen
+            return stellen_aufraeumen.lauf(db, dry_run=dry_run, herkunft="claude",
+                                           max_treffer=max(0, int(max_treffer or 0)))
+
         # 1) Bewertung validieren
         if bewertung not in ("passt", "passt_nicht"):
             return {"fehler": "Ungültige Bewertung. Nutze 'passt' oder 'passt_nicht'."}
@@ -1336,14 +1372,11 @@ def register(mcp, db, logger):
                 else:
                     candidates = [j for j in candidates
                                   if q_lc in (j.get("source") or "").lower()]
-            if min_score is not None and min_score > 0:
-                candidates = [j for j in candidates if int(j.get("score") or 0) >= min_score]
         else:
             db_filters = {}
             if quelle:
                 db_filters["source"] = quelle
-            if min_score is not None and min_score > 0:
-                db_filters["min_score"] = min_score
+            # #1052: kein Vorfilter auf den gespeicherten Wert - die Grenze gilt fuer die Punkte (unten).
             # v1.6.5 (#556): Gleiche aktiv-Definition wie stellen_anzeigen —
             # Blacklist-gefilterte Stellen sollen nicht doppelt von einer
             # Bulk-Aussortierung beruehrt werden.
@@ -1380,6 +1413,10 @@ def register(mcp, db, logger):
         if _budget_left() <= 0:
             return _timeout_result("db_load")
 
+        # #1052: dieselbe Zahl wie stellen_anzeigen und firma_kontext (Punkte mit den Begriffs-Reglern).
+        from ..services import punkte as _punkte_b
+        if "min_score" in bedingungen or "max_score" in bedingungen:
+            _punkte_b.anreichern(db, candidates)
         matched = _sf.filtern(candidates, bedingungen)
         if max_treffer and max_treffer > 0:
             matched = matched[:max_treffer]
@@ -1391,7 +1428,8 @@ def register(mcp, db, logger):
                     "hash": (j.get("hash") or "")[:12],
                     "title": j.get("title"),
                     "company": j.get("company"),
-                    "score": j.get("score"),
+                    "score": (j["punkte"] if j.get("punkte") is not None
+                              else _punkte_b.fuer_gespeichert(db, j)),
                     "source": j.get("source"),
                     "found_at": (j.get("found_at") or "")[:10],
                 }
@@ -1518,12 +1556,18 @@ def register(mcp, db, logger):
             }
         if hinweise:
             result["hinweise"] = hinweise
+        # #1368: ein abschliessendes Werkzeug nennt den naechsten Schritt - aus derselben Rechnung wie das Dashboard.
+        try:
+            from ..services import workspace_service as _ws_bulk
+            result["naechster_schritt"] = _ws_bulk.naechster_schritt(db)["text"]
+        except Exception:  # noqa: BLE001 - die Bewertung steht schon
+            result["naechster_schritt"] = "Die übrigen Stellen sichten: stellen_anzeigen()."
         return result
 
     @mcp.tool()
     def stellen_anzeigen(
         filter: str = "aktiv",
-        min_score: int = 0,
+        min_score: float = 0,
         quelle: str = "",
         seite: int = 1,
         pro_seite: int = 20,
@@ -1869,7 +1913,7 @@ def register(mcp, db, logger):
             if quelle:
                 _filter_woerter.append(f"Quelle „{quelle}“")
             if min_score > 0:
-                _filter_woerter.append(f"mindestens {min_score} Punkte")
+                _filter_woerter.append(f"mindestens {float(min_score):g} Punkte".replace(".", ","))
             if max_alter_tage > 0:
                 _filter_woerter.append(f"nicht älter als {max_alter_tage} Tage")
             if seit:
@@ -1937,6 +1981,9 @@ def register(mcp, db, logger):
         # richtet sich weiter nach dem Wert samt Rahmen (#1082).
         from ..services import punkte as _punkte
         _punkte.anreichern(db, page_jobs)
+        # #1444 Wunsch 3: dasselbe Projekt bei anderen Vermittlern - einmal je Seite.
+        from ..services import projekt_gruppen as _pgr
+        _pgr.anreichern(db, page_jobs)
         # #1316: Notizen als Zaehler - EINE Abfrage fuer die ganze Seite.
         try:
             from ..services import stellen_notizen as _sn
@@ -2091,6 +2138,8 @@ def register(mcp, db, logger):
             _quellen = _sq.uebersicht(db, j)
             if _quellen:
                 entry["quellen"] = _quellen
+            if j.get("projekt_gruppe"):  # #1444 Wunsch 3
+                entry["projekt_gruppe"] = j["projekt_gruppe"]
 
             # #180: Warnung wenn Beschreibung fehlt (Score unsicher)
             desc = j.get("description") or ""
@@ -3909,6 +3958,7 @@ def register(mcp, db, logger):
 
         angelegt, uebersprungen = [], []
         vorschau_hashes = set()     # #1187: was die Vorschau in diesem Aufruf schon "angelegt" hat
+        _krit_li = []               # #1288: Kriterien der harten Grenzen, einmal je Lauf
 
         def _skip(eintrag, grund, detail=""):
             trichter["uebersprungen"] += 1
@@ -3997,6 +4047,18 @@ def register(mcp, db, logger):
                     if res.get(_feld):
                         _eintrag[_schl] = res[_feld]
                         trichter[_schl] = trichter.get(_schl, 0) + 1
+                if not dry_run:
+                    # #1288: dieselben harten Grenzen wie in browser_treffer_uebernehmen und im Abgleich.
+                    if not _krit_li:
+                        from ..services import scoring_kriterien as _sk_li
+                        try:
+                            _krit_li.append(_sk_li.fuer_scoring(db))
+                        except Exception:  # noqa: BLE001
+                            _krit_li.append({})
+                    _einordnung = _bu_m.einordnen_nach_anlage(db, res["hash"], criteria=_krit_li[0])
+                    _eintrag.update(_einordnung)
+                    if _einordnung.get("aussortiert"):
+                        trichter["an_grenze_aussortiert"] = trichter.get("an_grenze_aussortiert", 0) + 1
                 angelegt.append(_eintrag)
             elif res.get("warnung"):
                 # #1046: der Zustand der vorhandenen Stelle statt der Stufe,
@@ -4026,6 +4088,10 @@ def register(mcp, db, logger):
             "angelegt": angelegt[:25],
             "uebersprungen": uebersprungen[:25],
         }
+        if not dry_run:
+            # #1367 P6 / #1368: auch dieser Lauf fuehrt zum Sichten.
+            from ..services import browser_uebernahme as _bu_schritt
+            ergebnis.update(_bu_schritt.sichten_schritt(db, angelegt, trichter))
         if dry_run:
             ergebnis["hinweis"] = (
                 "Vorschau. Erneut mit dry_run=False aufrufen, um die "
@@ -4066,15 +4132,16 @@ def register(mcp, db, logger):
         werden verstanden), `anstellungsart` (festanstellung | freelance | zeitarbeit | praktikum | werkstudent |
         ausbildung; ohne Angabe erkennt PBP sie aus Portal und Titel), `kontakt_name`,
         `kontakt_email`, `kontakt_telefon`, `urteil` (EMPFOHLEN | BEDINGT | NICHT_EMPFOHLEN) mit
-        `urteil_begruendung` — ein Hinweis an der Stelle, kein Filter; ohne gelesenen Volltext wird
-        keine Bewertung gespeichert — und `aussortieren_grund` (ein Wert aus der Liste der
+        `urteil_begruendung` — ohne gelesenen Volltext wird keine Bewertung gespeichert;
+        NICHT_EMPFOHLEN sortiert aus — und `aussortieren_grund` (ein Wert aus der Liste der
         Ablehnungsgründe): nach dem Lesen offensichtlich fachfremd oder geschlossen. Die Stelle wird
         angelegt und gleich aussortiert, mit diesem Grund und der Herkunft „von Claude“: der nächste
         Lauf liest sie nicht noch einmal, und der Mensch findet sie unter Stellen › Aussortiert
         wieder und holt sie mit einem Klick zurück.
 
-        Der Lauf wird VERBUCHT (Langzeit-Auswertung der Quellen), auch ohne eine einzige Anlage.
-        Die Stellen stehen danach im Dashboard unter „Stellen zu prüfen“.
+        **Harte Grenzen** (Entfernung, Vertragsform, belegtes Gehalt; dieselben wie im Abgleich)
+        sortieren gleich aus; fachlich EMPFOHLEN/BEDINGT bleibt die Stelle als Grenzfall sichtbar.
+        Der Lauf wird VERBUCHT, auch ohne Anlage; `naechster_schritt` führt zum Sichten.
 
         Args:
             quelle: Schlüssel der Quelle ('stepstone', 'xing', 'indeed', 'google_jobs', 'heise_jobs',
@@ -4121,6 +4188,16 @@ def register(mcp, db, logger):
         vorschau_hashes = set()
         vorschau_jobs = []          # #1204: was die Vorschau bisher als "wuerde angelegt" gezaehlt hat (Stufe B der Anlage)
         kanon_vorschau = []         # der Firmen-Kanon, einmal je Lauf (#1080) - eine Liste, damit auch "kein Kanon" gemerkt wird
+        _krit_merker = []           # #1288: die Kriterien der harten Grenzen, einmal je Lauf
+
+        def _krit_lauf():
+            if not _krit_merker:
+                from ..services import scoring_kriterien as _sk_lauf
+                try:
+                    _krit_merker.append(_sk_lauf.fuer_scoring(db))
+                except Exception:  # noqa: BLE001 - ohne Kriterien keine harte Grenze
+                    _krit_merker.append({})
+            return _krit_merker[0]
 
         def _skip(eintrag, grund, detail="", **extra):
             trichter["uebersprungen"] += 1
@@ -4223,20 +4300,18 @@ def register(mcp, db, logger):
                         except Exception as exc:  # noqa: BLE001 - ein Urteil kippt keine Anlage
                             eintrag["urteil_nicht_gespeichert"] = str(exc)[:120]
                 grund_roh = str(e.get("aussortieren_grund") or "").strip()
-                if grund_roh and not dry_run:
-                    geprueft = _gruende_pruefen(grund_roh)
-                    gruende = geprueft.get("gruende") or []
-                    if not gruende:
-                        # #1297: ein abgeschalteter oder unbekannter Grund wird nicht umgedeutet.
-                        eintrag["aussortieren_fehlgeschlagen"] = geprueft.get("fehler", "")[:160]
-                    else:
-                        try:
-                            from ..services import aussortieren as _aus
-                            _aus.aussortieren(db, res["hash"], gruende, collect_hints=False, herkunft="claude")
-                            eintrag["aussortiert"] = {"gruende": gruende, "herkunft": "claude"}
-                            trichter["nach_lesen_aussortiert"] += 1
-                        except Exception as exc:  # noqa: BLE001
-                            eintrag["aussortieren_fehlgeschlagen"] = str(exc)[:120]
+                if not dry_run:
+                    # #1288: dieselbe Regel wie der Abgleich - ein Grund von Claude, sonst eine harte Grenze, sonst
+                    # eine gelesene Bewertung NICHT_EMPFOHLEN. Aktiv bleibt nur, was keine davon trifft.
+                    _einordnung = _bu.einordnen_nach_anlage(
+                        db, res["hash"], urteil=eintrag.get("urteil", ""), grund_roh=grund_roh,
+                        begruendung=str(e.get("urteil_begruendung") or ""), criteria=_krit_lauf())
+                    eintrag.update(_einordnung)
+                    if _einordnung.get("aussortiert"):
+                        _warum = _einordnung.get("aussortiert_weil")
+                        trichter["nach_lesen_aussortiert" if _warum != "harte_grenze" else "an_grenze_aussortiert"] += 1
+                        if _einordnung.get("grenzfall"):
+                            trichter["grenzfaelle"] += 1
                 angelegt.append(eintrag)
             elif res.get("warnung") == "google_original_fehlt" or res.get("status") == "nicht_angelegt":
                 _skip(e, res.get("warnung") or "abgewiesen", res.get("nachricht") or "",
@@ -4265,15 +4340,14 @@ def register(mcp, db, logger):
         }
         if dry_run:
             ergebnis["hinweis"] = "Vorschau. Erneut mit dry_run=False aufrufen: legt an und verbucht den Lauf."
-        elif trichter["angelegt"]:
-            ergebnis["naechster_schritt"] = (
-                f"{trichter['angelegt']} Stelle(n) stehen in PBP: Dashboard › Stellen zu prüfen, oder in der Liste "
-                "'Prüfstand: nur ungeprüfte'. Ohne Volltext: stellenbeschreibung_nachladen. Was du nach dem Lesen "
-                "aussortiert hast, steht unter Stellen › Aussortiert („von Claude“) und lässt sich zurückholen.")
-        elif trichter["uebersprungen"]:
-            ergebnis["hinweis"] = (
-                f"Keine Stelle angelegt — {trichter['uebersprungen']} nicht übernommen. Die Gründe stehen im Trichter; "
-                "das ist ein Ergebnis, kein Ausfall.")
+        else:
+            # #1367 P6: der Weg fuehrt direkt zum Sichten - mit Zahl und Link in die Liste (die neuesten oben), dazu
+            # die Grenzfaelle (#1288). Auch ohne Anlage steht ein naechster Schritt da (#1368, Waechter).
+            ergebnis.update(_bu.sichten_schritt(db, angelegt, trichter))
+            if not trichter["angelegt"] and trichter["uebersprungen"]:
+                ergebnis["hinweis"] = (
+                    f"Keine Stelle angelegt — {trichter['uebersprungen']} nicht übernommen. Die Gründe stehen im "
+                    "Trichter; das ist ein Ergebnis, kein Ausfall.")
         if not dry_run:  # #1307: eigene Regeln auf die angelegten Stellen (Antwort: "eigene_regeln")
             _regeln_nach_uebernahme(db, ergebnis, [a.get("hash") for a in angelegt])
         return ergebnis
@@ -5666,6 +5740,21 @@ def register(mcp, db, logger):
             profil_kompetenzen=_kompetenzen)
         if _gespeichert:
             result["gespeicherte_analyse"] = _gespeichert
+        else:
+            # #1265 A5 (#1200): ohne gespeicherte Bewertung blieb die Stelle nach
+            # dem Gespraech "nicht beurteilt", obwohl sie gerade gelesen wurde.
+            result["bewertung_festhalten"] = (
+                "Noch keine Bewertung gespeichert. Hast du Anzeige und Profil gelesen: "
+                f"stelle_urteil_speichern(job_hash='{job_hash}', urteil=..., begruendung=...) "
+                "— sonst steht die Stelle weiter als „nicht beurteilt“ in der Liste.")
+        # 1.9.0-beta.2 (#1362 P4): aussortiert, aber die Bewertung sagt EMPFOHLEN/BEDINGT.
+        from ..services.aussortier_protokoll import widerspruch as _widerspruch
+        _w = _widerspruch(job_dict)
+        if _w:
+            result["widerspruch_aussortiert"] = {
+                **_w, "naechster_schritt": (
+                    "Mit dem Menschen klären: zurückholen (stelle_reaktivieren) oder die "
+                    "Bewertung anpassen (stelle_urteil_speichern).")}
         # 1.9.0 (#1434): die Reisebereitschaft als Rahmenzeile, wie Entfernung
         # und Gehalt. Bis 1.8 kannte die Analyse sie nicht, und die KI legte
         # den Reiseanteil der Anzeige nach eigenem Ermessen aus.
@@ -6817,8 +6906,8 @@ def register(mcp, db, logger):
                                 "job_hash": jh[-12:]})
                 _apply("INSERT OR IGNORE INTO application_jobs "
                        "(id, application_id, job_hash, is_primary, added_at) "
-                       "VALUES (?, ?, ?, 1, datetime('now'))",
-                       (_gen_id(), aid, jh))
+                       "VALUES (?, ?, ?, 1, ?)",
+                       (_gen_id(), aid, jh, _uhr.jetzt()))
                 continue
 
             if not links:
@@ -6830,15 +6919,15 @@ def register(mcp, db, logger):
             if not jh:
                 changes.append({**basis, "fall": "job_hash_leer",
                                 "job_hash_neu": primaer[-12:]})
-                _apply("UPDATE applications SET job_hash=?, updated_at=datetime('now') "
-                       "WHERE id=?", (primaer, aid))
+                _apply("UPDATE applications SET job_hash=?, updated_at=? "
+                       "WHERE id=?", (primaer, _uhr.jetzt(), aid))
             elif jh != primaer:
                 changes.append({**basis, "fall": "divergenz",
                                 "job_hash_alt": jh[-12:],
                                 "job_hash_neu": primaer[-12:],
                                 "hinweis": "Junction ist führend"})
-                _apply("UPDATE applications SET job_hash=?, updated_at=datetime('now') "
-                       "WHERE id=?", (primaer, aid))
+                _apply("UPDATE applications SET job_hash=?, updated_at=? "
+                       "WHERE id=?", (primaer, _uhr.jetzt(), aid))
 
             # Genau EIN is_primary erzwingen
             anzahl_primaer = sum(1 for l in links if l["is_primary"])

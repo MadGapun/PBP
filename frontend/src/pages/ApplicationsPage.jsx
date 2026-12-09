@@ -2,7 +2,7 @@
 import { bestaetigen } from "@/lib/bestaetigung";
 import { uploadMeldung } from "@/lib/mailErkannt";
 import { lokalesDatum } from "@/lib/lokaleZeit";
-import { Briefcase, Calendar, CalendarClock, Check, Download, ExternalLink, FileText, GraduationCap, Link2, Mail, MessageSquareReply, Pencil, PenLine, Plus, Search, Send, Trash2, Upload, Video, Workflow, X } from "lucide-react";
+import { Briefcase, Calendar, CalendarClock, Check, Copy, Download, ExternalLink, FileText, GraduationCap, Link2, Mail, MessageSquareReply, Pencil, PenLine, Plus, Search, Send, Trash2, Upload, Video, Workflow, X } from "lucide-react";
 import { startTransition, useDeferredValue, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Archive } from "lucide-react";
 
@@ -45,7 +45,7 @@ import { ANSTELLUNGSFORM_TEXT, STELLENART_FILTER_OPTIONEN, anstellungsformMarke,
 import { werkzeugAufruf } from "@/lib/promptAufloesung";
 import AdaptiveHintBanner from "@/components/AdaptiveHintBanner";
 import MitClaude from "@/components/MitClaude";
-import { KONTAKTROLLEN, bewerbungsartText, kontaktrolleText, klartext, quelleText } from "@/lib/anzeige";
+import { KONTAKTROLLEN, bewerbungsartText, kontaktrolleText, klartext, nachfassArt, quelleText } from "@/lib/anzeige";
 import { VORSCHAU_ZEILEN, alleAufgabenText } from "@/lib/arbeitsliste";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
 import InlineJobDetailModal from "@/components/InlineJobDetailModal";
@@ -76,6 +76,7 @@ const RESEARCH_LABELS = {
   gehalt: "Gehalt",
   markt: "Markt-Trends",
   fit: "Fit-Analyse",
+  interview: "Gesprächsvorbereitung",
   allgemein: "Allgemein",
 };
 
@@ -394,6 +395,25 @@ export default function ApplicationsPage() {
       // Zwischenablage, steht der Text im Fenster zum Selbstkopieren.
       await copyPrompt(resolved?.prompt || "", {
         erfolg: `Interview-Vorbereitung für „${application?.title || "die Stelle"}“ kopiert — jetzt in Claude Desktop einfügen (Strg+V).`,
+      });
+    } catch (err) {
+      pushToast(`Anleitung konnte nicht geladen werden: ${err.message}`, "danger");
+    }
+  }
+
+  // #1419 B1.2: das Uebungsgespraech aus der Bewerbung - dasselbe Muster wie
+  // die Interview-Vorbereitung darueber. Die Kennung sorgt dafuer, dass
+  // Claude genau diese Bewerbung liest und nicht erst nachfragt.
+  async function uebungsgespraechKopieren(application) {
+    try {
+      const params = new URLSearchParams({
+        stelle: application?.title || "",
+        firma: application?.company || "",
+        bewerbung_id: application?.id || "",
+      });
+      const resolved = await api(`/api/workflow-prompt/interview_simulation?${params}`);
+      await copyPrompt(resolved?.prompt || "", {
+        erfolg: `Übungsgespräch für „${application?.title || "die Stelle"}“ kopiert — jetzt in Claude Desktop einfügen (Strg+V).`,
       });
     } catch (err) {
       pushToast(`Anleitung konnte nicht geladen werden: ${err.message}`, "danger");
@@ -862,9 +882,13 @@ export default function ApplicationsPage() {
       )}
       <div className="mb-6 flex items-baseline justify-end gap-4">
         <div className="flex gap-2">
-          <LinkButton size="sm" href={apiUrl("/api/cv/export/docx")} target="_blank" rel="noreferrer">
+          {/* #1266 B6: „CV als DOCX“ stand ohne Bezug zu einer Bewerbung neben „Bewerbung anlegen“. Es ist der allgemeine
+              Lebenslauf aus dem Profil; die angepasste Fassung entsteht in der Bewerbung. */}
+          <LinkButton size="sm" variant="ghost" href={apiUrl("/api/cv/export/docx")} target="_blank" rel="noreferrer"
+            data-lebenslauf-allgemein
+            title="Dein allgemeiner Lebenslauf aus dem Profil als Word-Datei, nicht an eine Stelle angepasst. Die angepasste Fassung entsteht in der Bewerbung (Weg-Leiste: „Lebenslauf“).">
             <Download size={14} />
-            CV als DOCX
+            Allgemeiner Lebenslauf (Word)
           </LinkButton>
           <Button size="sm" onClick={() => setCreateDialog({ open: true, draft: EMPTY_APPLICATION })}>
             <Plus size={14} />
@@ -1025,7 +1049,7 @@ export default function ApplicationsPage() {
                 {followUps.slice(0, Math.max(0, VORSCHAU_ZEILEN - upcomingMeetings.length)).map((followUp) => (
                   <div
                     key={followUp.id}
-                    title={`${followUp.title} — ${followUp.company}`}
+                    title={`${nachfassArt(followUp.follow_up_type)}: ${followUp.title} — ${followUp.company}`}
                     onClick={() => openTimeline({ id: followUp.application_id })}
                     className={cn(
                       "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm cursor-pointer transition-colors min-w-0",
@@ -1035,7 +1059,10 @@ export default function ApplicationsPage() {
                     )}
                   >
                     <CalendarClock size={14} className={cn("shrink-0", followUp.faellig ? "text-coral" : "text-muted")} />
-                    <span className="flex-1 min-w-0 truncate text-ink font-medium">{followUp.title} — {followUp.company}</span>
+                    {/* #1266 B6: die Zeile sagt, WAS fällig ist (vorher nur Stelle, Firma und „Fällig“) */}
+                    <span className="flex-1 min-w-0 truncate text-ink font-medium" data-offene-aktion-art>
+                      <span className="text-muted">{nachfassArt(followUp.follow_up_type)}:</span> {followUp.title} — {followUp.company}
+                    </span>
                     <span className="shrink-0 text-xs text-muted">{formatDate(followUp.scheduled_date)}</span>
                     <Badge tone={followUp.faellig ? "danger" : "sky"}>{followUp.faellig ? "Fällig" : "Geplant"}</Badge>
                     {/* #665 (D18): Direkt-Abhaken ohne Umweg */}
@@ -1094,12 +1121,16 @@ export default function ApplicationsPage() {
                     <div className="flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge tone={statusTone(application.status)}>{application.status || "offen"}</Badge>
-                        {/* #171: Klickbare ID */}
+                        {/* #171: die Kennung zum Kopieren (für den Chat mit Claude). #1266 B6: als Symbol - die achtstellige
+                            Zeichenfolge bedeutete auf der Karte nichts und stand vor Datum und Stand. */}
                         <button
-                          className="font-mono text-xs text-muted hover:text-sky cursor-pointer transition-colors"
-                          title={`ID: ${application.id} — Klicken zum Kopieren`}
-                          onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(application.id); pushToast(`ID ${application.id.slice(0,8)} kopiert`, "success"); }}
-                        >{application.id?.slice(0, 8)}</button>
+                          type="button"
+                          data-kennung-kopieren
+                          className="rounded p-0.5 text-muted hover:text-sky cursor-pointer transition-colors"
+                          aria-label="Kennung dieser Bewerbung kopieren"
+                          title={`Kennung kopieren (${application.id?.slice(0, 8)}) — damit Claude im Chat genau diese Bewerbung findet`}
+                          onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(application.id); pushToast(`Kennung ${application.id.slice(0,8)} kopiert`, "success"); }}
+                        ><Copy size={12} /></button>
                         <span className="text-xs font-medium text-muted">{formatDate(application.applied_at)}</span>
                         {application.applied_at && (() => {
                           const days = Math.floor((Date.now() - Date.parse(application.applied_at)) / 86400000);
@@ -1190,6 +1221,15 @@ export default function ApplicationsPage() {
                           <MitClaude>Interview-Vorbereitung</MitClaude>
                         </Button>
                       )}
+                      {["interview", "zweitgespraech"].includes(application.status) && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => uebungsgespraechKopieren(application)}
+                          title="Anleitung für ein Übungsgespräch zu dieser Bewerbung kopieren und in Claude Desktop einfügen — Claude stellt die Fragen wie im echten Gespräch"
+                        >
+                          <MitClaude>Übungsgespräch</MitClaude>
+                        </Button>
+                      )}
                       {application.url && (
                         <a href={sichereAdresse(application.url)} target="_blank" rel="noopener noreferrer">
                           <Button variant="secondary" type="button" onClick={(e) => e.stopPropagation()}>
@@ -1278,7 +1318,8 @@ export default function ApplicationsPage() {
             anschreiben: () => unterlagenKopieren(app, "anschreiben"),
             beworben_eintragen: () => updateStatus(app.id, "beworben", { reloadTimeline: true }),
             gespraech_vorbereiten: () => interviewVorbereitungKopieren(app),
-            nachfassen: () => copyPrompt(`Schreibe mir eine kurze, freundliche Nachfass-Mail zu meiner Bewerbung „${app.title}“ bei ${app.company}. Lies vorher die Bewerbung mit bewerbung_details (ID ${id8}): den letzten Stand, den Ansprechpartner und wann ich mich beworben habe.`),
+            uebungsgespraech: () => uebungsgespraechKopieren(app),
+            nachfassen: () => copyPrompt(`Schreibe mir eine kurze, freundliche Nachfass-Mail zu meiner Bewerbung „${app.title}“ bei ${app.company}. Lies vorher die Bewerbung mit bewerbung_details (ID ${id8}): den letzten Stand, den Ansprechpartner und wann ich mich beworben habe. Wenn ich sage, dass die Mail raus ist: halte es mit bewerbung_notiz(bewerbung_id='${app.id}', notiz='Nachfass-Mail gesendet', art='nachfrage') fest — das schließt die Nachfass-Erinnerung.`),
             angebot_pruefen: () => copyPrompt(`Prüfe mit mir das Angebot zu meiner Bewerbung „${app.title}“ bei ${app.company}. Lies vorher die Bewerbung mit bewerbung_details (ID ${id8}) und vergleiche es mit meinen Gehaltsvorstellungen und Suchkriterien — ich entscheide.`),
             aus_absage_lernen: () => copyPrompt(`Hilf mir, aus der Absage zu meiner Bewerbung „${app.title}“ bei ${app.company} zu lernen. Lies die Bewerbung mit bewerbung_details (ID ${id8}) und sag mir ehrlich, was ich beim nächsten Mal anders machen könnte.`),
           };
@@ -1329,6 +1370,16 @@ export default function ApplicationsPage() {
                     <MitClaude size={14}>Interview-Vorbereitung</MitClaude>
                   </Button>
                 )}
+                {["interview", "zweitgespraech"].includes(timelineDialog.entry?.application?.status) && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => uebungsgespraechKopieren(timelineDialog.entry?.application)}
+                    title="Anleitung für ein Übungsgespräch zu dieser Bewerbung kopieren und in Claude Desktop einfügen"
+                  >
+                    <MitClaude size={14}>Übungsgespräch</MitClaude>
+                  </Button>
+                )}
                 <LinkButton
                   size="sm"
                   href={`/api/application/${appId}/timeline/print`}
@@ -1375,16 +1426,20 @@ export default function ApplicationsPage() {
                     <p className="text-xs font-bold uppercase tracking-[0.2em] text-muted">Bewerbung</p>
                     {/* #171: Klickbare IDs */}
                     <button
-                      className="font-mono text-xs text-muted hover:text-sky cursor-pointer"
-                      title={`Bewerbung-ID: ${app.id}`}
-                      onClick={() => { navigator.clipboard.writeText(app.id); pushToast(`ID ${app.id?.slice(0,8)} kopiert`, "success"); }}
-                    >{app.id?.slice(0, 8)}</button>
+                      type="button"
+                      data-kennung-kopieren
+                      className="rounded p-0.5 text-muted hover:text-sky cursor-pointer"
+                      aria-label="Kennung dieser Bewerbung kopieren"
+                      title={`Kennung kopieren (${app.id?.slice(0, 8)}) — damit Claude im Chat genau diese Bewerbung findet`}
+                      onClick={() => { navigator.clipboard.writeText(app.id); pushToast(`Kennung ${app.id?.slice(0,8)} kopiert`, "success"); }}
+                    ><Copy size={12} /></button>
                     {app.job_hash && (
                       <button
-                        className="font-mono text-xs text-muted hover:text-sky cursor-pointer"
+                        type="button"
+                        className="text-xs text-sky hover:underline cursor-pointer"
                         title="Stelle anzeigen"
                         onClick={() => setJobDetail({ hash: app.job_hash, bewerbungId: app.id })}
-                      ><ExternalLink size={8} className="mr-0.5 inline" />Stelle: {app.job_hash?.slice(0, 8)}</button>
+                      ><ExternalLink size={10} className="mr-0.5 inline" />{SPRUNG_WORT.stelle}</button>
                     )}
                   </div>
                   <h3 className="mt-1 text-base font-semibold text-ink">{app.title}</h3>
@@ -1721,7 +1776,9 @@ export default function ApplicationsPage() {
                     copyPrompt(werkzeugAufruf(
                       "firmen_recherche",
                       { firma, bewerbung_id: bid },
-                      "Speichere das Ergebnis an der Bewerbung, nicht nur im Chat.",
+                      // #1265 A9 (#1200): firmen_recherche wertet nur den eigenen Bestand aus;
+                      // was Claude zusaetzlich findet, braucht einen eigenen Speicherweg.
+                      `Speichere das Ergebnis an der Bewerbung, nicht nur im Chat. Was du zusätzlich im Netz findest, speichere mit recherche_speichern(text=..., bewerbung_id='${bid}', kategorie='firmenrecherche').`,
                     ));
                   }}
                 >

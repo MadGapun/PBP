@@ -13,6 +13,7 @@ Seiten-IDs aus `frontend/src/utils.js` (ein Test haelt beide gleich).
 from __future__ import annotations
 
 import os
+import re
 from urllib.parse import quote
 
 REITER = ("dashboard", "profil", "suche", "dokumente", "stellen", "bewerbungen",
@@ -51,6 +52,38 @@ def hash_ziel(reiter: str, kennung: str = "") -> str:
 def dashboard_link(reiter: str = "dashboard", kennung: str = "") -> str:
     """Link auf einen Reiter, optional mit Kennung (Bewerbung, Stelle)."""
     return basis() + "/" + hash_ziel(reiter, kennung)
+
+
+#: Der Reiter der Einstellungen, auf dem die Werkzeugpakete und die KI-Schalter stehen (Kennung aus
+#: `frontend/src/lib/einstellungenReiter.js`).
+EINSTELLUNG_REITER = "claude"
+
+_WERT = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+
+
+def einstellung_hash(paket: str | None = None, ki: str | None = None, reiter: str = EINSTELLUNG_REITER) -> str:
+    """Der Hash-Teil eines Einstellungs-Links (#1457): `#einstellungen/claude?paket=bewerben`, `#einstellungen/claude?ki=coaching`.
+
+    Das Dashboard liest ihn mit `parseHashZiel` (Seite `einstellungen`, Kennung `claude?paket=bewerben`); die Hervorhebung
+    liest die Karte aus der Kennung. Ein Link SCHALTET NIE: er oeffnet den Reiter und hebt den Schalter hervor, umgeschaltet
+    wird erst mit einem Klick des Menschen (der REST-PUT ist der einzige Setzer). Werte nur in ASCII-Kleinschrift, damit
+    Python und JavaScript dieselbe Zeichenkette bauen und lesen (Testdaten `tests/fixtures/einstellung_links.json`).
+    """
+    if not _WERT.match(reiter or ""):
+        raise ValueError(f"Unbekannter Reiter: {reiter}")
+    teile = []
+    for schluessel, wert in (("paket", paket), ("ki", ki)):
+        if wert is None or wert == "":
+            continue
+        if not _WERT.match(str(wert)):
+            raise ValueError(f"Ungültiger Wert für {schluessel}: {wert!r}")
+        teile.append(f"{schluessel}={wert}")
+    return f"#einstellungen/{reiter}" + ("?" + "&".join(teile) if teile else "")
+
+
+def einstellung_link(paket: str | None = None, ki: str | None = None, reiter: str = EINSTELLUNG_REITER) -> str:
+    """Link auf den Schalter eines Werkzeugpakets (`paket=`) oder eines KI-Schalters (`ki=`) in den Einstellungen."""
+    return basis() + "/" + einstellung_hash(paket=paket, ki=ki, reiter=reiter)
 
 
 def firma_link(name_oder_id: str) -> str:

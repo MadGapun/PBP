@@ -10,13 +10,15 @@
  *   * Fälle: mit einem Objekt öffnet der Klick es, mit mehreren erscheint eine kurze Auswahl.
  *   * Hauptknopf und „weitere Wege“: `onAktion(<kennung>)` — was die Kennung tut, weiß die Seite.
  *
- * Jede Navigation aus der Leiste nimmt `selbst` als `von` mit; die Zielseite zeigt damit ihren Rückweg.
+ * Jede Navigation aus der Leiste nimmt `selbst` als `von` mit — und darin das eigene `von` (#1262: der Rückweg trägt mehrere
+ * Schritte, `mitHerkunft`); die Zielseite zeigt damit ihren Rückweg, und von dort geht es weiter zurück.
  */
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useApp } from "@/app-context";
 import MitClaude from "@/components/MitClaude";
+import { mitHerkunft } from "@/lib/wegleiste";
 import { cn } from "@/utils";
 
 function Schritt({ schritt, onAktion, haupt = false }) {
@@ -72,7 +74,7 @@ export default function WegLeiste({ leiste, selbst = null, von = null, onVerlass
     if (!ziel) return;
     setOffen("");
     onVerlassen?.();
-    navigateTo(ziel.seite, { ...(ziel.intent || {}), von: selbst || undefined });
+    navigateTo(ziel.seite, { ...(ziel.intent || {}), von: mitHerkunft(selbst, von) });
   };
 
   const zurueck = () => {

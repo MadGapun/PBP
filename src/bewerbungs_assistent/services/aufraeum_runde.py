@@ -25,6 +25,8 @@ nachgeladene Anzeigentexte. v1.7.157 hat die Texte ehrlich gemacht; ab 1.8.0 lae
 
 Abgrenzung: `automatik_scheduler` startet die Runde und fuehrt den Hintergrund-Job; `text_nachzug` ist der Schritt
 "Anzeigentexte nachladen" (feste Reihenfolge, Verfall des Fehlzaehlers).
+Nicht verwechseln mit `stellen_aufraeumen.py` (#1119): das raeumt die STELLENLISTE nach einer Suche auf (Rahmen,
+dieselbe Anzeige, kein Pflichtbegriff); hier geht es um BEWERBUNGEN.
 """
 from __future__ import annotations
 

@@ -467,7 +467,6 @@ def test_jede_absicht_hat_einen_leser_auf_einer_seite():
     gelesen += (FRONTEND / "App.jsx").read_text(encoding="utf-8-sig")
     BEKANNTE_LUECKEN = {
         "focus": "wird gesetzt, aber von keiner Seite gebraucht (seit G57 zielt jede Kennung ohnehin auf das Objekt)",
-        "aufgabeId": "zuAufgabe(id) wird nirgends mit einer Kennung aufgerufen; die Aufgaben-Seite oeffnet keine einzelne Aufgabe",
     }
     ohne_leser = sorted(k for k in erzeugt if not re.search(rf"intent\??\.{k}\b", gelesen) and k not in BEKANNTE_LUECKEN)
     assert not ohne_leser, f"Absichten ohne Leser auf einer Seite: {ohne_leser} — den Leser bauen oder die Luecke in BEKANNTE_LUECKEN nennen"

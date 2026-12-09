@@ -12,7 +12,7 @@ Nur dieser Abschnitt wird bei einem Release aktualisiert.
 
 - **Stable:** v1.8.14 (`--latest`, 2026-11-29), Linie 1.8; Hotfix-Branches
   `hotfix/v1.8.N` vom letzten 1.8-Tag. Die Linie 1.7 endet mit v1.7.159.
-- **Beta:** 1.9.0-beta.1 (Epic #1463, Welle 0), GitHub-Prereleases. Plugins
+- **Beta:** 1.9.0-beta.2 (Epic #1463; Werkzeugpakete #1455), GitHub-Prereleases. Plugins
   sind externe Prozesse gegen die versionierte Ingest-API, Komponenten sind
   keine Plugins, Pairing statt Discovery (D1–D5 in Plan-Roadmap-v18).
 - **Roadmap (Nutzer-Wort 02.10.2026):** 1.8 ist das **Auto-Update-Release**
@@ -22,7 +22,7 @@ Nur dieser Abschnitt wird bei einem Release aktualisiert.
   ELWOSA- oder Lokale-KI-Themen nennen, ist seit dem 02.10.2026 v2.0 gemeint.
   Einzelheiten: Master-Plan, Abschnitt „Neuzuschnitt 1.8 / 2.0“.
 - **Schema:** v52.
-- **Umfang:** 11590 Tests; 284 MCP-Werkzeuge, Wartungswerkzeuge nur im
+- **Umfang:** 11915 Tests; 285 MCP-Werkzeuge, Wartungswerkzeuge nur im
   Expertenmodus; 26 Prompts.
 - **1.8.0:** Auto-Update, Speicher & Downloads, Firmen, Mail-Ordner; Laeufe auf dem
   Werkstatt-PC: `docs/internal/praxisprobe-1.8.0.md`. Neue Arbeit geht als PR gegen `main`.
@@ -122,6 +122,8 @@ Ein Verstoss wird im naechsten Commit nachgeholt.
   (Exit 1 = nicht pushen). Er liest die Statusspalte aus der Kopfzeile und
   den Rest hinter dem letzten Rohr; Backticks schuetzen Rohre in Tabellen
   nicht.
+- Dazu `scripts/wiki_anwenderseiten_pruefen.py <Clone>` (Exit 1 = mehr
+  Issue-Nummern/Versionsmarken als erlaubt; Neues nur in „Was ist neu?“).
 - Reihenfolge ohne Pipe: erst committen, dann `git pull --rebase` (Exit-Code
   lesen), dann pushen. Der Exit-Code einer Pipe ist der des letzten Glieds —
   2026-09-07 lief so ein Commit trotz gescheitertem Pull durch.
@@ -350,9 +352,8 @@ Im Zweifel gilt der restriktivere Zustand; eine in einer Beta eingeschaltete Que
    was ist additiv) und nochmal testen (vom User eingefordert).
 7. **⛔ Pre-Release-Issue-Check:** vor dem Tag ALLE offenen Issues abrufen
    (`gh issue list --state open --limit 300`): ein neues fuer diesen Release
-   zurueckhalten und mitnehmen (beta.81 ohne #664); jedes im CHANGELOG
-   genannte Teil fuer Teil pruefen (8a), Reste als eigene Issues (bei 1.8.0
-   erst nach dem Tag: #1261 bis #1270).
+   zurueckhalten und mitnehmen; jedes im CHANGELOG genannte Teil fuer Teil
+   pruefen (8a), Reste als eigene Issues.
 8. **⛔ Tag erst NACH gruener CI:** Release-Commit pushen, den Lauf abwarten
    (`gh run watch`), erst dann Tag, Push und GH-Release. Native
    Abhaengigkeiten verhalten sich je Plattform verschieden (beta.0:
@@ -540,7 +541,7 @@ Kontakt im Unternehmen.“
 ## Mojibake-Repair
 
 Doppelt kodiertes UTF-8 (als Latin-1 gelesen) reparieren:
-`s.encode('latin-1').decode('utf-8')` (v1.6.4, 47 Stellen in `dashboard.py`).
+`s.encode('latin-1').decode('utf-8')`.
 
 ## Umlaut-Regel (#1087 G66, #1088, #1089)
 

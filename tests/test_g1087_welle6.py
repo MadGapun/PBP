@@ -233,7 +233,7 @@ def test_g68_mailadresse_ist_die_des_meldewegs():
 
 def test_g68_dialog_liest_die_tabelle():
     app = _lesen(FRONTEND / "App.jsx")
-    assert "<HilfeTab page={page}" in app
+    assert re.search(r"<HilfeTab\s+page=\{page\}", app)
     assert '{helpTab === "melden" && <MeldenTab' in app
     assert '{ id: "melden", label: "Melden" }' in app
     # Die alten Karten stehen nicht mehr im Dialog.

@@ -24,6 +24,7 @@ import SourceSelectionList from "@/components/SourceSelectionList";
 import { grundText, klartext, zahlDe } from "@/lib/anzeige";
 import { SETTINGS_REITER } from "@/lib/einstellungenReiter";
 import SuchbegriffeJeQuelle from "@/components/SuchbegriffeJeQuelle";
+import WerkzeugpaketeKarte from "@/components/WerkzeugpaketeKarte";
 import { schluesselHinweis } from "@/lib/quellenBadges";
 import {
   anzeigeText as downloadText,
@@ -1583,9 +1584,23 @@ const KI_FEATURE_DEFS = [
     desc: "Hinweise und Empfehlungen die explizit auf Claude verweisen." },
 ];
 
-function KIFeaturesCard({ pushToast }) {
+// #1456 (Nebenbefund): die Erfolgsmeldung nannte den Rohwert („stellenanalyse aktiviert.“); sie nennt die Bezeichnung.
+function kiFeatureLabel(field) {
+  if (field === "master") return "Master-Schalter";
+  return KI_FEATURE_DEFS.find((f) => f.id === field)?.label || field;
+}
+
+function KIFeaturesCard({ pushToast, hervorheben = null }) {
   const [features, setFeatures] = useState(null);
   const [busy, setBusy] = useState(false);
+  const hervorRef = useRef(null);
+
+  // #1457: ein Link aus dem Chat (`?ki=<schalter>`) hebt den Schalter hervor und scrollt hin — er schaltet nichts.
+  useEffect(() => {
+    if (hervorheben && features && hervorRef.current) {
+      hervorRef.current.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    }
+  }, [hervorheben, features]);
 
   async function reload() {
     try {
@@ -1605,8 +1620,8 @@ function KIFeaturesCard({ pushToast }) {
         { features: { [field]: value } });
       if (res?.features) setFeatures(res.features);
       pushToast(value
-        ? `${field} aktiviert.`
-        : `${field} deaktiviert.`, "success");
+        ? `${kiFeatureLabel(field)} aktiviert.`
+        : `${kiFeatureLabel(field)} deaktiviert.`, "success");
     } catch (err) {
       pushToast(`Änderung fehlgeschlagen: ${err.message}`, "danger");
       await reload();
@@ -1655,7 +1670,10 @@ function KIFeaturesCard({ pushToast }) {
         {KI_FEATURE_DEFS.map((f) => (
           <label
             key={f.id}
-            className="flex items-start gap-3 cursor-pointer p-3 glass-card"
+            ref={hervorheben === f.id ? hervorRef : undefined}
+            data-ki-schalter={f.id}
+            data-hervorgehoben={hervorheben === f.id ? "ja" : undefined}
+            className={`flex items-start gap-3 cursor-pointer p-3 glass-card ${hervorheben === f.id ? "ring-2 ring-sky" : ""}`}
           >
             <input
               type="checkbox"
@@ -3708,12 +3726,21 @@ export default function SettingsPage() {
   // #1323: "Standardgründe wiederherstellen" - erst Vorschau, dann Bestätigung.
   const [restoreDialog, setRestoreDialog] = useState({ open: false, vorschau: null });
   const loginPollersRef = useRef(new Map());
+  // #1456/#1457: Ziel eines Sprungs in den Reiter „Claude (Cloud)“ ({paket, ki, ausLink, nonce}).
+  const [claudeZiel, setClaudeZiel] = useState(null);
 
   // Handle incoming tab intent from navigateTo (#420)
   useEffect(() => {
     if (intent?.page === "einstellungen" && intent?.tab) {
       setSettingsTab(intent.tab);
       if (intent.quelle !== undefined) setSuchbegriffeQuelle(intent.quelle || "");
+      // #1456/#1457: ein Sprung zur Karte „Wie viel Claude sehen soll“ (Hinweis nach dem Update) oder ein Link aus dem
+      // Chat (`ausLink`, mit Paket oder KI-Schalter). Er hebt hervor und fragt; er schaltet nie selbst.
+      if (intent.tab === "claude" && (intent.ausLink || intent.zuKarte || intent.paket || intent.ki)) {
+        setClaudeZiel({
+          paket: intent.paket || null, ki: intent.ki || null, ausLink: Boolean(intent.ausLink), nonce: intent.nonce || Date.now(),
+        });
+      }
       clearIntent();
     }
   }, [intent]);
@@ -4321,9 +4348,13 @@ export default function SettingsPage() {
           </>
         )}
 
-        {/* ── v1.7.0 (#583): Lokale KI Tab ── */}
+        {/* ── Reiter Claude (Cloud): zwei getrennte Fragen, zwei Karten. Oben der Umfang (#1456, G167: wie viele
+            Werkzeuge Claude kennt), darunter unverändert der Datenschutz (H25: was Claude bearbeiten darf). ── */}
         {settingsTab === "claude" && (
-          <KIFeaturesCard pushToast={pushToast} />
+          <div className="space-y-8" data-reiter-claude>
+            <WerkzeugpaketeKarte pushToast={pushToast} ziel={claudeZiel} />
+            <KIFeaturesCard pushToast={pushToast} hervorheben={claudeZiel?.ki || null} />
+          </div>
         )}
 
         {/* ── v1.8 (#1093): Updates (Auto-Update) ── */}

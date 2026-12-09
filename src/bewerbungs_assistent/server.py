@@ -135,6 +135,8 @@ SICHERHEIT UND DATENSCHUTZ
 WERKZEUGWAHL
 - Bei Unklarheit pbp_capabilities() — kuratierte Übersicht nach
   Aufgaben.
+- Fehlt ein Werkzeug, zuerst pbp_capabilities(): nennt es einen
+  ausgeschalteten Bereich, gib Grund und Link weiter und weiche nicht aus.
 - Viele Stellen auf einmal aussortieren: stellen_bulk_bewerten mit
   dry_run=True, dann anwenden — nicht hundertmal stelle_einordnen.
 - Soll ein Filter bleiben (als Ansicht oder als Regel für neue Treffer,
@@ -305,8 +307,16 @@ register_resources(mcp, db, logger)
 register_prompts(mcp, db, logger)
 
 # H21 (#1087 G1): Wartungs- und Entwicklerwerkzeuge nur im Expertenmodus.
+# #1455 (H50): dazu die Werkzeugpakete; beim ersten Start ohne Einstellung legt `beim_start` die Vorgabe fest
+# (bestehende Installation: alles, frische: grund/einrichten/suchen).
 from .services import werkzeug_katalog as _werkzeug_katalog
-_werkzeug_katalog.sichtbarkeit_anwenden(mcp, _werkzeug_katalog.beim_start_sichtbar(db))
+from .services import werkzeugpakete as _werkzeugpakete
+try:
+    _pakete_beim_start = _werkzeugpakete.beim_start(db)
+except Exception as _exc:  # noqa: BLE001 - im Zweifel alles (Recall vor Praezision)
+    logger.warning("Werkzeugpakete nicht lesbar, es gilt alles: %s", _exc)
+    _pakete_beim_start = list(_werkzeug_katalog.PAKETE)
+_werkzeug_katalog.sichtbarkeit_anwenden(mcp, _werkzeug_katalog.beim_start_sichtbar(db), pakete=_pakete_beim_start)
 # #1454 (H49): Umschalten (auch aus dem Dashboard) wirkt auf diesen Server und wird jeder KI-Sitzung gemeldet.
 _werkzeug_katalog.server_anmelden(mcp)
 

@@ -83,6 +83,7 @@ import {
 import { fehlerText, workflowPfad, zerlegePrompt } from "@/lib/promptAufloesung";
 import { initActivityTracking, track } from "@/activity-tracking";
 import { CLAUDE_BEENDEN_WEG } from "@/lib/claudeBeenden";
+import { VIDEOS_HINWEIS, VIDEOS_TITEL, VIDEOS_ZIEL } from "@/lib/videos";
 
 const DEFAULT_WORKSPACE = {
   has_profile: false,
@@ -528,6 +529,9 @@ export default function App() {
   const profileMenuRef = useRef(null);
   const [wizardOpen, setWizardOpen] = useState(true);
   const [profileOnboardingOpen, setProfileOnboardingOpen] = useState(false);
+  // #1376: über die Hilfe wieder geöffnet (Profil-ID) - dann schließt kein Neuladen der Daten den Dialog,
+  // auch wenn die Einrichtung schon abgeschlossen ist.
+  const einrichtungManuellRef = useRef("");
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTab, setHelpTab] = useState("hilfe");
   const [mcpHelpOpen, setMcpHelpOpen] = useState(false);
@@ -690,7 +694,7 @@ export default function App() {
       const connStatus = chrome.status?.mcp_connection?.status;
       if (connStatus && connStatus !== "connected") {
         pushToast(
-          "Claude Desktop scheint nicht verbunden zu sein. Bitte prüfen: 1) Läuft das PBP-Fenster noch? 2) Claude Desktop komplett beenden und neu starten 3) Unter Einstellungen > Entwickler den MCP-Status prüfen.",
+          "Claude Desktop scheint nicht verbunden zu sein. Bitte prüfen: 1) Läuft das PBP-Fenster noch? 2) Claude Desktop komplett beenden und neu starten. 3) In Claude Desktop (nicht in PBP) unter Einstellungen › Entwickler nachsehen, ob PBP dort als laufend steht.",
           "amber",
           { duration: 12000, dedupe: true }
         );
@@ -780,7 +784,8 @@ export default function App() {
           profileOnboarding,
         });
         setProfileOnboardingOpen(
-          profileOnboarding.started && !profileOnboarding.completed && !profileOnboarding.dismissed
+          (profileOnboarding.started && !profileOnboarding.completed && !profileOnboarding.dismissed) ||
+            (Boolean(activeProfileId) && einrichtungManuellRef.current === activeProfileId)
         );
         if (!quiet || options?.forceReload) {
           setReloadKey((current) => current + 1);
@@ -1201,6 +1206,7 @@ export default function App() {
 
   async function dismissProfileOnboarding() {
     const profileId = chrome.profileOnboarding?.profileId || chrome.profile?.id;
+    einrichtungManuellRef.current = "";
     setProfileOnboardingOpen(false);
     if (!profileId) return;
     try {
@@ -1220,6 +1226,7 @@ export default function App() {
 
   async function reopenProfileOnboarding() {
     const profileId = chrome.profileOnboarding?.profileId || chrome.profile?.id;
+    einrichtungManuellRef.current = profileId || "";
     setProfileOnboardingOpen(true);
     if (!profileId) return;
     try {
@@ -1239,6 +1246,7 @@ export default function App() {
 
   async function completeProfileOnboarding() {
     const profileId = chrome.profileOnboarding?.profileId || chrome.profile?.id;
+    einrichtungManuellRef.current = "";
     setProfileOnboardingOpen(false);
     if (!profileId) return;
     try {
@@ -1268,12 +1276,9 @@ export default function App() {
   const currentProfileName = currentProfile?.display_name || "Kein Profil";
   // #1369: `showWizard` wurde hier berechnet und nirgends gelesen (ein nie angeschlossener Einrichtungs-Ablauf). Der Weg
   // der Einrichtung steht jetzt in der Schritt-Leiste (#1365) und auf der Profilseite ("Was noch fehlt").
-  const showProfileOnboarding =
-    !chrome.loading &&
-    chrome.status?.has_profile &&
-    chrome.profileOnboarding?.started &&
-    !chrome.profileOnboarding?.completed &&
-    profileOnboardingOpen;
+  // #1376: ob der Dialog von selbst aufgeht, entscheidet allein `profileOnboardingOpen` (begonnen, nicht abgeschlossen,
+  // nicht geschlossen); geöffnet über die Hilfe geht er auch nach dem Abschluss auf.
+  const showProfileOnboarding = !chrome.loading && chrome.status?.has_profile && profileOnboardingOpen;
   const profileIsComplete = (chrome.workspace?.profile?.completeness || 0) >= 100;
   // G60 (#1087 B1): die Kopfleiste nur noch auf dem Dashboard — auf dem
   // Aufgaben-Tab standen vorher drei Bloecke, die nichts mit Aufgaben zu
@@ -1529,7 +1534,11 @@ export default function App() {
                nur die Nachrichtenliste im Chat scrollt. */
             <div className="flex h-full min-h-0 flex-col">
               <div className="shrink-0 px-3 pt-2">
-                <JobsucheStatusBadge onNavigateToJobs={() => navigateTo("stellen")} />
+                <JobsucheStatusBadge
+                  onNavigateToJobs={() => navigateTo("stellen")}
+                  onNeuSuchen={() => { startJobsuche().catch(() => {}); }}
+                  collapsed={sidebarCollapsed}
+                />
               </div>
               {/* v1.7.0-beta.37 (#599): Elwosa-Live-Statusanzeige.
                   #1256: die Kennungen der Nachrichten laufen ueber alle Profile, die Liste zeigt nur die des aktiven: nach einem Profilwechsel beginnt
@@ -1582,7 +1591,8 @@ export default function App() {
         {/* Hauptbereich (rechts neben Sidebar) */}
         <div className="flex-1 min-w-0 flex flex-col">
         <header className="app-topbar glass-topbar sticky top-0 z-50">
-          <div className="flex w-full items-center gap-x-3 gap-y-2 px-5 py-2.5 sm:px-8">
+          {/* #1441: bei schmaler Breite (390 px) enger - Abstaende kleiner, das Profil nur als Kuerzel. */}
+          <div className="flex w-full items-center gap-x-1.5 gap-y-2 px-3 py-2.5 sm:gap-x-3 sm:px-8">
             {/* #508: Hamburger zum Sidebar-Toggle */}
             <button aria-label={sidebarCollapsed ? "Sidebar ausklappen" : "Sidebar einklappen"}
               type="button"
@@ -1671,17 +1681,19 @@ export default function App() {
             >
               <button
                 type="button"
-                className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.04] px-3 py-1.5 text-[13px] font-medium text-ink transition-all duration-200 hover:border-white/12 hover:bg-white/[0.07]"
+                className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.04] px-1.5 py-1.5 text-[13px] font-medium text-ink transition-all duration-200 hover:border-white/12 hover:bg-white/[0.07] sm:px-3"
                 onClick={() => setProfileMenuOpen((prev) => !prev)}
+                title={`Profil: ${currentProfileName}`}
+                aria-label={`Profil: ${currentProfileName}`}
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-teal/15 text-xs font-bold uppercase text-teal">
                   {currentProfileName[0] || "?"}
                 </span>
-                <span className="max-w-[10rem] truncate">{currentProfileName}</span>
+                <span className="hidden max-w-[10rem] truncate sm:inline">{currentProfileName}</span>
                 <ChevronDown
                   size={14}
                   className={cn(
-                    "text-muted transition-transform duration-200",
+                    "hidden text-muted transition-transform duration-200 sm:block",
                     profileMenuOpen && "rotate-180"
                   )}
                 />
@@ -1770,12 +1782,11 @@ export default function App() {
           )}
         >
           <Card className="workspace-grid flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl px-5 py-3">
-            <div className="min-w-0 flex-1">
-              <h2 className="workspace-headline truncate text-[13px] font-semibold text-ink">
-                {readiness.headline}
-              </h2>
-              <p className="mt-0.5 truncate text-[12px] text-muted">
-                {chrome.workspace?.profile_name || "Kein Profil"} — {readiness.description}
+            <div className="min-w-0 flex-1" data-workspace-name>
+              {/* #1266 B5: Hier stand der Satz zum Stand („Die Jobsuche ist noch nicht startbereit.“) - derselbe, den direkt
+                  darunter die Schritt-Leiste (oder der Block „Offen“) mit seinem Knopf sagt. Die Leiste behält die Zahlen. */}
+              <p className="truncate text-[13px] font-semibold text-ink">
+                {chrome.workspace?.profile_name || "Kein Profil"}
               </p>
             </div>
 
@@ -2043,10 +2054,35 @@ export default function App() {
                   {t.label}
                 </button>
               ))}
+              {/* #1418 Stufe 2: die Videos mit einem Klick - ein gewöhnlicher Link auf das eine Ziel (lib/videos.js),
+                  der im Browser öffnet; PBP lädt nichts nach. */}
+              <a
+                href={VIDEOS_ZIEL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-hilfe-videos
+                title={VIDEOS_HINWEIS}
+                className="inline-flex shrink-0 items-center gap-1 px-3 py-1.5 rounded-lg text-sm text-muted transition-colors hover:text-ink hover:bg-white/[0.04]"
+              >
+                {VIDEOS_TITEL}
+                <ExternalLink size={12} aria-hidden="true" />
+              </a>
             </div>
 
             {helpTab === "hilfe" && (
-              <HilfeTab page={page} pageTitel={currentPageTitle} copyPrompt={copyPrompt} />
+              <HilfeTab
+                page={page}
+                pageTitel={currentPageTitle}
+                copyPrompt={copyPrompt}
+                onEinrichtung={
+                  chrome.status?.has_profile
+                    ? () => {
+                        setHelpOpen(false);
+                        reopenProfileOnboarding();
+                      }
+                    : undefined
+                }
+              />
             )}
 
             {helpTab === "fragen" && (

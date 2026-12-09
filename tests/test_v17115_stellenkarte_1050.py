@@ -31,8 +31,9 @@ def _block(text: str, start: str, ende: str) -> str:
 
 
 def _kartenzeile(text: str) -> str:
-    """Die Aktionszeile einer Stellenkarte: vom Anpinnen bis zum Aussortieren."""
-    return _block(text, "onClick={() => togglePin(job)}", "openDismissDialog(job)")
+    """Die Aktionszeile einer Stellenkarte: vom Hauptknopf bis zum Aussortieren (seit #1266 B4 stehen die
+    Pruef-Knoepfe vor dem Anpinnen)."""
+    return _block(text, 'data-hauptaktion="ja" onClick={() => openApplicationDialog(job)}', "openDismissDialog(job)")
 
 
 # ------------------------------------------------ AK 1-3: Detailbewertung

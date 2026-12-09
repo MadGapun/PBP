@@ -94,6 +94,13 @@ app = FastAPI(
     default_response_class=SafeJSONResponse,
 )
 
+# #1346: jede Route (auch spaeter hinzugefuegte) laeuft durch EINE Huelle: offene Transaktion im Thread des Endpunkts
+# zurueckrollen, kaputte Eingabe -> 400 mit `nachricht`, unbekannte Bewerbung bei Schreibrouten -> 404.
+# Muss VOR der ersten Route stehen; `test_v190_rest_robust_1346.py` prueft, dass keine Route daran vorbeigeht.
+from .services import rest_huelle as _rest_huelle  # noqa: E402
+app.router.route_class = _rest_huelle.PbpRoute
+_rest_huelle.einrichten(lambda: _db)
+
 
 class ApiRequestLoggingMiddleware:
     """ASGI logging middleware without BaseHTTPMiddleware response-body side effects."""
@@ -2810,6 +2817,9 @@ def api_jobs(active: bool = True,
             # Bewerbung und gehoert deshalb hinter den Seitenschnitt.
             from .services import bewerbungs_hinweis as _bh
             _bh.anreichern(_db, antwort["jobs"])
+            # #1444 Wunsch 3: dasselbe Projekt bei anderen Vermittlern (nur die Seite).
+            from .services import projekt_gruppen as _pgr
+            _pgr.anreichern(_db, antwort["jobs"])
             # #1022: die Kopfzeile beschreibt den BESTAND — ungefiltert.
             antwort["kennzahlen_basis"] = _kennzahlen_basis(all_jobs)
             antwort["aussortiert_gesamt"] = _aussortiert_zaehlen()
@@ -2824,6 +2834,7 @@ def api_jobs(active: bool = True,
     aussortiert = _db.get_dismissed_jobs()
     for _job in aussortiert:
         _job["herkunft"] = _protokoll.herkunft(_job)
+        _aussortier_befund(_job)
     if als_liste:
         # #1030 AK 1: dieselben Filter fuer die Ausgeblendet-Ansicht.
         try:
@@ -3005,9 +3016,33 @@ def api_auto_dismissed_jobs(limit: int = 20):
     return {"jobs": jobs, "anzahl": len(jobs), "limit": limit}
 
 
+def _aussortier_befund(job: dict) -> None:
+    """#1362 P4/P5: Widerspruch zur Bewertung und fehlende Begruendung -
+    derselbe Dienst wie `fit_analyse` und `aussortier_protokoll`."""
+    from .services import aussortier_protokoll as _protokoll
+    _w = _protokoll.widerspruch(job)
+    if _w:
+        job["widerspruch_aussortiert"] = _w
+    if _protokoll.ohne_begruendung(job):
+        job["ohne_begruendung"] = True
+
+
+@app.post("/api/jobs/{job_hash}/begruendung")
+async def api_begruendung_nachtragen(job_hash: str, request: Request):
+    """#1362 P5: Begruendung einer aussortierten Stelle nachtragen (nur die Notiz)."""
+    from .services import aussortier_protokoll as _protokoll
+    data = await request.json()
+    erg = _protokoll.begruendung_nachtragen(_db, job_hash, str(data.get("begruendung") or ""))
+    if erg.get("fehler"):
+        code = 404 if "nicht gefunden" in erg["fehler"] else 400
+        return JSONResponse({"error": erg["fehler"]}, status_code=code)
+    return erg
+
+
 @app.get("/api/jobs/dismissed-log")
 def api_aussortier_protokoll(zeitfenster: str = "7tage",
-                                   limit: int = 50, herkunft: str = ""):
+                                   limit: int = 50, herkunft: str = "",
+                                   nur_ohne_begruendung: bool = False):
     """Aussortier-Protokoll (#1010) — derselbe Dienst wie das MCP-Werkzeug.
 
     Zwei Fassungen dieser Liste waeren das Muster, das dieses Projekt
@@ -3017,7 +3052,8 @@ def api_aussortier_protokoll(zeitfenster: str = "7tage",
     """
     from .services import aussortier_protokoll as _protokoll
     return _protokoll.eintraege(_db, zeitfenster=zeitfenster, limit=limit,
-                                herkunft_filter=herkunft)
+                                herkunft_filter=herkunft,
+                                nur_ohne_begruendung=nur_ohne_begruendung)
 
 
 @app.post("/api/jobs/restore")
@@ -3030,7 +3066,9 @@ async def api_restore_job(request: Request):
     try:
         vorher = _db.get_job(data["hash"]) or {}
         grund = (vorher.get("dismiss_reason") or "")
-        if grund.startswith("auto:"):
+        # #1395: die gespeicherte Herkunft - die lokale KI schreibt kein `auto:`.
+        from .services.aussortier_protokoll import herkunft as _herkunft
+        if _herkunft(vorher) == "automatik":
             _db.add_activity_event({
                 "event_type": "auto_dismiss_zurueckgeholt",
                 "entity_type": "job",
@@ -3785,7 +3823,9 @@ def api_documents(
     # Paginate
     offset = (max(1, page) - 1) * per_page
     rows = conn.execute(
-        f"""SELECT d.*, a.company as app_company, a.title as app_title, a.status as app_status
+        # #1262: `app_job_hash` traegt den Ein-Klick-Weg Dokument -> Stelle (Weg-Leiste), ohne Umweg ueber die Bewerbung.
+        f"""SELECT d.*, a.company as app_company, a.title as app_title, a.status as app_status,
+                   a.job_hash as app_job_hash
             {base}
             ORDER BY {unanalyzed_prefix}{sort_col} {sort_dir}
             LIMIT ? OFFSET ?""",
@@ -4199,6 +4239,31 @@ def api_keyword_suggestions():
         "datenquelle": datenquelle,
         "vorschlaege_plus": vorschlaege_plus[:10],
         "vorschlaege_ausschluss": vorschlaege_ausschluss[:5],
+    }
+
+
+@app.get("/api/suchbegriffe/profil-vorschlag")
+def api_suchbegriffe_profil_vorschlag():
+    """Suchbegriffe aus dem Profil vorschlagen, ohne Claude (#1369).
+
+    Dieselbe Funktion wie das Werkzeug `keyword_vorschlaege` ohne Stellen-Bestand
+    (`services/suchbegriff_vorschlag.aus_profil`). Hier wird NICHTS gesetzt: die Seite zeigt den
+    Vorschlag, und erst der Knopf „Übernehmen“ schreibt ihn über den gewohnten Weg der Suchkriterien.
+    """
+    from .services import suchbegriff_vorschlag as _sv
+    muss, plus, ausschluss = _sv.aktuelle_listen(_db)
+    vorschlag = _sv.aus_profil(_db, muss, plus, ausschluss)
+    if vorschlag is None:
+        return {"status": "kein_profil", "muss": [], "plus": [],
+                "nachricht": "Für einen Vorschlag braucht PBP zuerst ein Profil."}
+    return {
+        "status": "ok",
+        "quelle": vorschlag["quelle"],
+        "datenquelle": vorschlag["datenquelle"],
+        "muss": vorschlag["muss"],
+        "plus": vorschlag["plus"],
+        # Die Führung zählt nur Pflichtbegriffe als „Suchbegriffe gesetzt“ (workspace_service).
+        "hat_pflichtbegriffe": bool(muss),
     }
 
 
@@ -6712,6 +6777,36 @@ async def api_analyze_filename(request: Request):
     }
 
 
+@app.get("/api/document/{doc_id}/stelle-vorschlag")
+def api_dokument_stelle_vorschlag(doc_id: str):
+    """#1459: was PBP fuer eine Stelle aus dieser Anzeige vorschlaegt (Titel, Firma, Ort, Adresse). Schreibt nichts."""
+    from .services import stelle_aus_dokument as _sad
+    erg = _sad.vorschlag(_db, doc_id)
+    return erg if erg.get("status") != "nicht_gefunden" else JSONResponse(erg, status_code=404)
+
+
+@app.post("/api/document/{doc_id}/stelle-anlegen")
+async def api_dokument_stelle_anlegen(doc_id: str, request: Request):
+    """#1459/#766: Stelle aus der abgelegten Anzeige anlegen, das Dokument ist ihr Anker.
+
+    Koerper: ``titel``, ``firma`` (Pflicht), ``ort``, ``url``, ``force`` — oder ``job_hash``, um die Anzeige an eine
+    VORHANDENE Stelle zu haengen (nach einer gemeldeten Dublette). Angelegt wird ueber denselben Weg wie mit Claude
+    (`stelle_manuell_anlegen`).
+    """
+    from .services import stelle_aus_dokument as _sad
+    daten = await request.json()
+    if str(daten.get("job_hash") or "").strip():
+        erg = _sad.verknuepfen(_db, doc_id, str(daten["job_hash"]).strip())
+    else:
+        erg = await run_in_threadpool(
+            lambda: _sad.anlegen(_db, doc_id, titel=str(daten.get("titel") or ""),
+                                 firma=str(daten.get("firma") or ""), ort=str(daten.get("ort") or ""),
+                                 url=str(daten.get("url") or ""), force=bool(daten.get("force"))))
+    if erg.get("status") == "nicht_gefunden":
+        return JSONResponse(erg, status_code=404)
+    return erg
+
+
 @app.get("/api/sources")
 def api_sources():
     """List all available job sources with active status and health (#499)."""
@@ -7603,9 +7698,18 @@ def api_jobsuche_last():
                    if isinstance(b, dict) and b.get("stellentyp")]
 
     neue = _zahl(result.get("total"))
+    # #1334 (Rest): nichts uebernommen, weil alles zu alt war -> Vorschlag "Zeitraum erweitern".
+    # Ist der Zeitraum schon so weit gespeichert, kommt der Knopf nicht noch einmal.
+    zeitraum = None
+    if ergebnis == "fertig" and result.get("alles_zu_alt"):
+        from .services import suchzeitraum as _suchzeitraum
+        zeitraum = _suchzeitraum.vorschlag(result.get("alter_grenze_tage"))
+        if zeitraum and (_suchzeitraum.gespeichert(_db) or 0) >= zeitraum["neu"]:
+            zeitraum = None
     return {
         "vorhanden": True,
         "job_id": job.get("id"),
+        "zeitraum_erweitern": zeitraum,
         "status": job.get("status"),
         "ergebnis": ergebnis,
         # `None` heisst "nicht bekannt" (fehlgeschlagen, Altlauf), nicht 0.
@@ -7618,6 +7722,11 @@ def api_jobsuche_last():
         "nachgeladen": result.get("nachgeladen") if ergebnis == "fertig" else None,
         # #1092 AK 6: was die lokale KI danach aussortiert hat.
         "auto_aussortiert": _zahl((result.get("auto_aussortiert") or {}).get("aussortiert"))
+            if ergebnis == "fertig" else None,
+        # #1119: was die Regel-Stufen danach vorschlagen (Vorschau) bzw. aussortiert haben.
+        "aufraeumen_vorgeschlagen": _zahl((result.get("aufraeumen") or {}).get("vorgeschlagen"))
+            if ergebnis == "fertig" else None,
+        "aufraeumen_aussortiert": _zahl((result.get("aufraeumen") or {}).get("aussortiert"))
             if ergebnis == "fertig" else None,
         "quellen": zaehler,
         "timeout_quellen": zaehler["timeout"],
@@ -9161,6 +9270,7 @@ def api_get_job_detail(job_hash: str):
     # Liste und in den Werkzeugen.
     from .services import bewerbungs_hinweis as _bh
     _bh.anreichern(_db, [job])
+    _aussortier_befund(job)  # #1362 P4/P5
     return job
 
 
@@ -13077,6 +13187,49 @@ async def api_expertenmodus_setzen(request: Request):
     if not isinstance(an, bool):
         return JSONResponse({"error": "an muss true oder false sein"}, status_code=400)
     return _k.expertenmodus_setzen(_db, an)
+
+
+@app.get("/api/werkzeugpakete")
+def api_werkzeugpakete_lesen():
+    """#1455 (H50): welche Bereiche Claude sieht, mit Anteil an der Grundlast. Leser = Werkzeug `werkzeugpakete`."""
+    from .services import werkzeugpakete as _wp
+    return _wp.anzeigen(_db)
+
+
+@app.put("/api/werkzeugpakete")
+async def api_werkzeugpakete_setzen(request: Request):
+    """Setzt Voreinstellung ODER Paketliste; derselbe Setzer wie das Werkzeug. Ein Link schaltet nie, nur dieser Aufruf."""
+    from .services import werkzeugpakete as _wp
+    try:
+        data = await request.json()
+    except Exception:  # noqa: BLE001
+        data = None
+    if not isinstance(data, dict):
+        return JSONResponse({"nachricht": "Erwartet wird {\"voreinstellung\": ...} oder {\"pakete\": [...]}."},
+                            status_code=400)
+    voreinstellung = data.get("voreinstellung")
+    pakete = data.get("pakete")
+    if voreinstellung is not None and not isinstance(voreinstellung, str):
+        return JSONResponse({"nachricht": "voreinstellung muss Text sein."}, status_code=400)
+    if pakete is not None and (not isinstance(pakete, list) or not all(isinstance(p, str) for p in pakete)):
+        return JSONResponse({"nachricht": "pakete muss eine Liste von Kennungen sein."}, status_code=400)
+    try:
+        return _wp.setzen(_db, voreinstellung=voreinstellung or None, pakete=pakete)
+    except _wp.PaketFehler as exc:
+        return JSONResponse({"nachricht": str(exc)}, status_code=400)
+
+
+@app.put("/api/werkzeugpakete/hinweis")
+async def api_werkzeugpakete_hinweis(request: Request):
+    """Der einmalige Hinweis nach dem Update ist gesehen."""
+    from .services import werkzeugpakete as _wp
+    try:
+        data = await request.json()
+    except Exception:  # noqa: BLE001
+        data = None
+    if not isinstance(data, dict) or data.get("gesehen") is not True:
+        return JSONResponse({"nachricht": "Erwartet wird {\"gesehen\": true}."}, status_code=400)
+    return _wp.hinweis_gesehen(_db)
 
 
 @app.get("/api/llm/autostart")

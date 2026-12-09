@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "bewerbungs-assistent"
-version = "1.9.0b1"
+version = "1.9.0b2"
 description = "PBP — KI-gestuetzter Bewerbungsassistent als MCP-Server fuer Claude Desktop. Stellensuche, Bewerbungs-Tracking, Lebenslauf-/Anschreiben-Generierung, Interview-Coaching."
 readme = "README.md"
 license = "MIT"
@@ -88,6 +88,8 @@ dev = [
     # tests/test_undefinierte_namen.py: ein Name, den es nicht gibt, faellt
     # in Python erst zur Laufzeit auf — und ein `except` schluckt ihn still.
     "pyflakes>=3.0",
+    # #1353: die Suite laeuft verteilt (`pytest -n auto`); jeder Arbeiter hat eigene tmp-Ordner und Datenbanken.
+    "pytest-xdist>=3.6",
 ]
 all = [
     "bewerbungs-assistent[scraper,docs,export,email]",

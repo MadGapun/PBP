@@ -406,8 +406,10 @@ def firma_kontext_daten(db, firmenname: str, logger, roh: bool = False) -> dict:
         via_st = _via_von(j.get("company", ""))
         if not via_st:
             continue
+        # #1052: die Punkte wie in stellen_anzeigen, nicht der gespeicherte Rohwert.
+        from ..services.punkte import fuer_gespeichert as _punkte_fg
         eintrag_st = {"hash": j.get("hash"), "titel": j.get("title"),
-                      "score": j.get("score"),
+                      "score": _punkte_fg(db, j),
                       "gefunden_am": (j.get("found_at") or "")[:10],
                       "oeffnen": f"fit_analyse('{j.get('hash')}')"}
         if via_st != "direkt":
@@ -850,6 +852,10 @@ def register(mcp, db, logger):
             )
         else:
             result["nachricht"] += f" ({bewerbungsart})"
+        # #1368: ein abschliessendes Werkzeug nennt den naechsten Schritt (Waechter: nutzerfuehrung.ABSCHLIESSENDE_WERKZEUGE).
+        result["naechster_schritt"] = (
+            f"Die Bewerbung öffnen: bewerbung_details('{aid[:8]}') — dort stehen die nächsten Schritte "
+            "(Unterlagen, Nachfassen); im Dashboard: " + _dashboard_link("bewerbungen", aid))
 
         return result
 
@@ -1512,7 +1518,10 @@ def register(mcp, db, logger):
             "status": "gespeichert",
             "art": art_norm,
             "nachricht": f"Notiz zu '{app.get('title', '')}' bei {app.get('company', '')} hinzugefügt.",
-            "timeline_eintraege": len(app.get("events", [])) + 1
+            "timeline_eintraege": len(app.get("events", [])) + 1,
+            # #1265 A10 (#1200): "Wo finde ich es?"
+            "dashboard_link": _dashboard_link("bewerbungen", app["id"]),
+            "wo_im_dashboard": "Bewerbungen › diese Bewerbung › Verlauf",
         }
         if art_norm == "kontakt":
             # #1123: wer mit dem Arbeitgeber gesprochen hat und das meldet,
@@ -2541,6 +2550,9 @@ def register(mcp, db, logger):
             "status": "erledigt",
             "follow_up_id": follow_up_id,
             "nachricht": "Nachfass als erledigt markiert.",
+            # #1265 A10 (#1200): "Wo finde ich es?"
+            "dashboard_link": _dashboard_link("aufgaben"),
+            "wo_im_dashboard": "Aufgaben, Auswahl „Erledigte“",
         }
 
     @mcp.tool()
@@ -3133,6 +3145,9 @@ def register(mcp, db, logger):
             "bewerbung_id": bewerbung_id,
             "firma": app.get("company"),
             "stelle": app.get("title"),
+            # #1265 A10 (#1200): "Wo finde ich es?"
+            "dashboard_link": _dashboard_link("bewerbungen", app["id"]),
+            "wo_im_dashboard": "Bewerbungen › diese Bewerbung › Interview-Nachbereitung",
         }
         if len(vorhandene) > 1:
             result["hinweis"] = (

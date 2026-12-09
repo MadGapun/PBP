@@ -14,15 +14,21 @@ import { AlertCircle, Info } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import { useApp } from "@/app-context";
 
-export default function HinweisZone({ hinweis }) {
+// `onGesehen`: der Hinweis wurde quittiert (#1456: „Nicht mehr zeigen“ oder der Weg zur Karte); die Seite meldet es dem
+// Server und blendet ihn aus.
+export default function HinweisZone({ hinweis, onGesehen }) {
   const { navigateTo, startJobsuche, refreshChrome, autoUpdateAktion, copyPrompt } = useApp();
   if (!hinweis) return null;
 
   function ausfuehren(a) {
     if (!a) return undefined;
+    if (a.art === "pakete-hinweis-weg") return onGesehen?.(hinweis.id);
+    if (a.gesehen) onGesehen?.(hinweis.id);
     if (a.art === "jobsuche") return startJobsuche();
     if (a.art === "prompt" && a.prompt) return copyPrompt(a.prompt);
-    if (a.art === "navigieren") return navigateTo(a.ziel, a.tab ? { tab: a.tab } : undefined);
+    if (a.art === "navigieren") {
+      return navigateTo(a.ziel, a.tab ? { tab: a.tab, ...(a.zuKarte ? { zuKarte: true } : {}) } : undefined);
+    }
     if (a.art === "update-optionen") return navigateTo("einstellungen", { tab: "updates" });
     if (typeof a.art === "string" && a.art.startsWith("update-")) return autoUpdateAktion(a);
     if (a.art === "link" && a.url) return oeffneAdresse(a.url);

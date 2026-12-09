@@ -494,6 +494,14 @@ def register(mcp, db, logger):
         # H25 (#1087 A8): einmal sagen, wohin die Daten gehen.
         if hinweis:
             antwort["datenschutz"] = hinweis
+        # #1457 (H51): nennt der naechste Schritt ein Werkzeug eines ausgeschalteten Pakets, kommt der Weg zum Schalter mit.
+        try:
+            from ..services import werkzeugpakete as _wp
+            aus = _wp.verweise_aus(str(antwort), db, mcp)
+            if aus:
+                antwort["pakete_aus"] = aus
+        except Exception:  # noqa: BLE001
+            pass
         return antwort
 
     @mcp.tool()
@@ -2485,9 +2493,10 @@ def register(mcp, db, logger):
         # UI-Signal: Sobald das Kennlerngespräch arbeitet, Status auf "active" setzen.
         profile_id = db.get_active_profile_id()
         if profile_id:
+            # #1376: Claudes Fortschritt oeffnet einen Einrichtungsdialog, den der Mensch
+            # geschlossen oder abgeschlossen hat, nicht wieder (bis 1.9.0-beta.1 setzte
+            # jeder Aufruf "abgeschlossen" und "geschlossen" zurueck).
             db.set_user_preference(f"profile_onboarding_started_{profile_id}", True)
-            db.set_user_preference(f"profile_onboarding_completed_{profile_id}", False)
-            db.set_user_preference(f"profile_onboarding_dismissed_{profile_id}", False)
             conversation_key = f"profile_onboarding_conversation_{profile_id}"
             if db.get_user_preference(conversation_key) != "complete":
                 db.set_user_preference(conversation_key, "active")
@@ -2516,9 +2525,8 @@ def register(mcp, db, logger):
         if not profile_id:
             return kein_profil()
 
+        # #1376: "abgeschlossen" und "geschlossen" des Dialogs bleiben, wie der Mensch sie gesetzt hat.
         db.set_user_preference(f"profile_onboarding_started_{profile_id}", True)
-        db.set_user_preference(f"profile_onboarding_completed_{profile_id}", False)
-        db.set_user_preference(f"profile_onboarding_dismissed_{profile_id}", False)
         db.set_user_preference(f"profile_onboarding_conversation_{profile_id}", "complete")
 
         return {

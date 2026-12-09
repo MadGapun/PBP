@@ -353,7 +353,8 @@ def test_948_das_abzeichen_fuehrt_zum_ergebnis():
     seite = (_repo() / "frontend" / "src" / "pages"
              / "JobsPage.jsx").read_text(encoding="utf-8")
     # G62 (#1087 C2): das Urteil ist jetzt die Kernaussage der Karte.
-    start = seite.index("const k = kernaussage(job);")
+    # #1266 B4: kartenSatz baut auf kernaussage auf, der Klick bleibt.
+    start = seite.index("const k = kartenSatz(job);")
     block = seite[start:start + 1200]
     assert "showFitAnalysis(job)" in block, (
         "Das Abzeichen ist nicht anklickbar.")

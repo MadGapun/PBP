@@ -291,7 +291,8 @@ def test_l13_einstieg_ohne_portalnamen():
 
 def test_g71_leerer_bereich_zeigt_keinen_griff():
     bereich = _lesen(FRONTEND / "components" / "DashboardBereich.jsx")
-    assert '<section className="dashboard-bereich min-w-0">' in bereich
+    # #1266 B5: der Griff liegt jetzt absolut im Abstand zwischen den Bereichen (Klassen ergaenzt)
+    assert '<section className="dashboard-bereich ' in bereich
     css = _lesen(FRONTEND / "styles.css")
     assert ".dashboard-bereich:not(:has(> :nth-child(2))) {\n  display: none;" in css
 

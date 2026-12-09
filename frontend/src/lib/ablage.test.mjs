@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {
   ablageWeg, ablageZusammenfassung, ART_TEXT, AUSWAHL, ergebnisAusDokument, ergebnisAusMail, ergebnisMailDoppelt,
-  naechsterSchritt,
+  naechsterSchritt, stelleErgebnis, stelleFormular, stelleVollstaendig,
 } from "./ablage.js";
 
 // Mails gehen über den Mail-Weg, alles andere über den Dokumentenweg
@@ -72,5 +72,35 @@ assert.equal(ablageZusammenfassung([]), "");
 assert.equal(ablageZusammenfassung([cv]), "1 Datei abgelegt. Hier ist, was PBP erkannt hat.");
 assert.equal(ablageZusammenfassung([cv, unklar]), "2 Dateien abgelegt. Bei einer ist PBP nicht sicher — bitte wähle aus.");
 assert.equal(ablageZusammenfassung([unklar, unklar, cv]), "3 Dateien abgelegt. Bei 2 ist PBP nicht sicher — bitte wähle aus.");
+
+// #1459: eine sichere Stellenanzeige mit Dokument bietet "Stelle anlegen" (ohne Claude); ohne Dokument nicht, Lebenslauf nie
+assert.equal(naechsterSchritt(anzeige).stelleAnlegen, true);
+assert.ok(!naechsterSchritt(ergebnisAusDokument("x.pdf", { doc_type: "stellenanzeige" })).stelleAnlegen);
+assert.ok(!naechsterSchritt(cv).stelleAnlegen);
+assert.ok(!naechsterSchritt(unklar).stelleAnlegen, "erst die Auswahl");
+assert.equal(naechsterSchritt({ ...unklar, art: "stellenanzeige", typ: "stellenanzeige", sicher: true }).stelleAnlegen, true);
+
+// Formular: was PBP gelesen hat, und was fehlt — PBP rät nicht
+const voll = stelleFormular({ felder: { titel: "Planer (m/w/d)", firma: "Beispielwerk AG", ort: "", url: "" }, gefunden: ["titel", "firma"] });
+assert.deepEqual(voll.werte, { titel: "Planer (m/w/d)", firma: "Beispielwerk AG", ort: "", url: "" });
+assert.equal(voll.hinweis, "Aus der Anzeige gelesen: Titel, Firma. Bitte prüfen.");
+const halb = stelleFormular({ felder: { titel: "Planer", firma: "" }, gefunden: ["titel"] });
+assert.equal(halb.hinweis, "Aus der Anzeige gelesen: Titel. Bitte prüfen und Firma ergänzen.");
+assert.deepEqual(halb.fehlt, ["firma"]);
+assert.match(stelleFormular({ felder: {}, gefunden: [], dokument: { hat_text: false } }).hinweis, /keinen Text lesen/);
+assert.match(stelleFormular({ felder: {}, gefunden: [], dokument: { hat_text: true } }).hinweis, /keine Angaben sicher erkannt/);
+assert.equal(stelleVollstaendig({ titel: "Planer", firma: " " }), false);
+assert.equal(stelleVollstaendig({ titel: "Planer", firma: "Beispielwerk AG" }), true);
+
+// Ergebnis: angelegt führt zur Stelle; eine Dublette bietet "an die vorhandene hängen"
+const angelegt = stelleErgebnis({ status: "angelegt", stelle: { hash: "abc123" }, nachricht: "Stelle angelegt." });
+assert.deepEqual(angelegt.oeffnen, { seite: "stellen", intent: { focus: "job", jobHash: "abc123", oeffnen: true } });
+assert.equal(angelegt.ton, "ok");
+const dublette = stelleErgebnis({ status: "nicht_angelegt", nachricht: "Gibt es schon.", vorhandene_stelle: { hash: "def456" }, trotzdem_moeglich: true });
+assert.equal(dublette.anhaengen, "def456");
+assert.equal(dublette.trotzdem, true);
+assert.equal(dublette.ton, "hinweis");
+assert.equal(stelleErgebnis({ status: "schon_angelegt", stelle: { hash: "abc123" } }).text, "Aus dieser Anzeige gibt es schon eine Stelle.");
+assert.equal(stelleErgebnis({ status: "fehlt", nachricht: "Titel und Firma" }).oeffnen, null);
 
 console.log("ablage.test.mjs: alle Prüfungen bestanden");

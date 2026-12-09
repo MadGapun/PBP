@@ -141,21 +141,30 @@ def ki_gate(db, feature: str) -> dict | None:
     except Exception:
         return None
     from ..services.menue import pfad
+    from ..services.dashboard_link import einstellung_link
     label = _KI_FEATURE_LABELS.get(feature, feature)
     cfg = db.get_ki_features()
     if not cfg.get("master", True):
         grund = "KI-Master-Switch ist aus"
         wo = pfad("claude")
+        schalter = "master"
     else:
         grund = f"Feature '{label}' ist deaktiviert"
         wo = f"{pfad('claude')} ({label})"
+        schalter = feature
+    # #1457 (H51): dazu der Link, der genau diesen Schalter hervorhebt. Er schaltet nie selbst.
+    try:
+        link = einstellung_link(ki=schalter)
+    except ValueError:
+        link = einstellung_link()
     return {
         "fehler": grund,
         "feature": feature,
         "ki_blockiert": True,
         "hinweis": (
-            f"{grund}. Du kannst es im Dashboard wieder einschalten: {wo}."
+            f"{grund}. Du kannst es im Dashboard wieder einschalten: {wo}. Direkt zum Schalter: {link}"
         ),
+        "link": link,
     }
 
 

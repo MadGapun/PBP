@@ -161,6 +161,22 @@ export function klartext(wert) {
   return KLARTEXT[roh] || roh.replace(/_/g, " ");
 }
 
+// #1266 B6: WAS bei einem geplanten Eintrag zu tun ist. Die Liste „Offene Aktionen“ nannte nur Stelle, Firma und „Fällig“ -
+// ohne zu sagen, dass nachzufassen ist. Schluessel wie `Database.FOLLOWUP_TYPES`; ohne Typ gilt der alte Eintrag als Nachfassung.
+export const NACHFASS_ART = {
+  nachfass: "Nachfassen",
+  interview_erinnerung: "Erinnerung ans Gespräch",
+  danke: "Dankesmail schreiben",
+  info: "Notiz",
+  sonstiges: "Erinnerung",
+};
+
+export function nachfassArt(typ) {
+  const roh = String(typ ?? "").trim();
+  if (!roh) return NACHFASS_ART.nachfass;
+  return NACHFASS_ART[roh] || lesbar(roh);
+}
+
 /** ISO-Datum als TT.MM.JJJJ, alles andere unveraendert. */
 export function datumText(wert) {
   const m = String(wert ?? "").slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);

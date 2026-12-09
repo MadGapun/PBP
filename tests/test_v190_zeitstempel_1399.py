@@ -94,7 +94,7 @@ def test_neue_probe_termine_tragen_eine_zone(db):
 @pytest.mark.parametrize("stempel, frisch", [
     (_utc(hours=-1), True), (_lokal(hours=-1), True),
     (_utc(hours=-30), False), (_lokal(hours=-30), False),
-])
+], ids=["utc-1h", "lokal-1h", "utc-30h", "lokal-30h"])  # #1353: feste Namen fuer pytest-xdist
 def test_idf_cache_alter_in_beiden_formen(db, monkeypatch, stempel, frisch):
     from bewerbungs_assistent.services import kalibrierung as k
     criteria = {"keywords_muss": ["Lager"], "keywords_plus": [], "keywords_minus": []}

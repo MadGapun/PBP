@@ -317,7 +317,8 @@ def test_1310_veto_nur_fuer_fachgebiet_nicht_fuer_branche(db):
     e = sa.entscheide(db, _neu("Auftragsabwicklung Seefracht (m/w/d)"))
     assert e["aktion"] == "aussortieren", e
     assert e["grund"] == "falsche_branche"
-    assert sa.TOR_GRUENDE == frozenset({"falsches_fachgebiet"})
+    # #1395: das Tor gilt fuer alle textabhaengigen Gruende - die Branche bleibt draussen.
+    assert "falsche_branche" not in sa.TOR_GRUENDE
 
 
 def test_1310_veto_auch_in_stufe1_dieselbe_firma(db):

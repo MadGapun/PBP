@@ -17,7 +17,8 @@ die Lage aus #963 (dieselbe Frage, verschiedene Antworten).
 
 Alle optional, verknuepft mit UND:
 
-* ``min_score`` / ``max_score`` - Punktebereich (gespeicherter Wert der Stelle)
+* ``min_score`` / ``max_score`` - Punktebereich; gilt fuer die PUNKTE der Stelle (`punkte.anreichern`,
+  dieselbe Zahl wie `stellen_anzeigen`), ohne sie fuer den gespeicherten Wert. Kommazahlen erlaubt (#1052).
 * ``min_alter_tage`` / ``max_alter_tage`` - Tage seit dem Fund (`found_at`);
   eine Stelle ohne Funddatum faellt bei einer Altersbedingung heraus
 * ``quelle`` - wie in der Datenbank (#557): mit Unterstrich, ``manuell`` und
@@ -90,11 +91,14 @@ def bedingungen_lesen(roh: Optional[dict]) -> dict:
             continue
         if name in ZAHLEN:
             if isinstance(wert, bool):
-                raise UngueltigeBedingung(f"'{name}' muss eine ganze Zahl sein.")
+                raise UngueltigeBedingung(f"'{name}' muss eine Zahl sein.")
             try:
-                ergebnis[name] = int(wert)
+                zahl = float(str(wert).replace(",", ".")) if name in ("min_score", "max_score") else int(wert)
             except (TypeError, ValueError):
-                raise UngueltigeBedingung(f"'{name}' muss eine ganze Zahl sein, nicht {wert!r}.") from None
+                raise UngueltigeBedingung(f"'{name}' muss eine Zahl sein, nicht {wert!r}.") from None
+            # #1052: die Trennschwelle ist eine Kommazahl (7,2). Ganze Zahlen bleiben ganze, damit
+            # gespeicherte Ansichten und Regeln genau wie bisher treffen.
+            ergebnis[name] = int(zahl) if isinstance(zahl, float) and zahl.is_integer() else zahl
         elif name in TEXTE:
             text = str(wert).strip()
             if text:
@@ -147,14 +151,19 @@ def passt(job: dict, bedingungen: dict, *, jetzt: Optional[datetime] = None,
     if "min_score" in b or "max_score" in b:
         # Wie bis v1.8.1: die Untergrenze vergleicht den gespeicherten Wert
         # (in der Datenbank `score>=?`), die Obergrenze den ganzzahligen.
+        # #1052: die Punkte, wo der Aufrufer sie gesetzt hat (dieselbe Zahl wie die Liste).
+        roh = job.get("punkte") if job.get("punkte") is not None else job.get("score")
         try:
-            wert = float(job.get("score") or 0)
+            wert = float(roh or 0)
         except (TypeError, ValueError):
             wert = 0.0
         if "min_score" in b and wert < b["min_score"]:
             return False
-        if "max_score" in b and int(wert) > b["max_score"]:
-            return False
+        if "max_score" in b:
+            grenze = b["max_score"]
+            # Eine ganze Grenze vergleicht wie bisher den ganzzahligen Teil, eine Kommagrenze genau.
+            if (int(wert) if isinstance(grenze, int) else wert) > grenze:
+                return False
     if "min_alter_tage" in b or "max_alter_tage" in b:
         alter = _alter_tage(job.get("found_at") or "", jetzt or datetime.now())
         if alter is None:

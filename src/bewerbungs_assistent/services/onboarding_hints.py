@@ -432,7 +432,8 @@ HINT_DEFINITIONS: list[dict] = [
             "Stand die Punkte gerechnet wurden — einmal neu berechnen, "
             "dann ist es bekannt."
         ),
-        "cta_label": "PBP: Scores neu berechnen",
+        # #1266 B7: "Scores" ist Fachsprache; der Satz traegt "berechnen" fuer das Werkzeug (#1062).
+        "cta_label": "PBP: Punkte meiner Stellen neu berechnen",
         "cta_tool": "scores_neu_berechnen",
         "condition": _condition_herkunft_neu,
     },
@@ -476,10 +477,10 @@ HINT_DEFINITIONS: list[dict] = [
             "Die Punkte messen, wie gut eine Anzeige deine Suchbegriffe "
             "trifft. Das sagt nur dann etwas über dich, wenn die Listen "
             "dein Profil abbilden — und die werden von Hand gepflegt. Der "
-            "Abgleich hat Vorschläge: Skills, die in keiner Liste stehen; "
-            "MINUS-Begriffe, die dein eigenes Fachgebiet treffen; "
-            "Rahmenbegriffe wie Orte oder Arbeitsmodelle in den Fachlisten. "
-            "Nichts davon wird ohne dich geaendert."
+            "Abgleich hat Vorschläge: Fähigkeiten, die in keiner Liste stehen; "
+            "abwertende Begriffe (MINUS), die dein eigenes Fachgebiet treffen; "
+            "Orte oder Arbeitsmodelle, die in den Listen für Fachbegriffe "
+            "stehen. Nichts davon wird ohne dich geändert."
         ),
         "cta_label": "PBP: Suchbegriffe mit meinem Profil abgleichen",
         "cta_tool": "profil_suchbegriffe_abgleichen",
@@ -525,7 +526,7 @@ HINT_DEFINITIONS: list[dict] = [
     {
         "id": "c91_schwelle_ist_jetzt_stufe",
         "tab": "suche",
-        "title": "Deine Score-Schwelle ist jetzt eine Stufe",
+        "title": "Deine Punkte-Schwelle ist jetzt eine Stufe",
         "body": (
             "Die Schwelle war eine Zahl ohne Bezugsgröße — ob 7 viel "
             "oder wenig ist, weiß nur, wer die Verteilung kennt. Und sie "
@@ -553,7 +554,7 @@ HINT_DEFINITIONS: list[dict] = [
             "warum, steht hier, damit die Quelle nicht still "
             "verschwindet."
         ),
-        "cta_label": "PBP: Quellen-Health-Check laufen lassen",
+        "cta_label": "PBP: Quellen prüfen — liefern meine Jobbörsen noch Stellen?",
         "cta_tool": "quellen_health_check",
         "condition": _condition_quelle_entfernt,
         "detail": _text_quelle_entfernt,
@@ -561,17 +562,17 @@ HINT_DEFINITIONS: list[dict] = [
     {
         "id": "c83_schwelle_nach_score_trennung",
         "tab": "stellen",
-        "title": "Deine Score-Schwelle meint jetzt etwas anderes",
+        "title": "Deine Punkte-Schwelle meint jetzt etwas anderes",
         "body": (
-            "Der Score ist seit diesem Update der FACHWERT allein — "
-            "Entfernung, Remote-Anteil und Gehalt zählen nicht mehr mit "
-            "hinein, sondern stehen als eigener Rahmenwert daneben. Die "
-            "Zahl ist damit kleiner als vorher, und deine gespeicherte "
-            "Schwelle filtert schärfer, ohne dass du sie angefasst hast. "
+            "Die Punkte zählen seit diesem Update nur noch, wie gut eine "
+            "Anzeige deine Suchbegriffe trifft — Entfernung, Remote-Anteil "
+            "und Gehalt stehen getrennt daneben. Die Zahl ist damit kleiner "
+            "als vorher, und deine gespeicherte Punkte-Schwelle filtert "
+            "schärfer, ohne dass du sie angefasst hast. "
             "Lass dir einen neuen Wert vorschlagen — er kommt aus deiner "
             "eigenen Bewerbungshistorie, nicht aus einer Umrechnung."
         ),
-        "cta_label": "PBP: Kalibrierung-Backtest für einen neuen Schwellenwert",
+        "cta_label": "PBP: Kalibrierung — schlag mir aus meinen Bewerbungen eine neue Punkte-Schwelle vor",
         "cta_tool": "kalibrierung_backtest",
         "condition": _condition_schwelle_nach_1052,
     },
@@ -581,11 +582,11 @@ HINT_DEFINITIONS: list[dict] = [
         "title": "Nächster Schritt: Suchbegriffe festlegen und erste Suche starten",
         "body": (
             "Dein Profil steht — aber PBP weiß noch nicht, wonach es suchen "
-            "soll. Sag Claude einfach: \"PBP: Keyword-Vorschläge aus meinem "
-            "Profil, dann die erste Suche starten.\" Claude leitet die Begriffe aus deinem "
+            "soll. Sag Claude einfach: \"PBP: Suchbegriff-Vorschläge aus "
+            "meinem Profil, dann die erste Suche starten.\" Claude leitet die Begriffe aus deinem "
             "Profil ab, du bestätigst sie nur."
         ),
-        "cta_label": "PBP: Keyword-Vorschläge aus meinem Profil",
+        "cta_label": "PBP: Suchbegriff-Vorschläge aus meinem Profil",
         "cta_tool": "keyword_vorschlaege",
         "condition": _condition_profil_ohne_suchbegriffe,
     },
@@ -620,11 +621,12 @@ HINT_DEFINITIONS: list[dict] = [
     {
         "id": "g11_aufwand_tracken",
         "tab": "kalender",
-        "title": "Tipp: Aufwand-Tracking fürs Arbeitsamt",
+        "title": "Tipp: Fahrtkosten und Zeitaufwand festhalten",
         "body": (
             "Du hast schon Termine — aber noch keine Reisekosten oder "
             "Vorbereitungszeit erfasst. Wenige Klicks, dafür eine saubere "
-            "Aufwand-Übersicht (wichtig für Arbeitsamt + steuerliche Geltendmachung)."
+            "Übersicht deines Aufwands — für Arbeitsagentur oder Jobcenter "
+            "und für die Steuererklärung."
         ),
         "cta_label": "PBP: Kosten für den nächsten Termin erfassen",
         "cta_tool": "kosten_erfassen",
@@ -633,12 +635,12 @@ HINT_DEFINITIONS: list[dict] = [
     {
         "id": "g11_interview_reflexion",
         "tab": "bewerbungen",
-        "title": "Tipp: Interview-Reflexionen zahlen sich aus",
+        "title": "Tipp: Nach dem Gespräch kurz festhalten, wie es lief",
         "body": (
-            "Du hast schon Interview-Termine — aber noch keine Reflexion "
-            "festgehalten. Was lief gut, was würdest du anders machen? "
-            "Wenige Minuten Aufwand jetzt, viel weniger Gefühlskram im "
-            "nächsten Interview."
+            "Du hattest schon Vorstellungsgespräche — aber noch keines "
+            "nachbereitet. Was lief gut, was würdest du anders machen? "
+            "Wenige Minuten jetzt, und beim nächsten Gespräch weißt du, "
+            "worauf du achten willst."
         ),
         "cta_label": "PBP: Interview-Reflexion zum letzten Gespräch speichern",
         "cta_tool": "interview_reflexion_speichern",
@@ -650,7 +652,7 @@ HINT_DEFINITIONS: list[dict] = [
         "tab": "dashboard",
         "title": "Fahrstrecke und Fahrzeit gelten nur fürs Auto",
         "body": (
-            "Du hattest einen Routing-Schlüssel eingerichtet, deshalb rechnet "
+            "Du hattest einen Schlüssel für die Routenberechnung eingerichtet, deshalb rechnet "
             "PBP weiter mit der Fahrstrecke — so wie bisher. Neu ist: der "
             "Schlüssel allein schaltet nichts mehr ein, das tut der Haken "
             "„Echte Fahrstrecke und Fahrzeit verwenden (nur Auto)“ unter "
@@ -724,16 +726,34 @@ def list_active_hints(db) -> list[dict]:
     return out
 
 
-def dashboard_saetze() -> list[dict]:
+def dashboard_saetze(pakete_aus=()) -> list[dict]:
     """Jeder "Sag Claude"-Satz aus dem Dashboard mit seinem Werkzeug (#1062).
 
     Unabhaengig davon, ob der Hinweis gerade angezeigt wird: wer den Satz
     abgetippt hat, kommt damit auch dann in einer frischen Sitzung an,
     wenn der Hinweis inzwischen weg ist. `pbp_capabilities` liefert die
     Liste aus.
+
+    #1457 (H51): jeder Eintrag nennt das Paket seines Werkzeugs; gehoert es zu
+    einem ausgeschalteten Paket (`pakete_aus`), traegt der Eintrag den Link zum
+    Schalter und den gefuehrten Hinweis -- statt eines Werkzeugs, das Claude
+    nicht sieht.
     """
-    return [{"satz": h["cta_label"], "werkzeug": h["cta_tool"], "hinweis": h["id"]}
-            for h in HINT_DEFINITIONS if h.get("cta_tool")]
+    from . import werkzeug_katalog as _k
+    aus = set(pakete_aus or ())
+    saetze = []
+    for h in HINT_DEFINITIONS:
+        if not h.get("cta_tool"):
+            continue
+        eintrag = {"satz": h["cta_label"], "werkzeug": h["cta_tool"], "hinweis": h["id"],
+                   "paket": _k.paket(h["cta_tool"])}
+        if eintrag["paket"] in aus:
+            from . import werkzeugpakete as _wp
+            info = _wp.auskunft(eintrag["paket"])
+            eintrag.update(paket_aus=True, link=info["link"], paket_name=info["name"],
+                           grund=info["grund"], naechster_schritt=info["naechster_schritt"])
+        saetze.append(eintrag)
+    return saetze
 
 
 def dismiss_hint(db, hint_id: str) -> dict:

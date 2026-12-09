@@ -18,7 +18,7 @@ import { api, optionalApi, postJson, putJson } from "@/api";
 import { useApp } from "@/app-context";
 import { berlinDayDiff, berlinTimeOfDay } from "@/lib/relativeDate";
 import { buildAnnualSalaryMetrics, gehaltsKacheln, grundlagenText } from "@/lib/gehaltsKennzahl";
-import { readinessWirdVomBlockGetragen, zeigeProfilKpi } from "@/lib/dashboardRegeln";
+import { readinessWirdVomBlockGetragen, suchStandText, zeigeProfilKpi, zombiesOhneNachfassung } from "@/lib/dashboardRegeln";
 import SchrittLeiste from "@/components/SchrittLeiste";
 import { punkteText, punkteWert, scoreText } from "@/lib/score";
 import { bewerbungenProWoche, KEIN_GEHALT, topStellen, WOCHEN_ANSICHTEN } from "@/lib/kennzahlen";
@@ -99,6 +99,21 @@ export default function DashboardPage() {
   const [dismissedHints, setDismissedHints] = useState(() => {
     try { return JSON.parse(localStorage.getItem("pbp_dismissed_hints") || "[]"); } catch { return []; }
   });
+  // #1456 (G167): der einmalige Hinweis nach dem Update auf die Werkzeugpakete. Der Server entscheidet
+  // (`hinweis_nach_update`: nur Installationen aus 1.8, noch nicht quittiert); fehlt der Endpunkt, bleibt es still.
+  const [werkzeugpakete, setWerkzeugpakete] = useState(null);
+  useEffect(() => {
+    optionalApi("/api/werkzeugpakete").then(setWerkzeugpakete).catch(() => setWerkzeugpakete(null));
+  }, [reloadKey]);
+  const hinweisGesehen = useCallback(async (id) => {
+    if (id !== "pakete_neu") return;
+    setWerkzeugpakete((alt) => (alt ? { ...alt, hinweis_nach_update: false } : alt));
+    try {
+      await putJson("/api/werkzeugpakete/hinweis", { gesehen: true });
+    } catch (error) {
+      pushToast(`Der Hinweis ließ sich nicht abschalten: ${error.message}`, "danger");
+    }
+  }, [pushToast]);
   // G60: ohne oeffentlichen Hinweis darf die naechste Stufe.
   useEffect(() => {
     if (nebenStufe !== 2 || !publicGeladen) return;
@@ -272,11 +287,15 @@ export default function DashboardPage() {
   // mit Titel, Datum und Herkunft. Sie hier zusaetzlich als Zahl zu
   // nennen war die dritte Zaehlweise derselben Lage.
 
-  if (data.zombies.length > 0) {
+  // #1266 B5: eine stille Bewerbung, deren Nachfassung schon fällig ist, steht im Block „Offen“ - nicht noch einmal hier.
+  const stilleOhneNachfassung = zombiesOhneNachfassung(data.zombies, data.followUps);
+  if (stilleOhneNachfassung.length > 0) {
     todoItems.push({
       id: "zombies",
       title: "Lange keine Antwort bekommen",
-      description: `${data.zombies.length} Bewerbung(en) warten seit über 60 Tagen auf Rückmeldung.`,
+      description: stilleOhneNachfassung.length === 1
+        ? "1 Bewerbung wartet seit über 60 Tagen auf Rückmeldung."
+        : `${stilleOhneNachfassung.length} Bewerbungen warten seit über 60 Tagen auf Rückmeldung.`,
       tone: "amber",
       actionLabel: "Bewerbungen",
       // #485: Filter auf Zombies (ueber 60 Tage ohne Antwort)
@@ -522,6 +541,7 @@ export default function DashboardPage() {
     vorab: vorabNeu(autoUpdate, updateInfo),
     mcp: chrome.status?.mcp_connection,
     neueLinie: neueLinieHinweis(updateInfo),
+    pakete: werkzeugpakete,
     ollamaAngebot: false,
     einstiegFertig,
   });
@@ -642,7 +662,7 @@ export default function DashboardPage() {
     ),
     kennzahlen: (
       <>
-        <div className="mb-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className={cn("mb-5 grid gap-4 md:grid-cols-2", gehaltsKachel.durchschnitt === null && !gehaltsKachel.hatBand ? "xl:grid-cols-3" : "xl:grid-cols-4")} data-kennzahlen>
           <MetricCard label="Bewerbungen" value={applicationsCount} note={`${applicationsCount} geschrieben${unappliedJobsCount > 0 ? ` / ${unappliedJobsCount} unbearbeitete Stellen` : ""}`} tone="sky" />
           <MetricCard
             label="Bewerbungen pro Woche"
@@ -667,18 +687,25 @@ export default function DashboardPage() {
             }
             tone="sky"
           />
-          <MetricCard
-            label={`Gehaltsdurchschnitt${salaryEstimated ? " (geschätzt)" : ""}`}
-            value={gehaltsKachel.durchschnittText}
-            note={gehaltsKachel.durchschnitt !== null ? grundlagenText(salaryMetrics) : KEIN_GEHALT}
-            tone="success"
-          />
-          <MetricCard
-            label={`Gehaltsbandbreite${salaryEstimated ? " (geschätzt)" : ""}`}
-            value={gehaltsKachel.bandText}
-            note={gehaltsKachel.hatBand ? `Niedrigster bis höchster Wert über ${salaryCount} ${salaryCount === 1 ? "Stelle" : "Stellen"}` : KEIN_GEHALT}
-            tone="success"
-          />
+          {/* #1266 B5: ohne jede Gehaltsangabe belegten zwei leere Kacheln („—“) eine halbe Zeile. Dann steht EINE da. */}
+          {gehaltsKachel.durchschnitt === null && !gehaltsKachel.hatBand ? (
+            <MetricCard label="Gehalt" value="—" note={KEIN_GEHALT} tone="success" />
+          ) : (
+            <>
+              <MetricCard
+                label={`Gehaltsdurchschnitt${salaryEstimated ? " (geschätzt)" : ""}`}
+                value={gehaltsKachel.durchschnittText}
+                note={gehaltsKachel.durchschnitt !== null ? grundlagenText(salaryMetrics) : KEIN_GEHALT}
+                tone="success"
+              />
+              <MetricCard
+                label={`Gehaltsbandbreite${salaryEstimated ? " (geschätzt)" : ""}`}
+                value={gehaltsKachel.bandText}
+                note={gehaltsKachel.hatBand ? `Niedrigster bis höchster Wert über ${salaryCount} ${salaryCount === 1 ? "Stelle" : "Stellen"}` : KEIN_GEHALT}
+                tone="success"
+              />
+            </>
+          )}
         </div>
 
         {/* #450: Layout auf volle Breite — Schnellimport entfernt */}
@@ -707,10 +734,14 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-baseline gap-2">
                 <h2 className="text-sm font-semibold text-ink">Top-Stellen</h2>
-                <span className="text-xs text-muted">
-                  {chrome.searchStatus?.last_search
-                    ? `Aktualisiert ${chrome.searchStatus.days_ago === 0 ? "heute" : chrome.searchStatus.days_ago === 1 ? "gestern" : `vor ${chrome.searchStatus.days_ago} Tagen`}`
-                    : "Noch nie gesucht"}
+                {/* #1266 B5: „Noch nie gesucht“ stand auch über vorhandenen Stellen (die entstehen auch ohne Suchlauf) */}
+                <span className="text-xs text-muted" data-suchstand
+                  title={chrome.searchStatus?.last_search ? undefined : "PBP hat selbst noch nicht gesucht. Stellen kommen auch ohne Suchlauf dazu – von Hand, über Claude oder aus dem Browser."}>
+                  {suchStandText({
+                    letzteSuche: chrome.searchStatus?.last_search || "",
+                    tageHer: chrome.searchStatus?.days_ago,
+                    stellenAnzahl: data.jobs.length,
+                  })}
                 </span>
               </div>
               <Button size="sm" variant="ghost" onClick={() => navigateTo("stellen")}>
@@ -810,7 +841,7 @@ export default function DashboardPage() {
           zuletzt das Angebot der lokalen KI — dieses erst nach dem
           Einstieg. */}
       {hinweis ? (
-        <HinweisZone hinweis={hinweis} />
+        <HinweisZone hinweis={hinweis} onGesehen={hinweisGesehen} />
       ) : (
         <>
           {nebenStufe === 0 && <OnboardingHintBanner tab="dashboard" limit={1} onLeer={nachOnboarding} />}
@@ -892,7 +923,7 @@ export default function DashboardPage() {
           Nutzer gewaehlt hat — an- und abschaltbar, einklappbar.
           Nutzerwunsch vom 07.09.2026, dieselbe Bauweise wie der
           Prompt-Katalog aus #979. */}
-      <div className="grid grid-cols-1 gap-5">
+      <div className="grid grid-cols-1 gap-6">
         {bereiche.filter((b) => b.sichtbar).map((b) => {
           const inhalt = bereichsInhalt[b.id];
           if (!inhalt) return null;
@@ -1167,7 +1198,9 @@ function DashboardDocumentImport({ pushToast, refreshChrome }) {
       setUploading(false);
       if (ergebnisse.length) {
         setAblage(ergebnisse);
-        await refreshChrome({ forceReload: true });
+        // #1459: leise auffrischen. Ein Neuladen der Seite (forceReload) zeigte kurz die Ladeansicht und baute diese
+        // Karte neu auf - die Ergebnisse je Datei verschwanden, kaum dass sie dastanden (gefunden vom Browser-Test).
+        await refreshChrome({ quiet: true });
       }
     }
   }
@@ -1191,7 +1224,7 @@ function DashboardDocumentImport({ pushToast, refreshChrome }) {
         </div>
         <div className="flex items-center gap-2">
           <EmailUploadButton pushToast={pushToast} />
-          <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.doc,.txt,.csv,.json,.xml,.rtf,.pptx,.xlsx,.odt,.odp,.ods,.eml,.msg" className="hidden"
+          <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.doc,.txt,.csv,.json,.xml,.rtf,.pptx,.xlsx,.odt,.odp,.ods,.eml,.msg,.png,.jpg,.jpeg" className="hidden"
             onChange={async (e) => { await processFiles(Array.from(e.target.files || [])); if (fileRef.current) fileRef.current.value = ""; }} />
           <Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()} disabled={uploading}>
             {uploading ? "Importiere..." : "Dateien auswählen"}

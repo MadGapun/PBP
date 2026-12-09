@@ -15,7 +15,7 @@ def register(mcp, db, logger):
     from . import ki_gate
 
     @mcp.tool()
-    def workflow_starten(name: str = "") -> dict:
+    def workflow_starten(name: str = "", bewerbung_id: str = "") -> dict:
         """Startet einen geführten Ablauf (Jobsuche, Anschreiben, Interview ...) und liefert die Anweisungen dazu.
 
         Ohne Namen: die Liste aller Abläufe aus dem Prompt-Katalog, mit
@@ -26,6 +26,7 @@ def register(mcp, db, logger):
 
         Args:
             name: Kennung aus der Liste; leer zeigt die Liste.
+            bewerbung_id: Optional: der Ablauf bezieht sich auf diese Bewerbung.
         """
         # H22 (#1087 G2): die Liste kommt aus dem Katalog statt aus einer
         # eigenen Aufzaehlung (16 Eintraege, die nicht mehr zum Katalog
@@ -60,15 +61,43 @@ def register(mcp, db, logger):
                 "verfuegbare_workflows": [e["id"] for e in _katalog.alle()],
             }
 
+        # #1419 B1.3: eine Bewerbung mitgeben. Kennt der Ablauf die Kennung,
+        # bekommt er sie; kennt er nur Stelle und Firma, kommen die aus der
+        # Bewerbung. Sonst sagt die Antwort, dass sie nicht verwendet wurde.
+        bewerbung_hinweis = ""
+        if (bewerbung_id or "").strip():
+            from ..services import profilgrenze as _pg
+            from ..services.typed_ids import strip_prefix
+            bid = strip_prefix(str(bewerbung_id).strip())
+            app = _pg.bewerbung_des_aktiven_profils(db, bid)
+            if not app:
+                return {"fehler": f"Bewerbung {bewerbung_id} nicht gefunden.",
+                        "hinweis": "Kennungen liefert bewerbungen_anzeigen()."}
+            parameter.update(_bewerbung_parameter(prompt_funcs[prompt_name], app))
+            if not any(k in parameter for k in ("bewerbung_id", "stelle", "firma")):
+                bewerbung_hinweis = (
+                    "Dieser Ablauf bezieht sich auf keine einzelne Bewerbung; "
+                    "die Kennung wurde nicht verwendet.")
+
         text = prompt_funcs[prompt_name](**parameter)
+        # #1455 (H50): braucht der Ablauf ein ausgeschaltetes Werkzeugpaket, steht der gefuehrte Hinweis davor --
+        # derselbe wie beim Slash-Befehl.
+        try:
+            from ..services.werkzeugpakete import prompt_hinweis
+            text = prompt_hinweis(db, prompt_name, mcp) + text
+        except Exception:  # noqa: BLE001 - ein fehlender Hinweis darf den Ablauf nicht verhindern
+            pass
         logger.info("Workflow gestartet: %s", name)
-        return {
+        antwort = {
             "workflow": name,
             "status": "gestartet",
             "anweisungen": text,
             "hinweis": "Führe die obigen Anweisungen Schritt für Schritt aus. "
                        "Rufe die genannten Tools auf und führe den User durch den Prozess."
         }
+        if bewerbung_hinweis:
+            antwort["bewerbung_hinweis"] = bewerbung_hinweis
+        return antwort
 
     @mcp.tool()
     def schnellzugriff_setzen(prompts: str = "") -> dict:
@@ -150,6 +179,30 @@ def register(mcp, db, logger):
         return workflow_starten(name="ersterfassung")
 
 
+def _bewerbung_parameter(func, app: dict) -> dict:
+    """Welche Angaben aus der Bewerbung der Ablauf annimmt (#1419 B1.3).
+
+    Gelesen wird die Signatur, wie beim Endpunkt /api/workflow-prompt: ein
+    Ablauf mit `bewerbung_id` bekommt die Kennung (und liest Stelle und Firma
+    selbst), einer mit nur `stelle`/`firma` bekommt diese beiden.
+    """
+    import inspect
+    try:
+        params = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return {}
+    werte = {}
+    if "bewerbung_id" in params:
+        werte["bewerbung_id"] = app["id"]
+    if "stelle" in params and app.get("title"):
+        werte["stelle"] = app["title"]
+    if "firma" in params and app.get("company"):
+        werte["firma"] = app["company"]
+    if "job_hash" in params and app.get("job_hash"):
+        werte["job_hash"] = app["job_hash"]
+    return werte
+
+
 def _prompt_registry(db):
     import functools
     from .. import prompts as _p
@@ -174,6 +227,8 @@ def _prompt_registry(db):
         `nur` ist 'lebenslauf', 'anschreiben' oder leer (beides bzw.
         nachfragen).
         """
+        # Absolut importiert: der Test #981 laedt diese Funktion einzeln.
+        from bewerbungs_assistent.prompts import SCHLUSS_WO
         umfang = (nur or "").strip().lower()
         if umfang not in ("lebenslauf", "anschreiben"):
             umfang = ""
@@ -197,13 +252,13 @@ def _prompt_registry(db):
             schritt0 = ("SCHRITT 0 entfällt — Stelle und Umfang stehen oben "
                         "im KONTEXT. NICHT nachfragen.")
         elif hat_stelle:
-            schritt0 = """SCHRITT 0: UMFANG KLAEREN
+            schritt0 = """SCHRITT 0: UMFANG KLÄREN
 Die Stelle steht oben im KONTEXT — dazu NICHT nachfragen.
 Stelle EINE Frage: "Lebenslauf, Anschreiben oder beides?"
 Hinweis dazu: ein Anschreiben lohnt sich, wenn die Stelle eines
 verlangt oder der Nutzer eines möchte — der Lebenslauf fast immer."""
         else:
-            schritt0 = """SCHRITT 0: KONTEXT KLAEREN
+            schritt0 = """SCHRITT 0: KONTEXT KLÄREN
 Es ist keine Stelle bekannt. OHNE konkrete Stelle werden KEINE
 Unterlagen erstellt — ein Lebenslauf ohne Ziel ist kein angepasster
 Lebenslauf.
@@ -230,7 +285,7 @@ SCHRITT 4: LEBENSLAUF
         anschreiben = "" if umfang == "lebenslauf" else """
 SCHRITT 5: ANSCHREIBEN
   → Die relevantesten Erfahrungen und Projekte wählen, max. eine Seite,
-    professionell aber persoenlich.
+    professionell aber persönlich.
   → Text zeigen — "Passt das so?"
   → Nach Freigabe: anschreiben_exportieren (DOCX)
   → stilarchiv_speichern(kind="cover_letter", content=<Anschreiben-Text>,
@@ -277,7 +332,9 @@ REGELN
 - Anschreiben nur, wenn gewünscht oder gefordert.
 - Immer DOCX, nie PDF — die finale Formatierung macht der Nutzer.
 - Analyse VOR dem Export, damit der Nutzer noch reagieren kann.
-- Sprich Deutsch."""
+- Sprich Deutsch.
+
+{SCHLUSS_WO}"""
 
 
     # #560 / Beta-Stabilisierung: Diese statischen Prompts werden direkt aus

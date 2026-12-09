@@ -31,6 +31,21 @@ export function zuUngeprueftenStellen() {
   return { seite: "stellen", intent: { pruefstand: "ungeprueft" } };
 }
 
+/** Die Stellenliste, die neuesten oben (#1367 P6): wohin der Weg nach einem Browserlauf führt — die Stellen des Laufs stehen zuerst. */
+export function zuNeuestenStellen() {
+  return { seite: "stellen", intent: { sort: "found_desc" } };
+}
+
+/**
+ * Listen-Sprünge im Hash (`#stellen/<wort>`, #1367 P6): Claude nennt nach `browser_treffer_uebernehmen` einen Link, der direkt
+ * in die gefilterte Liste führt. Die Wörter stehen auch im Server (`services/browser_uebernahme.LISTE_*`); eine Stellenkennung
+ * ist hexadezimal und kann keines davon sein.
+ */
+export const LISTEN_SPRUENGE = {
+  neueste: zuNeuestenStellen,
+  ungeprueft: zuUngeprueftenStellen,
+};
+
 /** Die Ansicht „Ausgeblendet“ der Stellenliste — dort liegt auch, was Claude nach dem Lesen aussortiert hat (#1187). */
 export function zuAusgeblendetenStellen() {
   return { seite: "stellen", intent: { view: "dismissed" } };

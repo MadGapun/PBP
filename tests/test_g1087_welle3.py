@@ -160,11 +160,11 @@ def test_g60_globale_banner_sind_weg():
 
 def test_g60_dashboard_nutzt_die_zone():
     dash = _lesen(FRONTEND / "pages" / "DashboardPage.jsx")
-    assert "hinweisFuer(" in dash and "<HinweisZone hinweis={hinweis} />" in dash
+    assert "hinweisFuer(" in dash and "<HinweisZone hinweis={hinweis}" in dash
     # Zone ODER Folgehinweis, nie beides: der Folgehinweis steht im
     # else-Zweig derselben Bedingung, und jeder zeigt hoechstens einen.
     flach = dash.replace("\r\n", "\n")
-    assert "{hinweis ? (\n        <HinweisZone hinweis={hinweis} />\n      ) : (" in flach
+    assert "{hinweis ? (\n        <HinweisZone hinweis={hinweis} onGesehen={hinweisGesehen} />\n      ) : (" in flach
     assert '<OnboardingHintBanner tab="dashboard" limit={1}' in dash
     assert '<AdaptiveHintBanner page="dashboard" limit={1}' in dash
     assert "sichtbarePublic.slice(0, 1)" in dash

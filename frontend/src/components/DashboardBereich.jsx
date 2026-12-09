@@ -23,14 +23,16 @@ export default function DashboardBereich({
       // G71: rendert der Inhalt nichts, blendet `.dashboard-bereich` in
       // styles.css den Bereich samt Griff aus — sonst stand ein einsamer
       // Pfeil auf der Seite.
-      <section className="dashboard-bereich min-w-0">
+      <section className="dashboard-bereich group/bereich relative min-w-0">
         {/* Ausgeklappt traegt der Inhalt seine eigene Ueberschrift —
             ein zweiter Titel darueber waere die Wiederholung, gegen die
-            das Dashboard gerade aufgeraeumt wurde (#976, #984). Der
-            Griff zum Einklappen sitzt deshalb als schmale Leiste
-            daneben. */}
-        <div className="mb-1 flex items-center justify-end gap-2">
-          {kopfZusatz}
+            das Dashboard gerade aufgeraeumt wurde (#976, #984).
+            #1266 B5: Der Griff stand als einzelner Pfeil ohne Wort in
+            einer eigenen Zeile ueber jedem Bereich. Er sitzt jetzt im
+            Abstand ZWISCHEN den Bereichen (kostet keine Zeile), und sein
+            Name erscheint, sobald die Maus ueber dem Bereich steht oder
+            der Griff den Fokus hat. */}
+        <div className="absolute -top-[1.25rem] left-1 flex h-4 items-center gap-2" data-bereich-griff>
           {/* #1013: Symbol statt Text — dieselbe Form wie die uebrigen
               Meta-Bedienelemente der Karten. Der Name steht im
               `aria-label`, sonst waere der Knopf fuer Tastatur- und
@@ -40,10 +42,14 @@ export default function DashboardBereich({
             onClick={onUmschalten}
             aria-label={`${titel} einklappen`}
             title={`${titel} einklappen`}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition hover:bg-white/[0.04] hover:text-muted"
+            className="flex h-4 items-center gap-1 rounded text-xs leading-none text-muted transition hover:text-ink focus-visible:text-ink"
           >
-            <ChevronDown size={14} />
+            <ChevronDown size={12} />
+            <span aria-hidden="true" className="opacity-0 transition-opacity group-hover/bereich:opacity-100 [button:focus-visible_&]:opacity-100">
+              {titel}
+            </span>
           </button>
+          {kopfZusatz}
         </div>
         {children}
       </section>

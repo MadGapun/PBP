@@ -67,6 +67,8 @@ export function bewerbungSchritt({ status, hatLebenslauf = false, hatAnschreiben
     }
   } else if (GESPRAECH.has(s)) {
     haupt = { aktion: "gespraech_vorbereiten", label: "Gespräch vorbereiten", mitClaude: true };
+    // #1419 B1.2: üben gehört zum Gespräch dazu - mit Kennung der Bewerbung.
+    weitere.push({ aktion: "uebungsgespraech", label: "Übungsgespräch", mitClaude: true });
   } else if (s === "angebot") {
     haupt = { aktion: "angebot_pruefen", label: "Angebot prüfen", mitClaude: true };
   } else if (s === "abgelehnt") {
@@ -206,6 +208,123 @@ export function firmaLeiste({ zurueckLabel = "Firmen", zeitleiste = [] } = {}) {
     gruppe("korrespondenz", "dokumente", "Dokumente"),
   ];
   return leiste({ art: "firma", zurueckLabel, faelle, schritt: { haupt: null, weitere: [] } });
+}
+
+// ── Dokument, Termin, Aufgabe, Mail (#1262) ───────────────────────────────────────────────────────────
+//
+// Diese vier hängen an einer Bewerbung (oder an keiner). Ihre Leiste nennt deshalb dieselben drei Fälle — Bewerbung, Stelle,
+// Firma —, jeden mit EINEM Klick: von einem Dokument oder einer Aufgabe zur Stelle führt kein Umweg über die Bewerbung mehr.
+// Hängt nichts daran, gibt es keinen Fall; bei Dokument und Mail heißt der Hauptknopf dann „Bewerbung zuordnen“.
+
+function bezugFaelle({ bewerbungId = "", bewerbungLabel = "", jobHash = "", firma = "" } = {}) {
+  return [
+    text(bewerbungId)
+      ? fall("bewerbung", "Bewerbung", [{ label: text(bewerbungLabel) || WEG_WORT.bewerbung, ziel: ziel(zuBewerbung(bewerbungId)) }])
+      : null,
+    text(jobHash) ? fall("stelle", "Stelle", [{ label: WEG_WORT.stelle, ziel: ziel(zuStelle(jobHash)) }]) : null,
+    text(firma) ? fall("firma", "Firma", [{ label: text(firma), ziel: ziel(zuFirma({ firmaName: firma })) }]) : null,
+  ];
+}
+
+const ZUORDNEN = { aktion: "zuordnen", label: "Bewerbung zuordnen", mitClaude: false };
+// Was noch analysiert werden will - dieselbe Menge wie der Filter „Nicht analysiert“ der Dokumente-Seite (#492).
+const ANALYSE_OFFEN = new Set(["", "nicht_extrahiert", "basis_analysiert", "ausstehend"]);
+
+/** Die Leiste eines DOKUMENTS: ohne Bewerbung ist das Zuordnen der nächste Schritt, sonst das Analysieren (solange es aussteht). */
+export function dokumentLeiste({
+  zurueckLabel = "Dokumente", bewerbungId = "", bewerbungLabel = "", jobHash = "", firma = "", analyseStatus = "",
+} = {}) {
+  let haupt = null;
+  if (!text(bewerbungId)) haupt = ZUORDNEN;
+  else if (ANALYSE_OFFEN.has(text(analyseStatus))) haupt = { aktion: "analysieren", label: "Analysieren", mitClaude: true };
+  const weitere = haupt ? [{ aktion: "herunterladen", label: "Herunterladen", mitClaude: false }] : [];
+  return leiste({
+    art: "dokument", zurueckLabel, faelle: bezugFaelle({ bewerbungId, bewerbungLabel, jobHash, firma }),
+    schritt: { haupt, weitere },
+  });
+}
+
+/** Die Leiste eines TERMINS: die Fälle; der nächste Schritt (Vorbereitung, Nachbereitung) steht in der Bewerbung. */
+export function terminLeiste({ zurueckLabel = "Kalender", bewerbungId = "", bewerbungLabel = "", jobHash = "", firma = "" } = {}) {
+  return leiste({
+    art: "termin", zurueckLabel, faelle: bezugFaelle({ bewerbungId, bewerbungLabel, jobHash, firma }),
+    schritt: { haupt: null, weitere: [] },
+  });
+}
+
+/**
+ * Die Leiste einer AUFGABE (auch einer Nachfassung): offen heißt der nächste Schritt „Als erledigt markieren“; hat die Nachfassung
+ * einen fertigen Auftrag für Claude, ist das Nachfassen selbst der Hauptknopf und „Erledigt“ steht dahinter. Termine und
+ * Vorbereitungen werden nicht hier erledigt (sie gehören zum Termin), und Erledigtes hat keinen nächsten Schritt.
+ */
+export function aufgabeLeiste({
+  zurueckLabel = "Aufgaben", bewerbungId = "", bewerbungLabel = "", jobHash = "", firma = "", herkunft = "todo", status = "offen",
+  hatClaudeAuftrag = false,
+} = {}) {
+  const erledigen = { aktion: "erledigt", label: "Als erledigt markieren", mitClaude: false };
+  let haupt = null;
+  const weitere = [];
+  const offen = !["erledigt", "hinfaellig"].includes(text(status));
+  if (offen && (herkunft === "todo" || herkunft === "nachfass")) {
+    if (herkunft === "nachfass" && hatClaudeAuftrag) {
+      haupt = { aktion: "nachfassen", label: "Nachfassen", mitClaude: true };
+      weitere.push(erledigen);
+    } else {
+      haupt = erledigen;
+    }
+  }
+  return leiste({
+    art: "aufgabe", zurueckLabel, faelle: bezugFaelle({ bewerbungId, bewerbungLabel, jobHash, firma }),
+    schritt: { haupt, weitere },
+  });
+}
+
+/** Die Leiste einer MAIL: ohne Bewerbung das Zuordnen; mit Bewerbung und erkanntem Stand dessen Übernahme. */
+export function mailLeiste({
+  zurueckLabel = "Dokumente", bewerbungId = "", bewerbungLabel = "", jobHash = "", firma = "", erkannterStatus = "",
+} = {}) {
+  let haupt = null;
+  if (!text(bewerbungId)) haupt = ZUORDNEN;
+  else if (text(erkannterStatus)) haupt = { aktion: "status_uebernehmen", label: "Erkannten Stand übernehmen", mitClaude: false };
+  return leiste({
+    art: "mail", zurueckLabel, faelle: bezugFaelle({ bewerbungId, bewerbungLabel, jobHash, firma }),
+    schritt: { haupt, weitere: [] },
+  });
+}
+
+// ── Der Rückweg über mehrere Schritte (#1262) ─────────────────────────────────────────────────────────
+
+/** Wie viele Schritte der Rückweg höchstens trägt; ältere fallen weg (ein Kreis A → B → A … wächst nicht ohne Ende). */
+export const RUECKWEG_TIEFE = 8;
+
+function kuerzen(von, rest) {
+  if (!von || rest <= 0) return null;
+  const davor = kuerzen(von.intent?.von || null, rest - 1);
+  const intent = { ...(von.intent || {}) };
+  if (davor) intent.von = davor;
+  else delete intent.von;
+  return { ...von, intent };
+}
+
+/**
+ * Das `von`, das eine Navigation aus einer Ansicht mitnimmt: die Ansicht selbst (`selbst`) — und darin, woher SIE kam (`von`).
+ * Bis 1.9.0-beta.1 merkte der Rückweg einen Schritt (Wegetabelle §5): Stelle → Bewerbung → Dokument, zweimal „Zurück“, und man
+ * stand in der Liste statt bei der Stelle. Jetzt trägt jeder Schritt seinen Vorgänger mit, höchstens `RUECKWEG_TIEFE` Schritte.
+ */
+export function mitHerkunft(selbst, von = null) {
+  if (!selbst) return undefined;
+  const intent = { ...(selbst.intent || {}) };
+  const vorher = kuerzen(von, RUECKWEG_TIEFE - 1);
+  if (vorher) intent.von = vorher;
+  else delete intent.von;
+  return { ...selbst, intent };
+}
+
+/** Wie viele Schritte ein Rückweg trägt (für Test und Anzeige). */
+export function rueckwegSchritte(von) {
+  let n = 0;
+  for (let s = von; s; s = s.intent?.von) n += 1;
+  return n;
 }
 
 /**

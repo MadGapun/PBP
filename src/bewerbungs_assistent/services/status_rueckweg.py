@@ -31,9 +31,12 @@ def interview_erreicht(conn, app_id: str) -> bool:
 
     Eine Interview-Stufe zaehlt, solange ihr kein Status vor dem Gespraech folgt."""
     erreicht = False
-    for (status,) in conn.execute(
-            "SELECT status FROM application_events WHERE application_id=? "
-            "ORDER BY event_date, id", (app_id,)):
+    # #1386: nach Zeitpunkt, nicht nach Text (Altbestand: Ortszeit ohne Zone neben UTC mit Zone)
+    from . import uhr
+    zeilen = [{"id": r[0], "status": r[1], "event_date": r[2]} for r in conn.execute(
+        "SELECT id, status, event_date FROM application_events WHERE application_id=? "
+        "ORDER BY event_date, id", (app_id,))]
+    for status in (z["status"] for z in uhr.nach_zeit(zeilen)):
         if status in INTERVIEW_STUFEN:
             erreicht = True
         elif status in VOR_INTERVIEW:

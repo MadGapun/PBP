@@ -32,6 +32,11 @@ os.environ.setdefault("PBP_NETZ_PRUEFUNG", "0")
 # Aus-Zustand prueft test_g1087_welle5_claude_seite.py ohne diese Variable.
 os.environ.setdefault("BA_EXPERTENMODUS", "1")
 
+# #1455 (H50): eine frische Datenbank startet mit drei Werkzeugpaketen. Die Suite
+# ruft Werkzeuge aller Pakete direkt ueber `server.mcp` auf; die Vorgaben und das
+# Umschalten prueft test_v190_werkzeugpakete_1455.py ohne diese Variable.
+os.environ.setdefault("BA_WERKZEUGPAKETE", "alles")
+
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_teardown(item):

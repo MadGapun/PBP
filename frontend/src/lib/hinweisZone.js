@@ -18,7 +18,10 @@
  *   5. Update bekannt (nur ein BEKANNTES Update; "Stand unbekannt" ist
  *      kein Banner, sondern steht in den Einstellungen)
  *   5a. Eine neuere VORABVERSION (#1179; genannt mit dem Weg dorthin, nie von selbst installiert)
- *   5b. Eine höhere Linie ist erschienen (#1168; nur genannt, nie angeboten —
+ *   5b. Neu seit dem Update: Werkzeugpakete (#1456; einmal, nur Installationen
+ *      aus 1.8, „Bei dir ist alles eingeschaltet wie bisher“ — informieren und
+ *      führen, nichts still ändern; `paketeHinweis` aus lib/werkzeugpakete.js)
+ *   5c. Eine höhere Linie ist erschienen (#1168; nur genannt, nie angeboten —
  *      der Wechsel geht einmal von Hand)
  *   6. Ollama-Angebot (erst nach abgeschlossenem Einstieg)
  *
@@ -34,6 +37,7 @@
 import { CLAUDE_BEENDEN_WEG } from "./claudeBeenden.js";
 
 import { updateHinweis, vorabHinweis } from "./autoUpdate.js";
+import { paketHinweis } from "./werkzeugpakete.js";
 
 // #1364: KEINE eigene Grenze "Suche ist alt" mehr. Ob die Suche der nächste
 // Schritt ist, sagt die gemeinsame Führung des Servers (`fuehrung` =
@@ -63,6 +67,7 @@ export function aktionenAusWegen(wege) {
  *   quellenAktiv, fuehrung (workspace.readiness, #1364), updateBekannt ({version, url}), mcp (Verbindung zu Claude),
  *   vorab ({version, url, zip} aus `vorabNeu`: eine neuere Vorabversion, #1179),
  *   neueLinie ({version, linie, url, titel, text} aus neueLinieHinweis),
+ *   pakete (Antwort von GET /api/werkzeugpakete oder null, #1456),
  *   ollamaAngebot (bool), einstiegFertig (bool)
  * @returns {null | {id, ton, titel, text, aktion}}
  */
@@ -119,6 +124,8 @@ export function hinweisFuer(lage, jetzt = new Date()) {
       aktion: lage.updateBekannt.url ? { art: "link", url: lage.updateBekannt.url, label: "Update-Anleitung" } : null,
     };
   }
+  const pakete = paketHinweis(lage.pakete);
+  if (pakete) return pakete;
   if (lage.neueLinie?.version) {
     return {
       id: "neue_linie",

@@ -88,7 +88,7 @@ def aktueller_stand(db, app: dict, termine: dict | None = None) -> dict:
     letzter_eintrag = None
     if events:
         e = events[-1]
-        letzter_eintrag = {"datum": (e.get("event_date") or "")[:10],
+        letzter_eintrag = {"datum": uhr.lokales_datum(e.get("event_date")),  # #1386: Ortszeit, nicht UTC[:10]
                            "status": e.get("status") or "",
                            "notiz": kurz(e.get("notes"))}
     aufgaben = [{"id": a.get("id"), "titel": a.get("titel") or "",

@@ -122,7 +122,9 @@ export default function ProfileOnboarding({ open, profile, workspace, onDismiss,
   const conversationPreferenceKey = profile?.id ? `profile_onboarding_conversation_${profile.id}` : "";
   // #1376: der erreichte Schritt je Profil, damit ein Neuladen nicht wieder bei Schritt 1 beginnt.
   const stepPreferenceKey = profile?.id ? `profile_onboarding_step_${profile.id}` : "";
-  const stepGeladenRef = useRef("");
+  // Ein Zustand, kein Ref: wer schneller klickt, als der gemerkte Schritt geladen ist, dessen Schritt wird nach dem
+  // Laden trotzdem gemerkt (bis 1.9.0-beta.1 lief der Merk-Effekt dann nie - der wackelige Browser-Test zu #1376).
+  const [schrittGeladen, setSchrittGeladen] = useState("");
 
   const documentCount = profile?.documents?.length || 0;
   const applicationCount = workspace?.applications?.total || 0;
@@ -200,8 +202,8 @@ export default function ProfileOnboarding({ open, profile, workspace, onDismiss,
         api(`/api/user-preferences/${stepPreferenceKey}`).catch(() => null),
       ]);
       const gemerkterSchritt = normalizeStepId(stepPreference?.value);
-      stepGeladenRef.current = stepPreferenceKey;
       if (gemerkterSchritt) setActiveStep(gemerkterSchritt);
+      setSchrittGeladen(stepPreferenceKey);
       const normalizedJobs = Array.isArray(activeJobs) ? activeJobs : [];
       const normalizedConversationState = normalizeConversationState(conversationPreference?.value);
       conversationStartedToastShownRef.current =
@@ -228,10 +230,10 @@ export default function ProfileOnboarding({ open, profile, workspace, onDismiss,
 
   // #1376: den erreichten Schritt merken — erst, wenn der gemerkte gelesen ist, sonst überschreibt der Anfangswert ihn.
   useEffect(() => {
-    if (!open || !stepPreferenceKey || stepGeladenRef.current !== stepPreferenceKey) return;
+    if (!open || !stepPreferenceKey || schrittGeladen !== stepPreferenceKey) return;
     if (!STEP_IDS.includes(activeStep)) return;
     postJson(`/api/user-preferences/${stepPreferenceKey}`, { value: activeStep }).catch(() => {});
-  }, [open, activeStep, stepPreferenceKey]);
+  }, [open, activeStep, stepPreferenceKey, schrittGeladen]);
 
   useEffect(() => {
     if (!open) return;

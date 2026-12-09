@@ -113,7 +113,8 @@ def test_g62_karte_ohne_kennung_und_quelle_als_abzeichen():
     assert "#{String(job.hash).slice(0, 12)}" not in jobs
     assert '<Badge tone="sky">{job.source || "Quelle"}</Badge>' not in jobs
     assert "<DaumenAbzeichen marke={job.fach_daumen}" not in jobs
-    assert "kernaussage(job)" in jobs and "kartenGrund(job, datenguetMarke(job))" in jobs
+    # #1266 B4: ein Satz aus Fach und Rahmen; der Grund wiederholt nicht, was der Satz schon nennt.
+    assert "kartenSatz(job)" in jobs and "kartenGrund(job, datenguetMarke(job), kartenSatz(job).text)" in jobs
     assert "<FuerClaudeMenue job={job}" in jobs
     # #1113: zwei direkte Knoepfe statt des Menues "Genauer pruefen".
     assert "<PruefenKnoepfe" in jobs and "<GenauerPruefen" not in jobs

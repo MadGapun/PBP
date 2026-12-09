@@ -1723,7 +1723,13 @@ def register(mcp, db, logger):
         try:
             res = db.rename_dismiss_reason(grund_id, neues_label)
         except ValueError as exc:
-            return {"fehler": str(exc)}
+            if "Standardgrund" not in str(exc):
+                return {"fehler": str(exc)}
+            # #1330: Standardgruende bleiben, wie sie heissen; der Weg dorthin.
+            return {"fehler": str(exc), "naechster_schritt": (
+                "Eigenen Grund mit ablehnungsgrund_anlegen anlegen, dann den "
+                "Standardgrund mit ablehnungsgrund_aktivieren_setzen(aktiv=False) "
+                "ausschalten. Bereits aussortierte Stellen behalten ihren Grund.")}
         if res.get("status") == "nicht_gefunden":
             return {"fehler": f"Kein Grund mit id={grund_id} gefunden."}
         return {

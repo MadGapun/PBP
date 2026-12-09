@@ -1003,6 +1003,18 @@ class Database:
             except Exception:
                 pass
 
+        # #1459/#766: eine abgelegte Anzeige als Anker IHRER Stelle (Dokument -> Stelle, ohne Bewerbung).
+        # Additiv, kein Schema-Bump; gelesen von services/stellen_anker._hat_dokument.
+        try:
+            conn.execute("SELECT linked_job_hash FROM documents LIMIT 1")
+        except Exception:
+            try:
+                conn.execute("ALTER TABLE documents ADD COLUMN linked_job_hash TEXT")
+                conn.commit()
+                logger.info("Safety-Net: documents.linked_job_hash nachgezogen (#1459)")
+            except Exception:
+                pass
+
         # #1382: Unterlagen, die nur als Pfad an der Bewerbung stehen
         # (cv_path/cover_letter_path), als Dokument der Bewerbung nachziehen.
         # Additiv und idempotent; kein Schema-Bump. Nur EINMAL: wer ein so
@@ -7533,15 +7545,16 @@ class Database:
                 parsed = _dt.strptime(new_date, fmt)
                 if fmt in ("%Y-%m-%d", "%d.%m.%Y"):
                     parsed = parsed.replace(hour=12)
-                normalized = parsed.isoformat()
+                # #1386: dieselbe Form wie jeder andere Eintrag im Verlauf (UTC mit Zone);
+                # die Eingabe des Menschen ist Ortszeit.
+                normalized = _uhr.speicherform(parsed)
                 break
             except ValueError:
                 continue
         if not normalized:
             try:
-                normalized = _dt.fromisoformat(
-                    new_date.replace("Z", "+00:00")
-                ).isoformat()
+                normalized = _uhr.speicherform(_dt.fromisoformat(
+                    new_date.replace("Z", "+00:00")))
             except (ValueError, AttributeError):
                 return {
                     "fehler": f"Datum '{new_date}' nicht erkannt. "
@@ -9492,15 +9505,16 @@ class Database:
         dismiss_reasons, _ = gruende_zaehlen(conn, pid, ausser=())
 
         # --- Recent activity (last 10 events) ---
+        # #1386: nach Zeitpunkt, nicht nach Text (Altbestand: Ortszeit ohne Zone neben UTC mit Zone).
         recent = conn.execute("""
-            SELECT e.event_date, e.status, e.notes,
+            SELECT e.id, e.event_date, e.status, e.notes,
                    a.title, a.company
             FROM application_events e
             JOIN applications a ON e.application_id = a.id
             WHERE (a.profile_id=? OR a.profile_id IS NULL)
-            ORDER BY e.event_date DESC LIMIT 10
         """, (pid,)).fetchall()
-        recent_activity = [dict(r) for r in recent]
+        recent_activity = [{k: e[k] for k in ("event_date", "status", "notes", "title", "company")}
+                           for e in _uhr.nach_zeit([dict(r) for r in recent], rueckwaerts=True)[:10]]
 
         # --- Start date ---
         start_date = conn.execute(
@@ -10904,7 +10918,7 @@ class Database:
             raise ValueError("label ist Pflicht")
         conn = self.connect()
         row = conn.execute(
-            "SELECT label, usage_count FROM dismiss_reasons WHERE id=?",
+            "SELECT label, usage_count, is_custom FROM dismiss_reasons WHERE id=?",
             (reason_id,),
         ).fetchone()
         if not row:
@@ -10914,6 +10928,16 @@ class Database:
         if new_label == old_label:
             return {"status": "unveraendert", "label": new_label,
                     "reassigned_jobs": 0}
+        # #1330 (Variante A, Entscheidung 09.12.2026): ein Standardgrund
+        # wird nicht umbenannt - sonst legt der naechste Start ihn unter
+        # altem Namen wieder an, und beide stehen in der Liste. Dieselbe
+        # Regel fuer Claude und Dashboard, deshalb hier und nicht im Werkzeug.
+        from .services.ablehnungsgruende import ist_standardgrund
+        if not row["is_custom"] and ist_standardgrund(old_label):
+            raise ValueError(
+                f"'{old_label}' ist ein Standardgrund und lässt sich nicht "
+                "umbenennen. Leg stattdessen einen eigenen Grund an und "
+                "schalte den Standardgrund aus.")
         # Historische jobs.dismiss_reason mitziehen (Tippfehler verschwindet)
         reassigned = self._dismiss_reason_umschreiben(
             conn, old_label, new_label)

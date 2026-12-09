@@ -285,7 +285,7 @@ def test_laufender_mcp_server_haelt_wiederherstellen_auf(tmp_path, monkeypatch):
     (424242, 300, {424242}),   # Heartbeat veraltet
     (424242, 5, set()),        # Prozess beendet
     (os.getpid(), 5, {os.getpid()}),  # der eigene Prozess
-])
+], ids=["heartbeat-veraltet", "prozess-beendet", "eigener-prozess"])  # #1353: feste Namen fuer pytest-xdist
 def test_ohne_fremden_prozess_wird_eingespielt(tmp_path, monkeypatch, pid, alter, lebende):
     from bewerbungs_assistent.services import sicherung
     monkeypatch.setattr(sicherung, "_IST_POSIX", True)

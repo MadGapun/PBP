@@ -1,6 +1,6 @@
 // #1033: Regeln fuer den Jobsuche-Hinweis in der Navigation. Framework-frei:
 //   node src/lib/jobsucheHinweis.test.mjs
-import { nachgeladenText, jobsucheHinweis, volltextText } from "./jobsucheHinweis.js";
+import { aufraeumenText, nachgeladenText, jobsucheHinweis, volltextText } from "./jobsucheHinweis.js";
 
 let failed = 0;
 function check(name, actual, expected) {
@@ -100,6 +100,18 @@ check("nichts gelaufen", nachgeladenText(null), "");
 const mitNach = jobsucheHinweis({ vorhanden: true, ergebnis: "fertig", neue_stellen: 20,
   quellen: {}, nachgeladen: { geholt: 7, offen: 0 } });
 check("im Tooltip", mitNach.titel.includes("7 Anzeigentexte nachgeladen"), true);
+
+// #1119: die Aufräum-Regeln nach dem Lauf
+check("Vorschau genannt", aufraeumenText({ aufraeumen_vorgeschlagen: 5 }).startsWith("5 zum Aussortieren vorgeschlagen"), true);
+check("angewendet genannt", aufraeumenText({ aufraeumen_vorgeschlagen: 0, aufraeumen_aussortiert: 3 }).startsWith("3 nach den Aufräum-Regeln aussortiert"), true);
+check("nichts vorgeschlagen", aufraeumenText({ aufraeumen_vorgeschlagen: 0 }), "");
+check("Altlauf ohne Feld", aufraeumenText({}), "");
+const mitAuf = jobsucheHinweis({ vorhanden: true, ergebnis: "fertig", neue_stellen: 9,
+  quellen: {}, aufraeumen_vorgeschlagen: 4 });
+check("im Tooltip", mitAuf.titel.includes("4 zum Aussortieren vorgeschlagen"), true);
+const mitAuf0 = jobsucheHinweis({ vorhanden: true, ergebnis: "fertig", neue_stellen: 0,
+  quellen: {}, aufraeumen_vorgeschlagen: 2 });
+check("auch ohne neue Stellen", mitAuf0.titel.includes("2 zum Aussortieren vorgeschlagen"), true);
 
 if (failed) {
   console.error(`\n${failed} Fall/Faelle fehlgeschlagen`);

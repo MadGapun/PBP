@@ -151,6 +151,7 @@ export const FAQ = [
   { q: "Muss Claude Desktop laufen?", a: "Für alles, was Claude tut, ja. Profil, Stellen und Bewerbungen kannst du im Dashboard auch ohne Claude ansehen und bearbeiten." },
   { q: "Wie fange ich an?", a: START_HILFE.text },
   { q: "Kann ich mehrere Profile haben?", a: "Ja. Oben auf den Profilnamen klicken und „Neues Profil“ wählen." },
+  { q: "Geht das auch ohne Kopieren?", a: "Ja. Sag Claude einfach, was du willst, etwa „Starte die Jobsuche“ oder „Bereite mich auf mein Gespräch vor“ — Claude holt sich die Anleitung dann selbst aus PBP. Die Knöpfe „… mit Claude“ sparen dir nur das Tippen: sie legen einen fertigen Auftrag in die Zwischenablage, den du in Claude einfügst." },
   { q: "Wie funktioniert die Jobsuche?", a: "Quellen in den Einstellungen wählen, dann „Jobsuche mit Claude“ kopieren und in Claude einfügen. Claude fragt die Börsen ab und übernimmt die Treffer." },
   { q: "Welche Dateiformate gehen?", a: "PDF, DOCX, DOC, TXT, Markdown, RTF und Mails (EML, MSG)." },
   { q: "Kostet PBP etwas?", a: "Nein. PBP ist kostenlos und quelloffen (MIT-Lizenz). Für Claude brauchst du ein Konto bei Anthropic." },
@@ -161,6 +162,7 @@ export const FAQ = [
   { q: "Was ist ein Firmen-Eintrag?", a: "Unter Kontakte › Firmen führt PBP alles zu einer Firma in einer Zeitleiste zusammen. Verschiedene Schreibweisen derselben Firma lassen sich zu einem Eintrag fassen. PBP schlägt das nur vor und legt nichts ohne dein Ja an." },
   { q: "Liest PBP meine Mails?", a: "Nein, nicht von selbst: PBP öffnet nie ein Postfach. Mails kommen nur an, wenn du sie im Mail-Programm an PBP schickst. Der Ordner-Scan unter Erweitert › Quellen im Detail › Mail-Ordner ist standardmäßig aus und gilt nur für Ordner, die du ausdrücklich freigibst." },
   { q: "Wofür ist die Texterkennung?", a: "Gescannte PDFs, zum Beispiel alte Zeugnisse, haben keinen Text, den PBP lesen kann. Die Texterkennung liest sie. Sie ist ein Zusatzprogramm (etwa 55 MB) unter Einstellungen › Erweitert › Erweiterungen und wird nur mit deinem Ja heruntergeladen." },
+  { q: "Gibt es Videos zu PBP?", a: "Ja: Hilfe & Support › Videos öffnet im Browser die Videoserie auf YouTube, alle Folgen der Reihe nach. Eine Übersicht mit Thema je Folge steht im Wiki auf der Seite „Videos“. PBP selbst lädt dafür nichts aus dem Netz." },
   { q: "Kann ich PBP etwas zur Bedienung fragen?", a: "Ja: Hilfe & Support › Frag mich. PBP sucht in der Hilfe, den häufigen Fragen und dem Wiki und zeigt dir, wo es steht: mit einem Sprung in die Einstellung und der Wiki-Seite. Läuft die lokale KI, steht die Eingabe auch unter dem Elwosa-Strom in der Seitenleiste. Deine Frage wird nicht gespeichert. Passt die Antwort nicht oder ist die Frage nicht zur Bedienung, zeigt PBP einen fertigen Satz, den du in Claude einfügst." },
 ];
 

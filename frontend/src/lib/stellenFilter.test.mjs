@@ -10,6 +10,8 @@ import {
   filterFuerSpeicher,
   filterFuerVoreinstellung,
   mehrereFilter,
+  naechsteNachAussortieren,
+  wiederEinsetzen,
   minScoreGesetzt,
   minScoreParameter,
   mitZahlen,
@@ -200,5 +202,18 @@ assert.equal(istSchwellenTrenner([{ score: 1 }], 0), false);
 assert.equal(schwellenTrennerText(3), "Ab hier unter deiner Schwelle: 3 Stellen");
 assert.equal(schwellenTrennerText(1), "Ab hier unter deiner Schwelle: 1 Stelle");
 assert.equal(schwellenTrennerText(0), "Ab hier unter deiner Schwelle");
+
+// #1368 E1: die Auswahl rueckt nach dem Aussortieren weiter; "Rueckgaengig" setzt an den alten Platz
+const L = [{ hash: "a" }, { hash: "b" }, { hash: "c" }];
+assert.equal(naechsteNachAussortieren(L, "a"), "b", "die Stelle darunter");
+assert.equal(naechsteNachAussortieren(L, "b"), "c");
+assert.equal(naechsteNachAussortieren(L, "c"), "b", "an der letzten die davor");
+assert.equal(naechsteNachAussortieren([{ hash: "a" }], "a"), null, "danach leer: keine Auswahl");
+assert.equal(naechsteNachAussortieren(L, "x"), null, "nicht in der Liste");
+assert.equal(naechsteNachAussortieren(null, "a"), null);
+assert.deepEqual(wiederEinsetzen([{ hash: "a" }, { hash: "c" }], { hash: "b" }, 1).map((j) => j.hash), ["a", "b", "c"]);
+assert.deepEqual(wiederEinsetzen([{ hash: "a" }], { hash: "b" }, 9).map((j) => j.hash), ["a", "b"], "hinter dem Ende: ans Ende");
+assert.deepEqual(wiederEinsetzen(L, { hash: "b" }, 0).map((j) => j.hash), ["a", "b", "c"], "schon da: unveraendert");
+assert.deepEqual(wiederEinsetzen([], { hash: "b" }).map((j) => j.hash), ["b"]);
 
 console.log("stellenFilter: ok");

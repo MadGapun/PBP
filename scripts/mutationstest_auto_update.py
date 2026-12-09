@@ -27,6 +27,10 @@ und schreibt nichts; #1187) und
 nirgends auf, die Netzsperre der Suite, die Messprobe; #1236).
 `elwosa_strom1256` (Elwosa-Strom in der Seitenleiste: die Marke "N neu" zaehlt nach Kennung, der Bereich haelt das Ende bei Hoehenaenderung und
 beim Eintreffen der Daten; #1256 — baut das Bundle bei Frontend-Eintraegen neu).
+`pakete` (Werkzeugpakete: Zuordnung, Sichtbarkeit in zwei Dimensionen, Vorgaben, ein Setzer, Messung je Paket,
+gefuehrter Hinweis mit Link; #1455, #1457).
+`sicherung` (Sicherung, der man trauen kann: Leseprobe, Einspielen ohne Schleife, Dokumente erst im Nebenordner,
+Leeren nur mit Sicherung, Komplett-Export mit Unterordnern; #1350).
 
 Nach jeder Mutation wird mit `git checkout -- .` zurueckgesetzt. Ein Lauf dauert einige Minuten. Beim Umbau der
 geprueften Dateien koennen Muster nicht mehr passen ("MUSTER"): dann den Eintrag nachziehen, nicht loeschen.
@@ -49,6 +53,7 @@ BOOT = "src/bewerbungs_assistent_boot/__init__.py"
 #: Mutationen, die sich mit der heutigen Bibliothek nicht erreichen lassen. Jede traegt ihren Grund.
 AEQUIVALENT = {
     "en14": "`zipfile` liefert nie mehr Daten als im Kopf angekuendigt und prueft die CRC; die Zeile gilt einer kuenftigen Bibliothek",
+    "si15": "`ZipFile.extract` entfernt selbst Laufwerk, fuehrende Trenner und `..`; die Pruefung in `_dokumente_einspielen` gilt einem anderen Entpacker",
 }
 
 #: Diese Mutationen lassen sich nur mit Symlink-Recht pruefen (Linux, macOS, Windows im Entwicklermodus). Ohne das Recht
@@ -487,7 +492,7 @@ M_SUCHE = [
     ("su15", "Dokumente-Seite: die Mail-Kennung des Sprungs wird nicht weitergegeben", "frontend/src/pages/DocumentsPage.jsx",
      '      setMailZiel(String(intent.mailId));\n', '      setMailZiel("");\n', T_SU),
     ("su16", "Mail-Liste: das Fenster der Mail geht nicht auf", "frontend/src/components/EmailListe.jsx",
-     '      .then((mail) => setDetail(mail))', '      .then((mail) => mail)', T_SU),
+     '      .then((mail) => { setDetailVon(oeffnenVon || null); setDetail(mail); })', '      .then((mail) => mail)', T_SU),
     ("su17", "Kalender-Seite: die Termin-Kennung des Sprungs wird nicht gelesen", "frontend/src/pages/CalendarPage.jsx",
      '    if (intent?.page !== "kalender" || !intent.terminId) return;\n', '    return;\n', T_SU),
     ("su18", "Profil-Seite: der Abschnitt des Sprungs wird nicht gemerkt", "frontend/src/pages/ProfilePage.jsx",
@@ -770,10 +775,10 @@ M_BROWSER = [
     ("bw05", "Regel: Aussortiertes wird nicht mehr zurueckgeholt, nur erwaehnt", BH,
      'hole sie mit stelle_reaktivieren zurück, statt sie nur im ', 'erwähne sie nur im Chat, statt sie nur im ', T_BR),
     ("bw06", "Regel: aussortiert wird, was dem Bearbeiter nicht gefaellt", BH,
-     'Sortiere nur aus (stelle_einordnen), was offensichtlich fachfremd oder geschlossen ist, und nenne ',
-     'Sortiere aus (stelle_einordnen), was dir nicht gefällt, und nenne ', T_BR),
+     'Sortiere sonst nur aus (stelle_einordnen), was offensichtlich fachfremd oder geschlossen ist, und nenne ',
+     'Sortiere sonst aus (stelle_einordnen), was dir nicht gefällt, und nenne ', T_BR),
     ("bw07", "Regel: der Bericht im Chat ersetzt die Eintraege wieder", BH,
-     'den Grund. Der Bericht im Chat ersetzt die Einträge in PBP nicht.")', 'den Grund.")', T_BR),
+     'den Grund. "\n    "Der Bericht im Chat ersetzt die Einträge in PBP nicht.")', 'den Grund.")', T_BR),
     ("bw08", "Auftrag je Quelle: statt der Regel steht wieder 'passende Stellen'", BH,
      'f"- {REGEL_IM_ZWEIFEL}",', '"- Übernimm passende Stellen mit stelle_manuell_anlegen().",', T_BR),
     ("bw09", "Auftrag je Quelle: der Bericht nennt wieder 'verworfen' statt aussortiert und bekannt", BH,
@@ -2037,14 +2042,15 @@ M_BROWSERUEBERNAHME = [
      '                    elif False:\n', T_BU),
     ("bu05", "Ein Urteil ausserhalb der Kategorien wird nicht abgewiesen", JOBS_PY,
      '                    if urteil not in _bu.URTEILE:\n', '                    if False:\n', T_BU),
-    ("bu06", "Nach dem Lesen aussortiert mit der Herkunft ich", JOBS_PY,
-     'collect_hints=False, herkunft="claude")', 'collect_hints=False, herkunft="ich")', T_BU),
+    ("bu06", "Nach dem Lesen aussortiert mit der Herkunft ich", BU_BUE,
+     'collect_hints=False, herkunft="claude", notiz=notiz)', 'collect_hints=False, herkunft="ich", notiz=notiz)', T_BU),
     ("bu07", "Die Vorschau sortiert aus", JOBS_PY,
-     '                if grund_roh and not dry_run:\n', '                if grund_roh:\n', T_BU),
+     '                if not dry_run:\n                    # #1288: dieselbe Regel', '                if True:\n                    # #1288: dieselbe Regel', T_BU),
     ("bu08", "Die Vorschau speichert das Urteil", JOBS_PY,
      '                if urteil and not dry_run:\n', '                if urteil:\n', T_BU),
-    ("bu09", "Ein erfundener Grund wird nicht abgewiesen (#1297)", JOBS_PY,
-     '                    geprueft = _gruende_pruefen(grund_roh)\n', '                    geprueft = {"gruende": [grund_roh]}\n', T_BU),
+    ("bu09", "Ein erfundener Grund wird nicht abgewiesen (#1297)", BU_BUE,
+     '    pruefung = _ag.gruende_pruefen(db, werte)\n',
+     '    pruefung = {"abgeschaltet": [], "unbekannt": [], "gruende": werte}\n', T_BU),
     ("bu10", "Google ohne Original nennt die Suche nicht", JOBS_PY,
      '                if _gangaben.ist_google_quelle(quelle_n):\n', '                if False:\n', T_BU),
     ("bu11", "Eine Anlage ohne Volltext wird nicht gezaehlt", JOBS_PY,
@@ -2093,7 +2099,7 @@ M_BROWSERUEBERNAHME = [
      "        \"WHERE is_active=0 AND dismissed_by='claude' AND (profile_id=? OR profile_id IS NULL) \"\n",
      "        \"WHERE is_active=0 AND (profile_id=? OR profile_id IS NULL) \"\n", T_BU),
     ("bu37", "Die Liste der Karte ist unbegrenzt", BU_SZP,
-     '    for z in zeilen[:MAX_LISTE]:\n', '    for z in zeilen:\n', T_BU),
+     '"aussortiert": [_zeile(z) for z in zeilen[:MAX_LISTE]]', '"aussortiert": [_zeile(z) for z in zeilen]', T_BU),
     ("bu38", "Ein anderes Profil sieht die wartenden Stellen", BU_SZP,
      '            "WHERE is_active=1 AND (profile_id=? OR profile_id IS NULL)", (pid,)):\n',
      '            "WHERE is_active=1 AND (? IS NOT NULL OR profile_id IS NULL)", (pid,)):\n', T_BU),
@@ -2117,7 +2123,7 @@ M_BROWSERUEBERNAHME = [
     ("bf04", "Zurueckholen speichert nichts", BU_SZPJ,
      '      await postJson("/api/jobs/restore", { hash });\n', '      await Promise.resolve();\n', T_BUB),
     ("bf05", "Die Karte verschwindet, wenn nichts Neues wartet", BU_SZPJ,
-     '  if (!neu && !claude) return null;\n', '  if (!neu) return null;\n', T_BUB),
+     '  if (!neu && !claude && !grenz) return null;\n', '  if (!neu && !grenz) return null;\n', T_BUB),
     ("bf06", "Die Liste der aussortierten Stellen ist aufgeklappt", BU_SZPJ,
      '  const [offen, setOffen] = useState(false);\n', '  const [offen, setOffen] = useState(true);\n', T_BUB),
     ("bf07", "Der Grund steht roh da", BU_SZPJ,
@@ -3418,8 +3424,8 @@ M_WIEDERGAENGER_1310 = [
      '    if grund not in TOR_GRUENDE:\n        return ""\n    if kriterien is None:',
      '    if True:\n        return ""\n    if kriterien is None:', T_WF),
     ("wf02", "Das Veto greift auch fuer falsche_branche", WF_SA,
-     'TOR_GRUENDE = frozenset({"falsches_fachgebiet"})',
-     'TOR_GRUENDE = frozenset({"falsches_fachgebiet", "falsche_branche"})', T_WF),
+     'TOR_GRUENDE = _TEXTABHAENGIGE_GRUENDE\n',
+     'TOR_GRUENDE = _TEXTABHAENGIGE_GRUENDE | {"falsche_branche"}\n', T_WF),
     ("wf03", "Stufe 1b fragt das Tor nicht", WF_SA,
      '        _widerspruch = (_zahl_widerspricht(db, job, grund)\n'
      '                        or _tor_widerspricht(db, job, grund, titel_muster,\n'
@@ -3483,6 +3489,185 @@ M_WIEDERGAENGER_1310 = [
 ]
 KATALOGE["wiedergaenger1310"] = M_WIEDERGAENGER_1310
 GRUNDLAEUFE["wiedergaenger1310"] = (("T_WF", T_WF),)
+
+# ── Werkzeugpakete (#1455, H50; #1457, H51): Zuordnung, Sichtbarkeit, Vorgaben, Setzer, Messung, Hinweis ──
+T_PK = ["tests/test_v190_werkzeugpakete_1455.py"]
+T_PKG = ["tests/test_v190_grundlast_1453.py"]
+PK_K = "src/bewerbungs_assistent/services/werkzeug_katalog.py"
+PK_W = "src/bewerbungs_assistent/services/werkzeugpakete.py"
+PK_A = "src/bewerbungs_assistent/tools/analyse.py"
+PK_O = "src/bewerbungs_assistent/services/onboarding_hints.py"
+PK_P = "src/bewerbungs_assistent/prompts.py"
+PK_L = "src/bewerbungs_assistent/services/dashboard_link.py"
+PK_D = "src/bewerbungs_assistent/dashboard.py"
+PK_T = "src/bewerbungs_assistent/tools/__init__.py"
+PK_S = "src/bewerbungs_assistent/server.py"
+PK_R = "src/bewerbungs_assistent/tools/profil.py"
+PK_G = "src/bewerbungs_assistent/services/grundlast.py"
+
+M_PAKETE = [
+    # Die Rechnung der Sichtbarkeit
+    ("pk01", "grund ist nicht mehr immer an", PK_K,
+     '    if p is not None and p != "grund" and p not in pakete_an:\n',
+     '    if p is not None and p not in pakete_an:\n', T_PK),
+    ("pk02", "ein ausgeschaltetes Paket bleibt sichtbar", PK_K,
+     '    if p is not None and p != "grund" and p not in pakete_an:\n        return False\n',
+     '    if False:\n        return False\n', T_PK),
+    ("pk03", "der Expertenmodus zeigt keine Wartungswerkzeuge mehr", PK_K,
+     '    return bool(experten) or not ausgeblendet(name)\n', '    return not ausgeblendet(name)\n', T_PK),
+    ("pk04", "die Regel blendet nichts mehr aus", PK_K,
+     '            if soll and is_enabled(component):\n', '            if True:\n', T_PK),
+    ("pk05", "die Regel wird bei jedem Umschalten neu angehaengt", PK_K,
+     '        mcp._pbp_sichtbarkeit = t\n', '        pass\n', T_PK),
+    ("pk06", "die Pakete werden am Server nicht umgestellt", PK_K,
+     '        t.pakete = frozenset(pakete) | {"grund"}\n', '        pass\n', T_PK),
+    # Expertenmodus respektiert die Pakete
+    ("pk07", "der Expertenmodus zaehlt Wartungswerkzeuge ausgeschalteter Pakete mit", PK_K,
+     '    betroffen = [n for n in experten if paket(n) in pakete_an or paket(n) in (None, "grund")]\n',
+     '    betroffen = experten\n', T_PK),
+    ("pk08", "der Expertenmodus nennt den Wirkungssatz nicht", PK_K,
+     '        "wirkung": satz + " " + WIRKUNG_SATZ,\n', '        "wirkung": satz,\n', T_PK),
+    # Vorgaben
+    ("pk09", "eine bestehende Installation bekommt die Vorgabe einer frischen", PK_W,
+     '        pakete = list(PAKETE) if bestehend else list(VORGABE_NEU)\n',
+     '        pakete = list(VORGABE_NEU)\n', T_PK),
+    ("pk10", "der einmalige Hinweis nach dem Update wird nicht gesetzt", PK_W,
+     '            if bestehend:\n                db.set_setting(HINWEIS_EINSTELLUNG, True)\n',
+     '            pass\n', T_PK),
+    ("pk11", "die Vorgabe des ersten Starts wird nicht gespeichert", PK_W,
+     '            db.set_setting(EINSTELLUNG, pakete)\n            if bestehend:\n',
+     '            if bestehend:\n', T_PK),
+    ("pk12", "Daten werden nicht erkannt (alles gilt als frisch)", PK_W,
+     '            if conn.execute(f"SELECT 1 FROM {tabelle} LIMIT 1").fetchone():  # noqa: S608 - feste Namen\n',
+     '            if False:\n', T_PK),
+    ("pk13", "ein unlesbarer Wert ergibt die schlanke Vorgabe statt alles", PK_W,
+     '    if not isinstance(wert, list) or not wert or any(not isinstance(p, str) or p not in PAKETE for p in wert):\n'
+     '        return {"pakete": list(PAKETE), "quelle": "unlesbar"}\n',
+     '    if not isinstance(wert, list) or not wert or any(not isinstance(p, str) or p not in PAKETE for p in wert):\n'
+     '        return {"pakete": list(VORGABE_NEU), "quelle": "unlesbar"}\n', T_PK),
+    ("pk14", "eine unbekannte Kennung in der Einstellung gilt als lesbar", PK_W,
+     'any(not isinstance(p, str) or p not in PAKETE for p in wert)', 'any(not isinstance(p, str) for p in wert)', T_PK),
+    ("pk15", "kaputtes JSON ergibt die schlanke Vorgabe", PK_W,
+     '    except Exception:  # noqa: BLE001 - kaputtes JSON\n        return {"pakete": list(PAKETE), "quelle": "unlesbar"}\n',
+     '    except Exception:  # noqa: BLE001 - kaputtes JSON\n        return {"pakete": list(VORGABE_NEU), "quelle": "unlesbar"}\n',
+     T_PK),
+    ("pk16", "die Umgebungsvariable der Testsuite wird nicht gelesen", PK_W,
+     '    umgebung = os.environ.get("BA_WERKZEUGPAKETE", "").strip()\n', '    umgebung = ""\n', T_PK),
+    # Setzer und Leser
+    ("pk17", "grund wird beim Setzen nicht ergaenzt", PK_W,
+     '    menge = set(pakete) | {"grund"}\n    return [p for p in PAKETE if p in menge]\n',
+     '    menge = set(pakete)\n    return [p for p in PAKETE if p in menge]\n', T_PK),
+    ("pk18", "eine unbekannte Paketkennung wird gespeichert", PK_W,
+     '    if unbekannt:\n        raise PaketFehler(', '    if False:\n        raise PaketFehler(', T_PK),
+    ("pk19", "die noch nicht waehlbare Voreinstellung wird angenommen", PK_W,
+     '                if not v.get("waehlbar", True):\n', '                if False:\n', T_PK),
+    ("pk20", "Setzen stellt den laufenden Server nicht um", PK_W,
+     '            gemeldet = _k.sichtbarkeit_umschalten(ziel, None, liste)\n',
+     '            gemeldet = _k.liste_geaendert_melden()\n', T_PK),
+    ("pk21", "Setzen speichert nichts", PK_W,
+     '    db.set_setting(EINSTELLUNG, liste)\n', '', T_PK),
+    ("pk22", "das Werkzeug setzt ohne bestaetigt=True", PK_A,
+     '        if not bestaetigt:\n            jetzt = set(', '        if False:\n            jetzt = set(', T_PK),
+    ("pk23", "der Hinweis laesst sich nicht wegklicken", PK_W,
+     '    db.set_setting(HINWEIS_EINSTELLUNG, False)\n', '', T_PK),
+    ("pk24", "REST nimmt eine unbekannte Kennung mit 200 an", PK_D,
+     '    except _wp.PaketFehler as exc:\n        return JSONResponse({"nachricht": str(exc)}, status_code=400)\n',
+     '    except _wp.PaketFehler as exc:\n        return {"nachricht": str(exc)}\n', T_PK),
+    # Messung
+    ("pk25", "die Messung bleibt nach einer Aenderung der Werkzeugliste stehen", PK_W,
+     '        if _MESSUNG["schluessel"] == schluessel:\n', '        if _MESSUNG["ergebnis"] is not None:\n', T_PK),
+    ("pk26", "Wartungswerkzeuge zaehlen in den Anteil des Normalbetriebs", PK_W,
+     '        if _k.ausgeblendet(name):\n            ziel_p["werkzeuge_experten"] += 1\n',
+     '        if False:\n            ziel_p["werkzeuge_experten"] += 1\n', T_PK + T_PKG),
+    ("pk27", "ohne Messung steht 'gemessen' trotzdem auf wahr", PK_W,
+     '            "gemessen": m is not None,\n', '            "gemessen": True,\n', T_PK),
+    ("pk28", "die Antwort nennt einen eigenen Wirkungssatz", PK_W,
+     '        "wirkung": WIRKUNG_SATZ,\n        "hinweis_nach_update": hinweis_offen(db),\n',
+     '        "wirkung": "Wirkt sofort.",\n        "hinweis_nach_update": hinweis_offen(db),\n', T_PK),
+    ("pk29", "eine Paketgrenze wird nicht geprueft", PK_G,
+     '        elif zeichen > grenze:\n', '        elif False:\n', T_PKG),
+    # Gefuehrter Hinweis (#1457)
+    ("pk30", "pbp_capabilities verschweigt ausgeschaltete Pakete", PK_A,
+     '                "pakete_aus": [_auskunft(p) for p in _aus],\n', '                "pakete_aus": [],\n', T_PK),
+    ("pk31", "eine ganz ausgeschaltete Kategorie liefert die Liste statt der Auskunft", PK_A,
+     '        if werkzeuge and len(nicht_sichtbar) == len(werkzeuge):\n', '        if False:\n', T_PK),
+    ("pk32", "die Kennung eines ausgeschalteten Pakets liefert keine Auskunft", PK_A,
+     '            if kat_lower in _aus:\n', '            if False:\n', T_PK),
+    ("pk33", "dashboard_saetze tragen keinen Link", PK_O,
+     '        if eintrag["paket"] in aus:\n', '        if False:\n', T_PK),
+    ("pk34", "Prompts beginnen nicht mit dem Hinweis", PK_P,
+     '                return hinweis + text if hinweis and isinstance(text, str) else text\n',
+     '                return text\n', T_PK),
+    ("pk35", "der Prompt-Hinweis findet kein fehlendes Paket", PK_W,
+     '    fehlen = [p for p in noetig if p in set(aus(db, mcp))]\n', '    fehlen = []\n', T_PK),
+    ("pk36", "ki_gate liefert keinen Link", PK_T,
+     '        "link": link,\n    }\n', '    }\n', T_PK),
+    ("pk37", "der Link nimmt jeden Wert an", PK_L,
+     '        if not _WERT.match(str(wert)):\n', '        if False:\n', T_PK),
+    ("pk38", "profil_status fuehrt nicht zum Schalter", PK_R,
+     '            if aus:\n                antwort["pakete_aus"] = aus\n', '            pass\n', T_PK),
+    ("pk39", "der Server startet ohne Pakete", PK_S,
+     'pakete=_pakete_beim_start)\n', ')\n', T_PK),
+    ("pk40", "die Server-Anweisung verliert den Satz zu fehlenden Werkzeugen", PK_S,
+     '- Fehlt ein Werkzeug, zuerst pbp_capabilities(): nennt es einen\n'
+     '  ausgeschalteten Bereich, gib Grund und Link weiter und weiche nicht aus.\n', '', T_PK),
+    ("pk41", "workflow_starten nennt den Hinweis nicht", "src/bewerbungs_assistent/tools/workflows.py",
+     '            text = prompt_hinweis(db, prompt_name, mcp) + text\n', '            pass\n', T_PK),
+]
+KATALOGE["pakete"] = M_PAKETE
+GRUNDLAEUFE["pakete"] = (("T_PK", T_PK), ("T_PKG", T_PKG))
+
+# ── Sicherung, der man trauen kann (#1350 P5): Leseprobe, Einspielen ohne Schleife, Dokumente im Nebenordner ──
+SI = "src/bewerbungs_assistent/services/sicherung.py"
+SI_LB = "src/bewerbungs_assistent/services/loeschbereiche.py"
+T_SI = ["tests/test_v185_sicherung_vertrauen_1350.py", "tests/test_1098_sicherung.py",
+        "tests/test_v17146_sicherung_1142.py", "tests/test_v190_sicherung_get_1348.py",
+        "tests/test_v190_sicherung_gegenprobe_1350.py", "tests/test_v1813_einspielen_ohne_geisterlauf_1447.py"]
+M_SICHERUNG = [
+    # Leseprobe (Regel 8g): "gesichert" erst nach dem Oeffnen der Kopie
+    ("si01", "Leseprobe der Datenbankkopie entfaellt", SI, "    mangel = _datenbankkopie_pruefen(ziel)\n", '    mangel = ""\n', T_SI),
+    ("si02", "Leseprobe: das Ergebnis von quick_check zaehlt nicht", SI, '    if ergebnis != ["ok"]:\n', "    if False:\n", T_SI),
+    ("si03", "Leseprobe: eine Kopie ohne Tabellen gilt als Sicherung", SI,
+     '    if not tabellen:\n        return "die Kopie enthält keine Tabellen"', '    if False:\n        return "die Kopie enthält keine Tabellen"', T_SI),
+    ("si04", "Leseprobe des Dokumenten-ZIP entfaellt", SI, "            mangel = _zip_pruefen(zip_pfad, geschrieben)\n", '            mangel = ""\n', T_SI),
+    ("si05", "ZIP-Pruefung: die Zahl der Dateien zaehlt nicht", SI, "    if vorhanden != erwartet:\n", "    if False:\n", T_SI),
+    ("si06", "ZIP-Pruefung: beschaedigte Datei wird hingenommen", SI, "            if kaputt is not None:\n", "            if False:\n", T_SI),
+    ("si07", "Kein Platz: die Sicherung fuellt die Platte", SI, "    if frei < bedarf + RESERVE_BYTES:\n", "    if False:\n", T_SI),
+    # Einspielen: keine Schleife, nichts Neueres ueberschreiben
+    ("si08", "Einspielen: die Vormerkung bleibt nach dem Tausch stehen (Schleife)", SI,
+     '    marke.unlink(missing_ok=True)\n    dokumente, hinweis = True, ""\n', '    dokumente, hinweis = True, ""\n', T_SI),
+    ("si09", "Einspielen: nach gescheitertem Kopieren bleibt die Vormerkung", SI,
+     "        marke.unlink(missing_ok=True)  # kein zweiter Versuch, der dasselbe tut\n", "        pass\n", T_SI),
+    ("si10", "Einspielen: eine fehlende Sicherung laesst die Vormerkung stehen", SI,
+     "        marke.unlink()\n        logger.warning(\"Vorgemerkte Sicherung", "        pass\n        logger.warning(\"Vorgemerkte Sicherung", T_SI),
+    ("si11", "Einspielen: die WAL-Reste des alten Stands bleiben liegen", SI,
+     '        for rest in (db_path.with_name(db_path.name + "-wal"),\n                     db_path.with_name(db_path.name + "-shm")):\n',
+     "        for rest in ():\n", T_SI),
+    ("si12", "Einspielen: mitgebrachte Laeufe bleiben offen", SI, "    mitgebrachte_laeufe_abschliessen(zwischen)\n", "    pass\n", T_SI),
+    ("si13", "Einspielen: ein anderer PBP-Prozess wird nicht beachtet", SI, "    fremd = anderer_prozess_aktiv(basis)\n", "    fremd = None\n", T_SI),
+    ("si14", "Einspielen: der Ausgang wird nicht festgehalten", SI,
+     "        (basis / EINSPIELEN_ERGEBNIS).write_text(", '        (basis / "anderswo.json").write_text(', T_SI),
+    # Dokumente: erst Nebenordner, dann tauschen; kein Pfad ausserhalb
+    ("si15", "Dokumente: Zip-Slip (Pfad ausserhalb des Ordners) erlaubt", SI,
+     "                if neu.resolve() not in pfad.parents and pfad != neu.resolve():\n", "                if False:\n", T_SI),
+    ("si16", "Dokumente: gescheitertes Tauschen bringt den alten Stand nicht zurueck", SI,
+     "            os.replace(alt, ziel)  # der bisherige Stand kommt zurueck\n", "            pass\n", T_SI),
+    ("si17", "Dokumente: kaputtes ZIP laesst einen halben Nebenordner liegen", SI,
+     "    except Exception:\n        _loeschen_still(neu)\n        raise\n", "    except Exception:\n        raise\n", T_SI),
+    # Vormerken und Rotation
+    ("si18", "Vormerken ohne Sicherung des aktuellen Stands", SI, '    if vorher["status"] != "gesichert":\n', "    if False:\n", T_SI),
+    ("si19", "Vormerken: unbekannter Name wird angenommen", SI,
+     '    if not _NAME.match(name or "") or not (ordner(db) / name).is_file():\n', "    if False:\n", T_SI),
+    ("si20", "Rotation: Schutz-Sicherungen teilen sich den Topf mit den manuellen", SI,
+     '                topf = (tag, e["anlass"] in SCHUTZ_ANLAESSE)\n', "                topf = (tag, False)\n", T_SI),
+    # Leeren nur mit Sicherung, Komplett-Export mit allen Dokumenten
+    ("si21", "Leeren: geht weiter, obwohl die Sicherung davor scheiterte", SI_LB,
+     '        if sicherung["status"] != "gesichert":\n', "        if False:\n", T_SI),
+    ("si22", "Komplett-Export: nur die oberste Ebene der Dokumente", "src/bewerbungs_assistent/dashboard.py",
+     '                for f in sorted(doc_dir.rglob("*")):\n', '                for f in sorted(doc_dir.glob("*")):\n', T_SI),
+]
+KATALOGE["sicherung"] = M_SICHERUNG
+GRUNDLAEUFE["sicherung"] = (("T_SI", T_SI),)
 
 WT = None
 
