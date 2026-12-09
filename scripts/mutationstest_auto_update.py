@@ -27,6 +27,8 @@ und schreibt nichts; #1187) und
 nirgends auf, die Netzsperre der Suite, die Messprobe; #1236).
 `elwosa_strom1256` (Elwosa-Strom in der Seitenleiste: die Marke "N neu" zaehlt nach Kennung, der Bereich haelt das Ende bei Hoehenaenderung und
 beim Eintreffen der Daten; #1256 — baut das Bundle bei Frontend-Eintraegen neu).
+`sicherung` (Sicherung, der man trauen kann: Leseprobe, Einspielen ohne Schleife, Dokumente erst im Nebenordner,
+Leeren nur mit Sicherung, Komplett-Export mit Unterordnern; #1350).
 
 Nach jeder Mutation wird mit `git checkout -- .` zurueckgesetzt. Ein Lauf dauert einige Minuten. Beim Umbau der
 geprueften Dateien koennen Muster nicht mehr passen ("MUSTER"): dann den Eintrag nachziehen, nicht loeschen.
@@ -3483,6 +3485,57 @@ M_WIEDERGAENGER_1310 = [
 ]
 KATALOGE["wiedergaenger1310"] = M_WIEDERGAENGER_1310
 GRUNDLAEUFE["wiedergaenger1310"] = (("T_WF", T_WF),)
+
+# ── Sicherung, der man trauen kann (#1350 P5): Leseprobe, Einspielen ohne Schleife, Dokumente im Nebenordner ──
+SI = "src/bewerbungs_assistent/services/sicherung.py"
+SI_LB = "src/bewerbungs_assistent/services/loeschbereiche.py"
+T_SI = ["tests/test_v185_sicherung_vertrauen_1350.py", "tests/test_1098_sicherung.py",
+        "tests/test_v17146_sicherung_1142.py", "tests/test_v190_sicherung_get_1348.py"]
+M_SICHERUNG = [
+    # Leseprobe (Regel 8g): "gesichert" erst nach dem Oeffnen der Kopie
+    ("si01", "Leseprobe der Datenbankkopie entfaellt", SI, "    mangel = _datenbankkopie_pruefen(ziel)\n", '    mangel = ""\n', T_SI),
+    ("si02", "Leseprobe: das Ergebnis von quick_check zaehlt nicht", SI, '    if ergebnis != ["ok"]:\n', "    if False:\n", T_SI),
+    ("si03", "Leseprobe: eine Kopie ohne Tabellen gilt als Sicherung", SI,
+     '    if not tabellen:\n        return "die Kopie enthält keine Tabellen"', '    if False:\n        return "die Kopie enthält keine Tabellen"', T_SI),
+    ("si04", "Leseprobe des Dokumenten-ZIP entfaellt", SI, "            mangel = _zip_pruefen(zip_pfad, geschrieben)\n", '            mangel = ""\n', T_SI),
+    ("si05", "ZIP-Pruefung: die Zahl der Dateien zaehlt nicht", SI, "    if vorhanden != erwartet:\n", "    if False:\n", T_SI),
+    ("si06", "ZIP-Pruefung: beschaedigte Datei wird hingenommen", SI, "            if kaputt is not None:\n", "            if False:\n", T_SI),
+    ("si07", "Kein Platz: die Sicherung fuellt die Platte", SI, "    if frei < bedarf + RESERVE_BYTES:\n", "    if False:\n", T_SI),
+    # Einspielen: keine Schleife, nichts Neueres ueberschreiben
+    ("si08", "Einspielen: die Vormerkung bleibt nach dem Tausch stehen (Schleife)", SI,
+     '    marke.unlink(missing_ok=True)\n    dokumente, hinweis = True, ""\n', '    dokumente, hinweis = True, ""\n', T_SI),
+    ("si09", "Einspielen: nach gescheitertem Kopieren bleibt die Vormerkung", SI,
+     "        marke.unlink(missing_ok=True)  # kein zweiter Versuch, der dasselbe tut\n", "        pass\n", T_SI),
+    ("si10", "Einspielen: eine fehlende Sicherung laesst die Vormerkung stehen", SI,
+     "        marke.unlink()\n        logger.warning(\"Vorgemerkte Sicherung", "        pass\n        logger.warning(\"Vorgemerkte Sicherung", T_SI),
+    ("si11", "Einspielen: die WAL-Reste des alten Stands bleiben liegen", SI,
+     '        for rest in (db_path.with_name(db_path.name + "-wal"),\n                     db_path.with_name(db_path.name + "-shm")):\n',
+     "        for rest in ():\n", T_SI),
+    ("si12", "Einspielen: mitgebrachte Laeufe bleiben offen", SI, "    mitgebrachte_laeufe_abschliessen(zwischen)\n", "    pass\n", T_SI),
+    ("si13", "Einspielen: ein anderer PBP-Prozess wird nicht beachtet", SI, "    fremd = anderer_prozess_aktiv(basis)\n", "    fremd = None\n", T_SI),
+    ("si14", "Einspielen: der Ausgang wird nicht festgehalten", SI,
+     "        (basis / EINSPIELEN_ERGEBNIS).write_text(", '        (basis / "anderswo.json").write_text(', T_SI),
+    # Dokumente: erst Nebenordner, dann tauschen; kein Pfad ausserhalb
+    ("si15", "Dokumente: Zip-Slip (Pfad ausserhalb des Ordners) erlaubt", SI,
+     "                if neu.resolve() not in pfad.parents and pfad != neu.resolve():\n", "                if False:\n", T_SI),
+    ("si16", "Dokumente: gescheitertes Tauschen bringt den alten Stand nicht zurueck", SI,
+     "            os.replace(alt, ziel)  # der bisherige Stand kommt zurueck\n", "            pass\n", T_SI),
+    ("si17", "Dokumente: kaputtes ZIP laesst einen halben Nebenordner liegen", SI,
+     "    except Exception:\n        _loeschen_still(neu)\n        raise\n", "    except Exception:\n        raise\n", T_SI),
+    # Vormerken und Rotation
+    ("si18", "Vormerken ohne Sicherung des aktuellen Stands", SI, '    if vorher["status"] != "gesichert":\n', "    if False:\n", T_SI),
+    ("si19", "Vormerken: unbekannter Name wird angenommen", SI,
+     '    if not _NAME.match(name or "") or not (ordner(db) / name).is_file():\n', "    if False:\n", T_SI),
+    ("si20", "Rotation: Schutz-Sicherungen teilen sich den Topf mit den manuellen", SI,
+     '                topf = (tag, e["anlass"] in SCHUTZ_ANLAESSE)\n', "                topf = (tag, False)\n", T_SI),
+    # Leeren nur mit Sicherung, Komplett-Export mit allen Dokumenten
+    ("si21", "Leeren: geht weiter, obwohl die Sicherung davor scheiterte", SI_LB,
+     '        if sicherung["status"] != "gesichert":\n', "        if False:\n", T_SI),
+    ("si22", "Komplett-Export: nur die oberste Ebene der Dokumente", "src/bewerbungs_assistent/dashboard.py",
+     '                for f in sorted(doc_dir.rglob("*")):\n', '                for f in sorted(doc_dir.glob("*")):\n', T_SI),
+]
+KATALOGE["sicherung"] = M_SICHERUNG
+GRUNDLAEUFE["sicherung"] = (("T_SI", T_SI),)
 
 WT = None
 
