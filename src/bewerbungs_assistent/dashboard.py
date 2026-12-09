@@ -13079,6 +13079,49 @@ async def api_expertenmodus_setzen(request: Request):
     return _k.expertenmodus_setzen(_db, an)
 
 
+@app.get("/api/werkzeugpakete")
+def api_werkzeugpakete_lesen():
+    """#1455 (H50): welche Bereiche Claude sieht, mit Anteil an der Grundlast. Leser = Werkzeug `werkzeugpakete`."""
+    from .services import werkzeugpakete as _wp
+    return _wp.anzeigen(_db)
+
+
+@app.put("/api/werkzeugpakete")
+async def api_werkzeugpakete_setzen(request: Request):
+    """Setzt Voreinstellung ODER Paketliste; derselbe Setzer wie das Werkzeug. Ein Link schaltet nie, nur dieser Aufruf."""
+    from .services import werkzeugpakete as _wp
+    try:
+        data = await request.json()
+    except Exception:  # noqa: BLE001
+        data = None
+    if not isinstance(data, dict):
+        return JSONResponse({"nachricht": "Erwartet wird {\"voreinstellung\": ...} oder {\"pakete\": [...]}."},
+                            status_code=400)
+    voreinstellung = data.get("voreinstellung")
+    pakete = data.get("pakete")
+    if voreinstellung is not None and not isinstance(voreinstellung, str):
+        return JSONResponse({"nachricht": "voreinstellung muss Text sein."}, status_code=400)
+    if pakete is not None and (not isinstance(pakete, list) or not all(isinstance(p, str) for p in pakete)):
+        return JSONResponse({"nachricht": "pakete muss eine Liste von Kennungen sein."}, status_code=400)
+    try:
+        return _wp.setzen(_db, voreinstellung=voreinstellung or None, pakete=pakete)
+    except _wp.PaketFehler as exc:
+        return JSONResponse({"nachricht": str(exc)}, status_code=400)
+
+
+@app.put("/api/werkzeugpakete/hinweis")
+async def api_werkzeugpakete_hinweis(request: Request):
+    """Der einmalige Hinweis nach dem Update ist gesehen."""
+    from .services import werkzeugpakete as _wp
+    try:
+        data = await request.json()
+    except Exception:  # noqa: BLE001
+        data = None
+    if not isinstance(data, dict) or data.get("gesehen") is not True:
+        return JSONResponse({"nachricht": "Erwartet wird {\"gesehen\": true}."}, status_code=400)
+    return _wp.hinweis_gesehen(_db)
+
+
 @app.get("/api/llm/autostart")
 def api_llm_autostart_lesen():
     """Soll Ollama mit PBP starten? (#1001)"""

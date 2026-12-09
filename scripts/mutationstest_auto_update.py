@@ -27,6 +27,8 @@ und schreibt nichts; #1187) und
 nirgends auf, die Netzsperre der Suite, die Messprobe; #1236).
 `elwosa_strom1256` (Elwosa-Strom in der Seitenleiste: die Marke "N neu" zaehlt nach Kennung, der Bereich haelt das Ende bei Hoehenaenderung und
 beim Eintreffen der Daten; #1256 — baut das Bundle bei Frontend-Eintraegen neu).
+`pakete` (Werkzeugpakete: Zuordnung, Sichtbarkeit in zwei Dimensionen, Vorgaben, ein Setzer, Messung je Paket,
+gefuehrter Hinweis mit Link; #1455, #1457).
 
 Nach jeder Mutation wird mit `git checkout -- .` zurueckgesetzt. Ein Lauf dauert einige Minuten. Beim Umbau der
 geprueften Dateien koennen Muster nicht mehr passen ("MUSTER"): dann den Eintrag nachziehen, nicht loeschen.
@@ -3483,6 +3485,134 @@ M_WIEDERGAENGER_1310 = [
 ]
 KATALOGE["wiedergaenger1310"] = M_WIEDERGAENGER_1310
 GRUNDLAEUFE["wiedergaenger1310"] = (("T_WF", T_WF),)
+
+# ── Werkzeugpakete (#1455, H50; #1457, H51): Zuordnung, Sichtbarkeit, Vorgaben, Setzer, Messung, Hinweis ──
+T_PK = ["tests/test_v190_werkzeugpakete_1455.py"]
+T_PKG = ["tests/test_v190_grundlast_1453.py"]
+PK_K = "src/bewerbungs_assistent/services/werkzeug_katalog.py"
+PK_W = "src/bewerbungs_assistent/services/werkzeugpakete.py"
+PK_A = "src/bewerbungs_assistent/tools/analyse.py"
+PK_O = "src/bewerbungs_assistent/services/onboarding_hints.py"
+PK_P = "src/bewerbungs_assistent/prompts.py"
+PK_L = "src/bewerbungs_assistent/services/dashboard_link.py"
+PK_D = "src/bewerbungs_assistent/dashboard.py"
+PK_T = "src/bewerbungs_assistent/tools/__init__.py"
+PK_S = "src/bewerbungs_assistent/server.py"
+PK_R = "src/bewerbungs_assistent/tools/profil.py"
+PK_G = "src/bewerbungs_assistent/services/grundlast.py"
+
+M_PAKETE = [
+    # Die Rechnung der Sichtbarkeit
+    ("pk01", "grund ist nicht mehr immer an", PK_K,
+     '    if p is not None and p != "grund" and p not in pakete_an:\n',
+     '    if p is not None and p not in pakete_an:\n', T_PK),
+    ("pk02", "ein ausgeschaltetes Paket bleibt sichtbar", PK_K,
+     '    if p is not None and p != "grund" and p not in pakete_an:\n        return False\n',
+     '    if False:\n        return False\n', T_PK),
+    ("pk03", "der Expertenmodus zeigt keine Wartungswerkzeuge mehr", PK_K,
+     '    return bool(experten) or not ausgeblendet(name)\n', '    return not ausgeblendet(name)\n', T_PK),
+    ("pk04", "die Regel blendet nichts mehr aus", PK_K,
+     '            if soll and is_enabled(component):\n', '            if True:\n', T_PK),
+    ("pk05", "die Regel wird bei jedem Umschalten neu angehaengt", PK_K,
+     '        mcp._pbp_sichtbarkeit = t\n', '        pass\n', T_PK),
+    ("pk06", "die Pakete werden am Server nicht umgestellt", PK_K,
+     '        t.pakete = frozenset(pakete) | {"grund"}\n', '        pass\n', T_PK),
+    # Expertenmodus respektiert die Pakete
+    ("pk07", "der Expertenmodus zaehlt Wartungswerkzeuge ausgeschalteter Pakete mit", PK_K,
+     '    betroffen = [n for n in experten if paket(n) in pakete_an or paket(n) in (None, "grund")]\n',
+     '    betroffen = experten\n', T_PK),
+    ("pk08", "der Expertenmodus nennt den Wirkungssatz nicht", PK_K,
+     '        "wirkung": satz + " " + WIRKUNG_SATZ,\n', '        "wirkung": satz,\n', T_PK),
+    # Vorgaben
+    ("pk09", "eine bestehende Installation bekommt die Vorgabe einer frischen", PK_W,
+     '        pakete = list(PAKETE) if bestehend else list(VORGABE_NEU)\n',
+     '        pakete = list(VORGABE_NEU)\n', T_PK),
+    ("pk10", "der einmalige Hinweis nach dem Update wird nicht gesetzt", PK_W,
+     '            if bestehend:\n                db.set_setting(HINWEIS_EINSTELLUNG, True)\n',
+     '            pass\n', T_PK),
+    ("pk11", "die Vorgabe des ersten Starts wird nicht gespeichert", PK_W,
+     '            db.set_setting(EINSTELLUNG, pakete)\n            if bestehend:\n',
+     '            if bestehend:\n', T_PK),
+    ("pk12", "Daten werden nicht erkannt (alles gilt als frisch)", PK_W,
+     '            if conn.execute(f"SELECT 1 FROM {tabelle} LIMIT 1").fetchone():  # noqa: S608 - feste Namen\n',
+     '            if False:\n', T_PK),
+    ("pk13", "ein unlesbarer Wert ergibt die schlanke Vorgabe statt alles", PK_W,
+     '    if not isinstance(wert, list) or not wert or any(not isinstance(p, str) or p not in PAKETE for p in wert):\n'
+     '        return {"pakete": list(PAKETE), "quelle": "unlesbar"}\n',
+     '    if not isinstance(wert, list) or not wert or any(not isinstance(p, str) or p not in PAKETE for p in wert):\n'
+     '        return {"pakete": list(VORGABE_NEU), "quelle": "unlesbar"}\n', T_PK),
+    ("pk14", "eine unbekannte Kennung in der Einstellung gilt als lesbar", PK_W,
+     'any(not isinstance(p, str) or p not in PAKETE for p in wert)', 'any(not isinstance(p, str) for p in wert)', T_PK),
+    ("pk15", "kaputtes JSON ergibt die schlanke Vorgabe", PK_W,
+     '    except Exception:  # noqa: BLE001 - kaputtes JSON\n        return {"pakete": list(PAKETE), "quelle": "unlesbar"}\n',
+     '    except Exception:  # noqa: BLE001 - kaputtes JSON\n        return {"pakete": list(VORGABE_NEU), "quelle": "unlesbar"}\n',
+     T_PK),
+    ("pk16", "die Umgebungsvariable der Testsuite wird nicht gelesen", PK_W,
+     '    umgebung = os.environ.get("BA_WERKZEUGPAKETE", "").strip()\n', '    umgebung = ""\n', T_PK),
+    # Setzer und Leser
+    ("pk17", "grund wird beim Setzen nicht ergaenzt", PK_W,
+     '    menge = set(pakete) | {"grund"}\n    return [p for p in PAKETE if p in menge]\n',
+     '    menge = set(pakete)\n    return [p for p in PAKETE if p in menge]\n', T_PK),
+    ("pk18", "eine unbekannte Paketkennung wird gespeichert", PK_W,
+     '    if unbekannt:\n        raise PaketFehler(', '    if False:\n        raise PaketFehler(', T_PK),
+    ("pk19", "die noch nicht waehlbare Voreinstellung wird angenommen", PK_W,
+     '                if not v.get("waehlbar", True):\n', '                if False:\n', T_PK),
+    ("pk20", "Setzen stellt den laufenden Server nicht um", PK_W,
+     '            gemeldet = _k.sichtbarkeit_umschalten(ziel, None, liste)\n',
+     '            gemeldet = _k.liste_geaendert_melden()\n', T_PK),
+    ("pk21", "Setzen speichert nichts", PK_W,
+     '    db.set_setting(EINSTELLUNG, liste)\n', '', T_PK),
+    ("pk22", "das Werkzeug setzt ohne bestaetigt=True", PK_A,
+     '        if not bestaetigt:\n            jetzt = set(', '        if False:\n            jetzt = set(', T_PK),
+    ("pk23", "der Hinweis laesst sich nicht wegklicken", PK_W,
+     '    db.set_setting(HINWEIS_EINSTELLUNG, False)\n', '', T_PK),
+    ("pk24", "REST nimmt eine unbekannte Kennung mit 200 an", PK_D,
+     '    except _wp.PaketFehler as exc:\n        return JSONResponse({"nachricht": str(exc)}, status_code=400)\n',
+     '    except _wp.PaketFehler as exc:\n        return {"nachricht": str(exc)}\n', T_PK),
+    # Messung
+    ("pk25", "die Messung bleibt nach einer Aenderung der Werkzeugliste stehen", PK_W,
+     '        if _MESSUNG["schluessel"] == schluessel:\n', '        if _MESSUNG["ergebnis"] is not None:\n', T_PK),
+    ("pk26", "Wartungswerkzeuge zaehlen in den Anteil des Normalbetriebs", PK_W,
+     '        if _k.ausgeblendet(name):\n            ziel_p["werkzeuge_experten"] += 1\n',
+     '        if False:\n            ziel_p["werkzeuge_experten"] += 1\n', T_PK + T_PKG),
+    ("pk27", "ohne Messung steht 'gemessen' trotzdem auf wahr", PK_W,
+     '            "gemessen": m is not None,\n', '            "gemessen": True,\n', T_PK),
+    ("pk28", "die Antwort nennt einen eigenen Wirkungssatz", PK_W,
+     '        "wirkung": WIRKUNG_SATZ,\n        "hinweis_nach_update": hinweis_offen(db),\n',
+     '        "wirkung": "Wirkt sofort.",\n        "hinweis_nach_update": hinweis_offen(db),\n', T_PK),
+    ("pk29", "eine Paketgrenze wird nicht geprueft", PK_G,
+     '        elif zeichen > grenze:\n', '        elif False:\n', T_PKG),
+    # Gefuehrter Hinweis (#1457)
+    ("pk30", "pbp_capabilities verschweigt ausgeschaltete Pakete", PK_A,
+     '                "pakete_aus": [_auskunft(p) for p in _aus],\n', '                "pakete_aus": [],\n', T_PK),
+    ("pk31", "eine ganz ausgeschaltete Kategorie liefert die Liste statt der Auskunft", PK_A,
+     '        if werkzeuge and len(nicht_sichtbar) == len(werkzeuge):\n', '        if False:\n', T_PK),
+    ("pk32", "die Kennung eines ausgeschalteten Pakets liefert keine Auskunft", PK_A,
+     '            if kat_lower in _aus:\n', '            if False:\n', T_PK),
+    ("pk33", "dashboard_saetze tragen keinen Link", PK_O,
+     '        if eintrag["paket"] in aus:\n', '        if False:\n', T_PK),
+    ("pk34", "Prompts beginnen nicht mit dem Hinweis", PK_P,
+     '                return hinweis + text if hinweis and isinstance(text, str) else text\n',
+     '                return text\n', T_PK),
+    ("pk35", "der Prompt-Hinweis findet kein fehlendes Paket", PK_W,
+     '    fehlen = [p for p in noetig if p in set(aus(db, mcp))]\n', '    fehlen = []\n', T_PK),
+    ("pk36", "ki_gate liefert keinen Link", PK_T,
+     '        "link": link,\n    }\n', '    }\n', T_PK),
+    ("pk37", "der Link nimmt jeden Wert an", PK_L,
+     '        if not _WERT.match(str(wert)):\n', '        if False:\n', T_PK),
+    ("pk38", "profil_status fuehrt nicht zum Schalter", PK_R,
+     '            if aus:\n                antwort["pakete_aus"] = aus\n', '            pass\n', T_PK),
+    ("pk39", "der Server startet ohne Pakete", PK_S,
+     'pakete=_pakete_beim_start)\n', ')\n', T_PK),
+    ("pk40", "die Server-Anweisung verliert den Satz zu fehlenden Werkzeugen", PK_S,
+     '- Fehlt ein Werkzeug, zuerst pbp_capabilities(): nennt es einen\n'
+     '  ausgeschalteten Bereich, gib Grund und Link weiter und weiche nicht aus.\n', '', T_PK),
+    ("pk41", "workflow_starten nennt den Hinweis nicht", "src/bewerbungs_assistent/tools/workflows.py",
+     '            text = prompt_hinweis(db, prompt_name, mcp) + text\n', '            pass\n', T_PK),
+]
+KATALOGE["pakete"] = M_PAKETE
+GRUNDLAEUFE["pakete"] = (("T_PK", T_PK), ("T_PKG", T_PKG))
+
 
 WT = None
 

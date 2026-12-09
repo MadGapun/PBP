@@ -18,6 +18,8 @@ Hier entsteht, was Claude beim Registrieren sieht:
 * **Parametertexte** — aus dem `Args:`-Block, je Parameter im
   Eingabeschema statt im Fliesstext. Dorthin gehoeren sie: Claude liest
   sie beim Aufruf, nicht beim Auswaehlen.
+* **Paket** (#1455) — genau eines aus `PAKETE`; die zweite Dimension der
+  Sichtbarkeit neben dem Tag (`ZUORDNUNG`, `sichtbar`).
 
 Ein Werkzeug, das hier fehlt, gilt als `alltag`. Ein Guard prueft, dass
 jeder Name in den Listen registriert ist und dass kein sichtbarer Text
@@ -88,12 +90,148 @@ EINSTELLUNG = frozenset({
     "update_status", "update_einstellungen_setzen", "update_jetzt_installieren", "update_zurueckschalten",
     "speicher_anzeigen", "speicher_bereinigen",
     "mail_quelle_anzeigen", "mail_quelle_einstellen",
+    "werkzeugpakete",
 })
 
 # #1236: die Werkzeuge des optionalen API-Wegs. Sie werden nur registriert, wenn beim Start ein Schluessel in
 # der Umgebung steht (`tools.register_all`), und stehen deshalb NICHT in EINSTELLUNG -- ein Guard haelt jede
 # Liste dort gegen die registrierten Werkzeuge. Den Tag tragen sie trotzdem.
 API_WEG = frozenset({"api_weg_anzeigen", "api_weg_einstellen", "api_weg_pruefen"})
+
+# ── Werkzeugpakete (#1455, H50) ─────────────────────────────────────────────────────────────────────────────────────
+#
+# Eine zweite Dimension neben dem Tag: jedes Werkzeug gehoert zu GENAU einem Paket. Sichtbar ist ein Werkzeug, wenn sein
+# Paket an ist UND (Tag alltag/einstellung ODER Expertenmodus an) -- gerechnet von `sichtbar()`, nicht ueber die
+# Tag-Semantik von FastMCP (dort entscheidet die zuletzt angehaengte Regel, und zwei Dimensionen liessen sich nur ueber
+# die Reihenfolge der Regeln ausdruecken). `grund` ist immer an. Die Einstellung, die Vorgaben und die Messung je Paket
+# stehen in `services/werkzeugpakete.py`; hier steht nur die Zuordnung und die eine Rechnung der Sichtbarkeit.
+#
+# Zuordnung nach dem Vorschlag im ersten Kommentar zu #1455 (04.12.2026). Abweichungen: `werkzeugpakete` (neu, grund);
+# die drei Werkzeuge des API-Wegs (`API_WEG`, nur mit Schluessel registriert) unter `system`.
+
+PAKETE = ("grund", "einrichten", "suchen", "bewerben", "dokumente", "nachfassen", "auswerten", "system")
+
+ZUORDNUNG: dict = {
+    "grund": frozenset({
+        "bewerbung_details", "bewerbung_erstellen", "bewerbung_notiz", "bewerbung_status_aendern",
+        "bewerbungen_anzeigen", "firma_kontext", "fit_analyse", "jobsuche_starten", "jobsuche_status",
+        "meeting_hinzufuegen", "meetings_anzeigen", "nachfass_anzeigen", "pbp_capabilities", "pbp_grenze_melden",
+        "profil_status", "profil_zusammenfassung", "stelle_einordnen", "stelle_manuell_anlegen",
+        "stelle_urteil_speichern", "stellen_anzeigen", "todo_anlegen", "todos_anzeigen", "workflow_starten",
+        "werkzeugpakete",
+    }),
+    "einrichten": frozenset({
+        "ausbildung_hinzufuegen", "dokument_profil_extrahieren", "erfassung_fortschritt_lesen",
+        "erfassung_fortschritt_speichern", "ersterfassung_starten", "extraktion_anwenden",
+        "extraktion_ergebnis_speichern", "extraktion_starten", "gehalt_setzen", "jobtitel_speichern",
+        "jobtitel_verwalten", "kennlerngespraech_abschliessen", "keyword_vorschlaege", "onboarding_hint_dismiss",
+        "onboarding_hints_anzeigen", "position_hinzufuegen", "positionen_anzeigen", "profil_bearbeiten",
+        "profil_einordnung", "profil_erstellen", "profil_exportieren", "profil_importieren",
+        "profil_notizen_aufraeumen", "profil_suchbegriffe_abgleichen", "projekt_hinzufuegen", "projekte_anzeigen",
+        "skill_hinzufuegen", "skill_zeitraeume_anzeigen", "skill_zeitraum_hinzufuegen", "skill_zeitraum_loeschen",
+        "suchkriterien_anzeigen", "suchkriterien_bearbeiten", "suchkriterien_setzen", "suchprofil_aktualisieren",
+        "suchprofil_lesen", "suchprofile_auflisten",
+        "profil_umlaute_reparieren", "skills_bereinigen",
+    }),
+    "suchen": frozenset({
+        "ablehnungsgruende_anzeigen", "aehnliche_stellen_finden", "ats_firmen_verwalten", "aussortier_protokoll",
+        "automatik_setzen", "automatik_status", "blacklist_anwenden", "blacklist_verwalten", "blacklist_wirkung",
+        "browser_treffer_uebernehmen", "custom_quelle_hinzufuegen", "custom_quelle_loeschen",
+        "custom_quellen_anzeigen", "fahrstrecken_verwalten", "gehalt_extrahieren", "google_jobs_url",
+        "jobsuche_workflow_starten", "linkedin_browser_search", "linkedin_lauf_plan", "linkedin_treffer_uebernehmen",
+        "muss_tor_setzen", "quelle_handoff", "quellen_health_check", "schwelle_stufe_setzen",
+        "score_verteilung_anzeigen", "scores_neu_berechnen", "scoring_konfigurieren", "scoring_vorschau",
+        "scraper_diagnose", "stelle_analyse_loeschen", "stelle_bearbeiten", "stelle_mergen", "stelle_reaktivieren",
+        "stelle_vergleichen", "stelle_wiedergaenger_pruefen", "stellen_auto_aussortieren", "stellen_bulk_bewerten",
+        "stellen_entfernen_nach_quelle", "stellen_filter_verwalten", "stellen_hinweise_verwalten",
+        "stellenbeschreibung_nachladen", "suchperformance_auswerten", "umgang_mit_unbekannt_setzen",
+        "ablehnungsgruende_vereinheitlichen", "automatik_uebertragungen_pruefen", "beschreibungen_nachladen_bestand",
+        "bewerbungs_stellen_abgleichen", "gehaelter_neu_auswerten", "quellen_aus_urls_korrigieren",
+        "stellen_dubletten_pruefen", "stellen_merkmale_nachziehen", "stellen_qualitaet_pruefen", "stellen_urls_heilen",
+        "verwaiste_stellenrefs_bereinigen",
+    }),
+    "bewerben": frozenset({
+        "anschreiben_exportieren", "antwort_formulieren", "bewerbung_bearbeiten", "bewerbung_event_datum_setzen",
+        "bewerbung_loeschen", "bewerbung_stelle_entknuepfen", "bewerbung_stelle_verknuepfen",
+        "bewerbung_stellen_anzeigen", "bewerbung_stil_tracken", "bewerbung_zu_anfrage_konvertieren",
+        "dokument_regeln_pruefen", "dokument_verknuepfen", "dokumente_ohne_bewerbung", "fachprofil_exportieren",
+        "firmen_bestand_pruefen", "firmen_recherche", "firmen_stamm_anzeigen", "firmen_stamm_bearbeiten",
+        "firmen_vorschlaege_anzeigen", "gehalt_marktanalyse", "lebenslauf_angepasst_exportieren",
+        "lebenslauf_bewerten", "lebenslauf_exportieren", "position_aus_bewerbung_uebernehmen", "recherche_speichern",
+        "skill_gap_analyse", "stil_auswertung", "stilarchiv_kontext", "stilarchiv_outcome_setzen",
+        "stilarchiv_speichern",
+        "bewerbung_notiz_drift", "bewerbung_notizen_zusammenfuehren", "phantom_termine_bereinigen",
+        "recherche_notizen_zusammenfuehren", "termin_dubletten_bereinigen",
+    }),
+    "dokumente": frozenset({
+        "analyse_plan_erstellen", "bewerbungs_dokumente_erkennen", "dokument_aktion_ausfuehren",
+        "dokument_archivieren", "dokument_entverknuepfen", "dokument_lesen", "dokument_loeschen",
+        "dokument_ocr_ausfuehren", "dokument_reaktivieren", "dokument_status_setzen", "dokument_text_setzen",
+        "dokument_typ_setzen", "dokument_typen_anzeigen", "dokumente_batch_analysieren", "dokumente_bulk_archivieren",
+        "dokumente_bulk_markieren", "dokumente_korrespondenz_abschliessen", "dokumente_routing_plan_erstellen",
+        "dokumente_zur_analyse", "email_loeschen", "email_verknuepfen", "emails_anzeigen",
+        "newsletter_quelle_markieren", "newsletter_verarbeiten",
+        "dokument_dateien_uebersicht", "dokument_typen_nachziehen", "dokumente_text_nachziehen",
+    }),
+    "nachfassen": frozenset({
+        "aufgaben_uebersicht", "aufwand_uebersicht", "follow_up_bearbeiten", "follow_up_erledigen",
+        "follow_up_hinfaellig", "follow_up_verschieben", "kontakt_anlegen", "kontakt_anzeigen", "kontakt_bearbeiten",
+        "kontakt_entknuepfen", "kontakt_historie", "kontakt_loeschen", "kontakt_verknuepfen", "kontakte_auflisten",
+        "kontakte_aus_bestand_importieren", "kontakte_aus_bewerbungen_extrahieren", "kontakte_zu_bewerbung",
+        "kosten_anzeigen", "kosten_erfassen", "kosten_loeschen", "meeting_aufwand_setzen", "meeting_bearbeiten",
+        "meeting_loeschen", "nachfass_planen", "recruiter_anfrage_ablehnen", "referenz_bearbeiten",
+        "referenz_entfernen", "referenz_markieren", "referenzen_anzeigen", "referenzliste_exportieren",
+        "termine_ics_exportieren", "todo_bearbeiten", "todo_details", "todo_erledigen", "todo_hinfaellig",
+        "todo_reaktivieren", "vermittler_historie",
+    }),
+    "auswerten": frozenset({
+        "ablehnungs_muster", "bewerbungsbericht_exportieren", "branchen_trends", "erkenntnis_bestaetigen",
+        "erkenntnisse_ableiten", "erkenntnisse_anzeigen", "interview_lehren_auswerten", "interview_reflexion_lesen",
+        "interview_reflexion_loeschen", "interview_reflexion_speichern", "interview_reflexionen_anzeigen",
+        "kalibrierung_backtest", "ki_lernstand", "lerndaten_exportieren", "lernprotokoll_anzeigen",
+        "profil_report_exportieren", "quellen_langzeit_auswertung", "statistiken_abrufen",
+    }),
+    "system": frozenset({
+        "ablage_ordner", "ablehnungsgruende_wiederherstellen", "ablehnungsgrund_aktivieren_setzen",
+        "ablehnungsgrund_anlegen", "ablehnungsgrund_loeschen", "ablehnungsgrund_umbenennen",
+        "daten_bereiche_anzeigen", "daten_bereiche_leeren", "diagnose_befund_abweisen", "elwosa_fragen",
+        "elwosa_lesen", "elwosa_linie_vorschlagen", "elwosa_pause", "elwosa_prompt_kopieren", "elwosa_schreiben",
+        "elwosa_status", "elwosa_tonfall", "expertenmodus_setzen", "issue_text_pruefen", "ki_features_lesen",
+        "ki_features_setzen", "komponente_installieren", "komponente_pfad_setzen", "komponenten_status",
+        "kontakt_kategorie_anlegen", "kontakt_kategorie_bearbeiten", "kontakt_kategorie_loeschen",
+        "kontakt_kategorien_auflisten", "mail_quelle_anzeigen", "mail_quelle_einstellen", "neues_profil_erstellen",
+        "ollama_autostart", "ollama_beenden", "ollama_kontext", "pbp_diagnose", "plugins_anzeigen", "profil_loeschen",
+        "profil_wechseln", "profile_auflisten", "schnellzugriff_setzen", "sicherung_anlegen", "sicherungen_anzeigen",
+        "speicher_anzeigen", "speicher_bereinigen", "telemetrie_setzen", "telemetrie_status",
+        "update_einstellungen_setzen", "update_jetzt_installieren", "update_status", "update_zurueckschalten",
+        "extraktions_verlauf", "pbp_mcp_diagnose",
+    }) | API_WEG,
+}
+
+#: Werkzeug -> Paket, aus `ZUORDNUNG` gerechnet (ein Werkzeug in zwei Paketen faellt im Guard auf, nicht hier).
+_PAKET_VON: dict = {name: p for p in PAKETE for name in ZUORDNUNG[p]}
+
+
+def paket(name: str):
+    """Das Paket eines Werkzeugs (ein veralteter Name traegt das seines neuen), oder None, wenn es keines hat."""
+    return _PAKET_VON.get(ALIASE.get(name, name))
+
+
+def sichtbar(name: str, pakete_an, experten: bool) -> bool:
+    """DIE Rechnung der Sichtbarkeit (#1455): Paket an UND (alltag/einstellung ODER Expertenmodus).
+
+    `grund` ist immer an. Ein Werkzeug ohne Paket (Testdoppel, ein fremd registriertes Werkzeug) haengt nur am Tag;
+    dass jedes echte Werkzeug ein Paket hat, haelt ein Guard.
+    """
+    p = paket(name)
+    if p is not None and p != "grund" and p not in pakete_an:
+        return False
+    return bool(experten) or not ausgeblendet(name)
+
+
+def sichtbare_werkzeuge(namen, pakete_an, experten: bool) -> set:
+    """Die Menge der sichtbaren Werkzeuge aus einer Namensliste."""
+    return {n for n in namen if sichtbar(n, pakete_an, experten)}
 
 # Kuratierte Beschreibungen fuer den Kernweg: Zweck, wann, wann nicht.
 KURZ = {
@@ -428,15 +566,24 @@ def beim_start_sichtbar(db) -> bool:
     return os.environ.get("BA_EXPERTENMODUS") == "1" or expertenmodus(db)
 
 
+#: Ab wann eine Aenderung der Werkzeugliste in Claude wirkt -- EIN Satz fuer Werkzeug, Dashboard und Expertenmodus (#1455).
+#: Die Client-Probe (#1454) ist noch nicht gelaufen: PBP meldet die Aenderung (`list_changed`, belegt durch einen Test),
+#: ob Claude Desktop sie sofort uebernimmt, ist nicht gemessen. Nach der Probe wird NUR dieser Satz angepasst.
+WIRKUNG_SATZ = ("PBP meldet die Änderung sofort an Claude. Erscheint sie dort nicht gleich: "
+                "Claude Desktop ganz beenden und neu starten.")
+
+
 def expertenmodus_setzen(db, an: bool, mcp=None) -> dict:
     """Speichert die Einstellung und stellt, wenn ein Server angemeldet ist, die Sichtbarkeit sofort um.
 
     Beide Wege (Werkzeug und Dashboard, #1454) landen hier: der Server bekommt die neue Liste und meldet sie jeder
     verbundenen KI-Sitzung (`notifications/tools/list_changed`). Ob ein Programm die Meldung sofort uebernimmt, misst
-    die Client-Probe (#1454); bis dahin bleibt der Hinweis auf den Neustart stehen.
+    die Client-Probe (#1454); bis dahin sagt `WIRKUNG_SATZ` ehrlich, was zu tun ist.
+
+    #1455: der Expertenmodus zeigt nur Wartungswerkzeuge EINGESCHALTETER Pakete. Die Antwort zaehlt, was tatsaechlich
+    erscheint, und nennt die Pakete, deren Wartungswerkzeuge ausgeschaltet bleiben.
     """
     db.set_setting("expertenmodus", bool(an))
-    ausgeblendet_ = sorted(WARTUNG | ENTWICKLER)
     gemeldet = None
     ziel = mcp if mcp is not None else _SERVER["mcp"]
     if ziel is not None:
@@ -444,24 +591,93 @@ def expertenmodus_setzen(db, an: bool, mcp=None) -> dict:
             gemeldet = sichtbarkeit_umschalten(ziel, bool(an))
         except Exception:  # noqa: BLE001 - die Einstellung ist gespeichert, der Neustart wirkt in jedem Fall
             gemeldet = None
+    pakete_an = _pakete_in_kraft(ziel, db)
+    experten = sorted(WARTUNG | ENTWICKLER)
+    betroffen = [n for n in experten if paket(n) in pakete_an or paket(n) in (None, "grund")]
+    aus = sorted({paket(n) for n in experten if n not in betroffen})
+    satz = (f"{len(betroffen)} Wartungs- und Entwicklerwerkzeuge sind "
+            + ("jetzt sichtbar." if an else "jetzt ausgeblendet."))
+    if an and aus:
+        satz += (f" {len(experten) - len(betroffen)} weitere gehören zu ausgeschalteten Paketen "
+                 f"({', '.join(aus)}) und bleiben verborgen.")
     return {
         "expertenmodus": bool(an),
-        "werkzeuge": ausgeblendet_,
-        "anzahl": len(ausgeblendet_),
+        "werkzeuge": betroffen,
+        "anzahl": len(betroffen),
+        "pakete_aus": aus,
         "gemeldet": gemeldet,
-        "wirkung": (
-            f"{len(ausgeblendet_)} Wartungs- und Entwicklerwerkzeuge sind "
-            + ("jetzt sichtbar." if an else "jetzt ausgeblendet.")
-            + " Erscheinen sie in Claude nicht sofort: Claude Desktop neu starten."),
+        "wirkung": satz + " " + WIRKUNG_SATZ,
     }
 
 
-def sichtbarkeit_anwenden(mcp, an: bool) -> None:
-    """Blendet Wartungs- und Entwicklerwerkzeuge aus oder ein."""
-    if an:
-        mcp.enable(tags=set(EXPERTEN_TAGS))
-    else:
-        mcp.disable(tags=set(EXPERTEN_TAGS))
+def _pakete_in_kraft(mcp, db) -> frozenset:
+    """Welche Pakete gerade gelten: die des laufenden Servers, sonst die gespeicherte Einstellung."""
+    if mcp is not None:
+        t = getattr(mcp, "_pbp_sichtbarkeit", None)
+        # ein Server ohne Paketregel (Testserver, Werkzeuginventar) zeigt alle Pakete
+        return t.pakete if t is not None else frozenset(PAKETE)
+    try:
+        from . import werkzeugpakete
+        return frozenset(werkzeugpakete.pakete_lesen(db)["pakete"])
+    except Exception:  # noqa: BLE001 - im Zweifel alles (Recall vor Praezision)
+        return frozenset(PAKETE)
+
+
+def _sichtbarkeits_regel():
+    """Die EINE Regel am Server, die jedes Werkzeug nach `sichtbar()` markiert (#1455).
+
+    FastMCPs `enable/disable(tags=...)` haengt bei jedem Aufruf eine weitere Regel an, und die zuletzt angehaengte
+    entscheidet. Zwei Dimensionen (Paket und Tag) liessen sich so nur ueber die Reihenfolge der Regeln ausdruecken, und
+    die Liste der Regeln wuchse mit jedem Umschalten. Diese Regel haelt den Zustand selbst und wird nur einmal angehaengt.
+    """
+    from fastmcp.server.transforms.visibility import Visibility, is_enabled
+
+    class PaketSichtbarkeit(Visibility):
+        def __init__(self):
+            super().__init__(False, match_all=True)
+            self.experten = False
+            self.pakete = frozenset(PAKETE)
+
+        def __repr__(self) -> str:
+            return f"PaketSichtbarkeit(experten={self.experten}, pakete={sorted(self.pakete)})"
+
+        def _mark_component(self, component):
+            if not str(getattr(component, "key", "")).startswith("tool:"):
+                return component  # Prompts und Ressourcen haengen an keinem Paket
+            soll = sichtbar(component.name, self.pakete, self.experten)
+            if soll and is_enabled(component):
+                return component  # nichts zu markieren: spart eine Kopie je Werkzeug und Abfrage
+            # Dieselbe Markierung wie `Visibility._mark_component`, aber mit dem gerechneten Wert (kein geteilter Zustand,
+            # die Regel wird auch aus dem Dashboard-Thread gelesen).
+            meta = dict(component.meta or {})
+            fm = dict(meta.get("fastmcp", {}))
+            fm["_internal"] = {**fm.get("_internal", {}), "visibility": soll}
+            meta["fastmcp"] = fm
+            return component.model_copy(update={"meta": meta})
+
+    return PaketSichtbarkeit()
+
+
+def _regel_am_server(mcp):
+    mcp = getattr(mcp, "_mcp", mcp)  # der Registrier-Waechter aus tools/__init__ reicht nur durch
+    t = getattr(mcp, "_pbp_sichtbarkeit", None)
+    if t is None:
+        t = _sichtbarkeits_regel()
+        mcp.add_transform(t)
+        mcp._pbp_sichtbarkeit = t
+    return t
+
+
+def sichtbarkeit_anwenden(mcp, an: bool | None, pakete=None) -> None:
+    """Stellt die Sichtbarkeit am Server ein: Expertenmodus (`an`, None = unveraendert) und Pakete (None = unveraendert).
+
+    `grund` ist immer dabei. Ohne Paketangabe gelten beim ersten Aufruf alle Pakete (Testserver, Werkzeuginventar).
+    """
+    t = _regel_am_server(mcp)
+    if an is not None:
+        t.experten = bool(an)
+    if pakete is not None:
+        t.pakete = frozenset(pakete) | {"grund"}
 
 
 # ── Aenderungsmeldung an die KI (#1454, H49) ──────────────────────────────────────────────────────────────────────
@@ -547,7 +763,7 @@ def liste_geaendert_melden(warten_s: float = 2.0) -> int:
     return zugestellt
 
 
-def sichtbarkeit_umschalten(mcp, an: bool) -> int:
+def sichtbarkeit_umschalten(mcp, an: bool | None, pakete=None) -> int:
     """Sichtbarkeit umstellen UND melden. Gibt die Zahl der benachrichtigten Sitzungen."""
-    sichtbarkeit_anwenden(mcp, an)
+    sichtbarkeit_anwenden(mcp, an, pakete)
     return liste_geaendert_melden()

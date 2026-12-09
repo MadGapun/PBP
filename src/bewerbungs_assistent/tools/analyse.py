@@ -2808,10 +2808,10 @@ def register(mcp, db, logger):
     # v1.6.3 / #514 — Capability-Awareness + Limitation-Reporting
     # ========================================================================
 
-    def _dashboard_saetze() -> list:
+    def _dashboard_saetze(pakete_aus=()) -> list:
         try:
             from ..services.onboarding_hints import dashboard_saetze
-            return dashboard_saetze()
+            return dashboard_saetze(pakete_aus)
         except Exception:
             return []
 
@@ -2828,8 +2828,11 @@ def register(mcp, db, logger):
             an: True zeigt die Werkzeuge, False blendet sie aus.
         """
         ergebnis = _werkzeug_katalog.expertenmodus_setzen(db, bool(an), mcp=mcp)
-        # #1454: die eigene Sitzung bekommt die Meldung auch dann, wenn der Server sie noch nicht kennt
-        # (das Werkzeug laeuft in einem Worker-Thread von anyio; `from_thread` erreicht die Schleife der Sitzung).
+        return _eigene_sitzung_melden(ergebnis)
+
+    def _eigene_sitzung_melden(ergebnis: dict) -> dict:
+        """#1454: die eigene Sitzung bekommt die Meldung auch dann, wenn der Server sie noch nicht kennt
+        (das Werkzeug laeuft in einem Worker-Thread von anyio; `from_thread` erreicht die Schleife der Sitzung)."""
         try:
             from fastmcp.server.dependencies import get_context
             import anyio.from_thread
@@ -2840,6 +2843,41 @@ def register(mcp, db, logger):
         except Exception as exc:  # noqa: BLE001
             logger.debug("Aenderung der Werkzeugliste nicht gemeldet: %s", exc)
         return ergebnis
+
+    @mcp.tool()
+    def werkzeugpakete(aktion: str = "anzeigen", voreinstellung: str = "", pakete: list[str] | None = None,
+                       bestaetigt: bool = False) -> dict:
+        """Zeigt oder setzt, welche Bereiche (Werkzeugpakete) Claude sieht. Setzen nur auf ausdrücklichen Wunsch,
+        sonst den Link nennen.
+
+        Args:
+            aktion: 'anzeigen' oder 'setzen'.
+            voreinstellung: 'sparsam' oder 'alles'.
+            pakete: statt dessen die Bereiche, die an sein sollen.
+            bestaetigt: True, wenn der Mensch es ausdrücklich will.
+        """
+        from ..services import werkzeugpakete as _wp
+        aktion = (aktion or "anzeigen").strip().lower()
+        if aktion == "anzeigen":
+            return _wp.anzeigen(db, mcp)
+        if aktion != "setzen":
+            return {"fehler": f"Unbekannte Aktion '{aktion}'. Möglich: 'anzeigen', 'setzen'."}
+        try:
+            neu = _wp.normalisieren(voreinstellung or None, pakete)
+        except _wp.PaketFehler as exc:
+            return {"fehler": str(exc)}
+        if not bestaetigt:
+            jetzt = set(_wp.pakete_lesen(db)["pakete"])
+            return {
+                "vorschau": True,
+                "einschalten": [p for p in neu if p not in jetzt],
+                "ausschalten": [p for p in _werkzeug_katalog.PAKETE if p in jetzt and p not in neu],
+                "hinweis": ("Noch nichts geändert. Frag den Menschen, ob er das will, und ruf dann mit "
+                            "bestaetigt=True auf. Alternativ den Link nennen: dort schaltet er selbst."),
+                "link": _wp.anzeigen(db, mcp)["link"],
+                "wirkung": _wp.WIRKUNG_SATZ,
+            }
+        return _eigene_sitzung_melden(_wp.setzen(db, pakete=neu, mcp=mcp))
 
     @mcp.tool()
     def pbp_capabilities(kategorie: str = "") -> dict:
@@ -2854,7 +2892,8 @@ def register(mcp, db, logger):
         Args:
             kategorie: Optional. Eine der folgenden Kategorien für Detail-View:
                 'profil', 'jobsuche', 'bewerbungen', 'dokumente', 'kalender',
-                'analyse', 'export', 'workflows', 'einstellungen', 'system'.
+                'analyse', 'export', 'workflows', 'einstellungen', 'system',
+                oder die Kennung eines Werkzeugpakets ('bewerben', ...).
                 Leer = Übersicht aller Kategorien.
         """
         catalog = {
@@ -3102,6 +3141,34 @@ def register(mcp, db, logger):
         except Exception:
             grundlast_info = None
 
+        # #1457 (H51): ausgeschaltete Werkzeugpakete. Claude sieht ihre Werkzeuge nicht; statt einer Liste, die es nicht
+        # aufrufen kann, bekommt es Grund, Beispiele, Anteil und den Link zum Schalter.
+        from ..services import werkzeugpakete as _wp
+        try:
+            _aus = _wp.aus(db, mcp)
+            _messung = _wp.messung(mcp)
+        except Exception:  # noqa: BLE001 - im Zweifel gilt alles als an
+            _aus, _messung = [], None
+        _alle_namen = set(_werkzeug_katalog._PAKET_VON)
+
+        def _werkzeuge_der_kategorie(name: str) -> list:
+            gefunden = []
+            for eintrag in catalog[name]["hauptwerkzeuge"]:
+                for wort in re.findall(r"[a-z][a-z0-9_]+", eintrag):
+                    if wort in _alle_namen and wort not in gefunden:
+                        gefunden.append(wort)
+            return gefunden
+
+        def _pakete_aus_der_kategorie(name: str) -> list:
+            pakete = {_werkzeug_katalog.paket(w) for w in _werkzeuge_der_kategorie(name)}
+            return [p for p in _werkzeug_katalog.PAKETE if p in pakete and p in _aus]
+
+        def _kategorien_des_pakets(paket: str) -> list:
+            return [k for k in catalog if paket in {_werkzeug_katalog.paket(w) for w in _werkzeuge_der_kategorie(k)}]
+
+        def _auskunft(paket: str) -> dict:
+            return _wp.auskunft(paket, _messung, kategorien=_kategorien_des_pakets(paket))
+
         if not kategorie:
             if tools_gesamt:
                 count_text = (
@@ -3147,13 +3214,19 @@ def register(mcp, db, logger):
                     "will, lokale Tasks bevorzugen (Einstellungen › Claude (Cloud))."
                 ),
                 "kategorien": {
-                    name: {"use_case": data["use_case"], "tool_count": len(data["hauptwerkzeuge"])}
+                    name: {"use_case": data["use_case"], "tool_count": len(data["hauptwerkzeuge"]),
+                           **({"paket_aus": _pakete_aus_der_kategorie(name)} if _pakete_aus_der_kategorie(name) else {})}
                     for name, data in catalog.items()
                 },
+                # #1457 (H51): was ausgeschaltet ist, mit Grund und Link (leer = alles an).
+                "pakete_aus": [_auskunft(p) for p in _aus],
+                "pakete_hinweis": (
+                    "Fehlt dir ein Werkzeug, steht hier, ob sein Bereich ausgeschaltet ist. Dann Grund und Link "
+                    "weitergeben und nicht ausweichen.") if _aus else None,
                 # #1062: ein Satz aus dem Dashboard ("Sag Claude: ...") kommt im
                 # Chat ohne den Hinweis darueber an. Hier steht, welches
                 # Werkzeug er meint.
-                "dashboard_saetze": _dashboard_saetze(),
+                "dashboard_saetze": _dashboard_saetze(_aus),
                 "dashboard_saetze_hinweis": (
                     "Nennt der Mensch einen dieser Sätze (auch ungefähr), ist "
                     "das zugehörige Werkzeug gemeint — nicht ein Werkzeug mit "
@@ -3162,17 +3235,34 @@ def register(mcp, db, logger):
             }
 
         kat_lower = kategorie.lower().strip()
+        if kat_lower in _werkzeug_katalog.PAKETE and kat_lower not in catalog:
+            if kat_lower in _aus:
+                return {"kategorie": kat_lower, "paket_aus": True, "pakete": [_auskunft(kat_lower)]}
+            return {"kategorie": kat_lower, "paket": kat_lower, "an": True, "name": _wp.INFO[kat_lower]["name"],
+                    "tools": sorted(w for w in _werkzeug_katalog.ZUORDNUNG[kat_lower]
+                                    if w in _alle_namen and not _werkzeug_katalog.ausgeblendet(w))}
         if kat_lower not in catalog:
             return {
                 "fehler": f"Unbekannte Kategorie '{kategorie}'.",
                 "verfuegbare_kategorien": sorted(catalog.keys()),
+                "pakete": list(_werkzeug_katalog.PAKETE),
             }
 
-        return {
+        werkzeuge = _werkzeuge_der_kategorie(kat_lower)
+        aus_hier = _pakete_aus_der_kategorie(kat_lower)
+        nicht_sichtbar = [w for w in werkzeuge if _werkzeug_katalog.paket(w) in aus_hier]
+        if werkzeuge and len(nicht_sichtbar) == len(werkzeuge):
+            # Alles in dieser Kategorie ist ausgeschaltet: genau die Auskunft, keine Liste, die Claude nicht aufrufen kann.
+            return {"kategorie": kat_lower, "paket_aus": True, "pakete": [_auskunft(p) for p in aus_hier]}
+        antwort = {
             "kategorie": kat_lower,
             "use_case": catalog[kat_lower]["use_case"],
             "tools": catalog[kat_lower]["hauptwerkzeuge"],
         }
+        if aus_hier:
+            antwort["nicht_sichtbar"] = nicht_sichtbar
+            antwort["pakete_aus"] = [_auskunft(p) for p in aus_hier]
+        return antwort
 
     @mcp.tool()
     def pbp_grenze_melden(

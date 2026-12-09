@@ -61,6 +61,13 @@ def register(mcp, db, logger):
             }
 
         text = prompt_funcs[prompt_name](**parameter)
+        # #1455 (H50): braucht der Ablauf ein ausgeschaltetes Werkzeugpaket, steht der gefuehrte Hinweis davor --
+        # derselbe wie beim Slash-Befehl.
+        try:
+            from ..services.werkzeugpakete import prompt_hinweis
+            text = prompt_hinweis(db, prompt_name, mcp) + text
+        except Exception:  # noqa: BLE001 - ein fehlender Hinweis darf den Ablauf nicht verhindern
+            pass
         logger.info("Workflow gestartet: %s", name)
         return {
             "workflow": name,
