@@ -42,7 +42,7 @@ function PromptKarte({ eintrag, copyPrompt }) {
   );
 }
 
-export function HilfeTab({ page, pageTitel, copyPrompt }) {
+export function HilfeTab({ page, pageTitel, copyPrompt, onEinrichtung }) {
   const katalog = useKatalog();
   const hilfe = HILFE[page] || HILFE.dashboard;
   const prompts = (katalog || []).filter((p) => hilfe.prompts.includes(p.id));
@@ -65,6 +65,22 @@ export function HilfeTab({ page, pageTitel, copyPrompt }) {
         <h4 className="mb-1 font-medium text-ink">{START_HILFE.titel}</h4>
         <p>{START_HILFE.text}</p>
       </div>
+      {/* #1376: der Einrichtungsdialog bleibt nach dem Durchlauf zu; hier ist der Weg zurück. */}
+      {onEinrichtung && (
+        <div className="glass-card flex flex-wrap items-center justify-between gap-3 p-3" data-hilfe-einrichtung>
+          <div className="min-w-0 flex-1">
+            <h4 className="mb-1 font-medium text-ink">Einrichtung noch einmal</h4>
+            <p>Die vier Schritte vom Anfang: Unterlagen, Kennlerngespräch, Quellen, Jobsuche.</p>
+          </div>
+          <button
+            type="button"
+            onClick={onEinrichtung}
+            className="shrink-0 rounded-lg bg-sky/10 px-3 py-1.5 text-[13px] text-sky transition-colors hover:bg-sky/20"
+          >
+            Einrichtung öffnen
+          </button>
+        </div>
+      )}
     </div>
   );
 }

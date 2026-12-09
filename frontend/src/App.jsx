@@ -528,6 +528,9 @@ export default function App() {
   const profileMenuRef = useRef(null);
   const [wizardOpen, setWizardOpen] = useState(true);
   const [profileOnboardingOpen, setProfileOnboardingOpen] = useState(false);
+  // #1376: über die Hilfe wieder geöffnet (Profil-ID) - dann schließt kein Neuladen der Daten den Dialog,
+  // auch wenn die Einrichtung schon abgeschlossen ist.
+  const einrichtungManuellRef = useRef("");
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTab, setHelpTab] = useState("hilfe");
   const [mcpHelpOpen, setMcpHelpOpen] = useState(false);
@@ -780,7 +783,8 @@ export default function App() {
           profileOnboarding,
         });
         setProfileOnboardingOpen(
-          profileOnboarding.started && !profileOnboarding.completed && !profileOnboarding.dismissed
+          (profileOnboarding.started && !profileOnboarding.completed && !profileOnboarding.dismissed) ||
+            (Boolean(activeProfileId) && einrichtungManuellRef.current === activeProfileId)
         );
         if (!quiet || options?.forceReload) {
           setReloadKey((current) => current + 1);
@@ -1201,6 +1205,7 @@ export default function App() {
 
   async function dismissProfileOnboarding() {
     const profileId = chrome.profileOnboarding?.profileId || chrome.profile?.id;
+    einrichtungManuellRef.current = "";
     setProfileOnboardingOpen(false);
     if (!profileId) return;
     try {
@@ -1220,6 +1225,7 @@ export default function App() {
 
   async function reopenProfileOnboarding() {
     const profileId = chrome.profileOnboarding?.profileId || chrome.profile?.id;
+    einrichtungManuellRef.current = profileId || "";
     setProfileOnboardingOpen(true);
     if (!profileId) return;
     try {
@@ -1239,6 +1245,7 @@ export default function App() {
 
   async function completeProfileOnboarding() {
     const profileId = chrome.profileOnboarding?.profileId || chrome.profile?.id;
+    einrichtungManuellRef.current = "";
     setProfileOnboardingOpen(false);
     if (!profileId) return;
     try {
@@ -1268,12 +1275,9 @@ export default function App() {
   const currentProfileName = currentProfile?.display_name || "Kein Profil";
   // #1369: `showWizard` wurde hier berechnet und nirgends gelesen (ein nie angeschlossener Einrichtungs-Ablauf). Der Weg
   // der Einrichtung steht jetzt in der Schritt-Leiste (#1365) und auf der Profilseite ("Was noch fehlt").
-  const showProfileOnboarding =
-    !chrome.loading &&
-    chrome.status?.has_profile &&
-    chrome.profileOnboarding?.started &&
-    !chrome.profileOnboarding?.completed &&
-    profileOnboardingOpen;
+  // #1376: ob der Dialog von selbst aufgeht, entscheidet allein `profileOnboardingOpen` (begonnen, nicht abgeschlossen,
+  // nicht geschlossen); geöffnet über die Hilfe geht er auch nach dem Abschluss auf.
+  const showProfileOnboarding = !chrome.loading && chrome.status?.has_profile && profileOnboardingOpen;
   const profileIsComplete = (chrome.workspace?.profile?.completeness || 0) >= 100;
   // G60 (#1087 B1): die Kopfleiste nur noch auf dem Dashboard — auf dem
   // Aufgaben-Tab standen vorher drei Bloecke, die nichts mit Aufgaben zu
@@ -2046,7 +2050,19 @@ export default function App() {
             </div>
 
             {helpTab === "hilfe" && (
-              <HilfeTab page={page} pageTitel={currentPageTitle} copyPrompt={copyPrompt} />
+              <HilfeTab
+                page={page}
+                pageTitel={currentPageTitle}
+                copyPrompt={copyPrompt}
+                onEinrichtung={
+                  chrome.status?.has_profile
+                    ? () => {
+                        setHelpOpen(false);
+                        reopenProfileOnboarding();
+                      }
+                    : undefined
+                }
+              />
             )}
 
             {helpTab === "fragen" && (
