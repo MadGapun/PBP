@@ -99,6 +99,21 @@ export default function DashboardPage() {
   const [dismissedHints, setDismissedHints] = useState(() => {
     try { return JSON.parse(localStorage.getItem("pbp_dismissed_hints") || "[]"); } catch { return []; }
   });
+  // #1456 (G167): der einmalige Hinweis nach dem Update auf die Werkzeugpakete. Der Server entscheidet
+  // (`hinweis_nach_update`: nur Installationen aus 1.8, noch nicht quittiert); fehlt der Endpunkt, bleibt es still.
+  const [werkzeugpakete, setWerkzeugpakete] = useState(null);
+  useEffect(() => {
+    optionalApi("/api/werkzeugpakete").then(setWerkzeugpakete).catch(() => setWerkzeugpakete(null));
+  }, [reloadKey]);
+  const hinweisGesehen = useCallback(async (id) => {
+    if (id !== "pakete_neu") return;
+    setWerkzeugpakete((alt) => (alt ? { ...alt, hinweis_nach_update: false } : alt));
+    try {
+      await putJson("/api/werkzeugpakete/hinweis", { gesehen: true });
+    } catch (error) {
+      pushToast(`Der Hinweis ließ sich nicht abschalten: ${error.message}`, "danger");
+    }
+  }, [pushToast]);
   // G60: ohne oeffentlichen Hinweis darf die naechste Stufe.
   useEffect(() => {
     if (nebenStufe !== 2 || !publicGeladen) return;
@@ -522,6 +537,7 @@ export default function DashboardPage() {
     vorab: vorabNeu(autoUpdate, updateInfo),
     mcp: chrome.status?.mcp_connection,
     neueLinie: neueLinieHinweis(updateInfo),
+    pakete: werkzeugpakete,
     ollamaAngebot: false,
     einstiegFertig,
   });
@@ -810,7 +826,7 @@ export default function DashboardPage() {
           zuletzt das Angebot der lokalen KI — dieses erst nach dem
           Einstieg. */}
       {hinweis ? (
-        <HinweisZone hinweis={hinweis} />
+        <HinweisZone hinweis={hinweis} onGesehen={hinweisGesehen} />
       ) : (
         <>
           {nebenStufe === 0 && <OnboardingHintBanner tab="dashboard" limit={1} onLeer={nachOnboarding} />}
