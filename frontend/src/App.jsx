@@ -1590,7 +1590,8 @@ export default function App() {
         {/* Hauptbereich (rechts neben Sidebar) */}
         <div className="flex-1 min-w-0 flex flex-col">
         <header className="app-topbar glass-topbar sticky top-0 z-50">
-          <div className="flex w-full items-center gap-x-3 gap-y-2 px-5 py-2.5 sm:px-8">
+          {/* #1441: bei schmaler Breite (390 px) enger - Abstaende kleiner, das Profil nur als Kuerzel. */}
+          <div className="flex w-full items-center gap-x-1.5 gap-y-2 px-3 py-2.5 sm:gap-x-3 sm:px-8">
             {/* #508: Hamburger zum Sidebar-Toggle */}
             <button aria-label={sidebarCollapsed ? "Sidebar ausklappen" : "Sidebar einklappen"}
               type="button"
@@ -1679,17 +1680,19 @@ export default function App() {
             >
               <button
                 type="button"
-                className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.04] px-3 py-1.5 text-[13px] font-medium text-ink transition-all duration-200 hover:border-white/12 hover:bg-white/[0.07]"
+                className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.04] px-1.5 py-1.5 text-[13px] font-medium text-ink transition-all duration-200 hover:border-white/12 hover:bg-white/[0.07] sm:px-3"
                 onClick={() => setProfileMenuOpen((prev) => !prev)}
+                title={`Profil: ${currentProfileName}`}
+                aria-label={`Profil: ${currentProfileName}`}
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-teal/15 text-xs font-bold uppercase text-teal">
                   {currentProfileName[0] || "?"}
                 </span>
-                <span className="max-w-[10rem] truncate">{currentProfileName}</span>
+                <span className="hidden max-w-[10rem] truncate sm:inline">{currentProfileName}</span>
                 <ChevronDown
                   size={14}
                   className={cn(
-                    "text-muted transition-transform duration-200",
+                    "hidden text-muted transition-transform duration-200 sm:block",
                     profileMenuOpen && "rotate-180"
                   )}
                 />
