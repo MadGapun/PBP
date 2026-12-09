@@ -70,7 +70,7 @@ def test_hilfe_menue_hat_den_eintrag_videos(live, browser):
         eintrag = page.locator("[data-hilfe-videos]")
         expect(eintrag).to_be_visible(timeout=15000)
         expect(eintrag).to_have_text("Videos")
-        expect(eintrag).to_have_attribute("href", "https://github.com/MadGapun/PBP/wiki/Videos")
+        expect(eintrag).to_have_attribute("href", "https://www.youtube.com/playlist?list=PLVHo3hIz-Rj4")
         expect(eintrag).to_have_attribute("target", "_blank")
     finally:
         page.close()

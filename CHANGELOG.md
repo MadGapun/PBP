@@ -42,6 +42,121 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## [1.9.0-beta.2] - 2026-12-09 — Vorabversion: du bestimmst, wie viel Claude von PBP sieht
+
+> **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
+> Beta 2 ist die zweite Welle der Linie 1.9 (Epic #1463: schlanke, einstellbare KI-Anbindung).
+
+<!-- anwender -->
+Unter Einstellungen › Claude (Cloud) legst du fest, welche Bereiche von PBP Claude sieht. „Sparsam“ schickt bei jeder Nachricht nur noch rund ein Neuntel der Werkzeugbeschreibungen mit, dein Limit reicht dadurch länger. Wer von 1.8 kommt, behält alles wie bisher.
+Was du mit Claude erarbeitest (Bewertungen, Nachfass-Mails, Spickzettel, Gehaltsstrategie), landet jetzt in PBP, und Claude sagt dir, wo es steht.
+Dazu: Weg-Leiste auch für Dokumente, Termine, Aufgaben und Mails, Aufräumen nach jeder Suche mit Vorschau, eine Stelle aus einer abgelegten Anzeige, Suchbegriffe aus dem Profil ohne Claude und ein Hilfe-Eintrag „Videos“.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts, wenn du bei der stabilen Version bleibst. Zum Ausprobieren die Vorabversion drüberinstallieren (Anleitung unten); deine Daten bleiben erhalten.
+- Kommst du von 1.8 oder Beta 1, sieht Claude weiter alles. Willst du sparen: Einstellungen › Claude (Cloud) › „Wie viel Claude sehen soll“. Danach Claude Desktop einmal neu starten, damit die neue Auswahl sicher ankommt.
+
+**Was sich für dich ändert**
+
+- **Werkzeugpakete (#1455, #1456, #1457):** Du entscheidest selbst, welche Bereiche von PBP Claude sieht. Mit „Sparsam“ liest Claude bei jeder Nachricht nur noch rund ein Neuntel der bisherigen Werkzeugbeschreibungen. Eine neue Installation startet mit „Profil einrichten“ und „Stellen suchen“. Bei einem Update bleibt alles an, und du bekommst einmal einen Hinweis. Braucht Claude einen ausgeschalteten Bereich, sagt es dir das und gibt dir einen Link, der genau den richtigen Schalter öffnet; eingeschaltet wird erst, wenn du es bestätigst.
+- **Was du mit Claude erarbeitest, bleibt in PBP (#1265):** Bewertungen, Nachfass-Mails, Spickzettel fürs Gespräch, Gehaltsstrategie und Firmenrecherche werden gespeichert. Claude sagt dir am Ende, wo du es im Dashboard findest, mit Link.
+- **Aufräumen nach der Suche (#1119):** Nach jeder Suche prüft PBP die neuen Stellen gegen deinen Rahmen, gegen Doppelte und gegen deine Pflichtbegriffe und sagt dir, wie viele es zum Aussortieren vorschlägt. Claude zeigt dir die Liste, bevor etwas passiert, und nennt danach die Stellen, die noch gelesen werden müssen.
+- **Weg-Leiste überall (#1262):** Auch Dokumente, Termine, Aufgaben und Mails haben oben die Weg-Leiste. Mit einem Klick bist du bei der Bewerbung, der Stelle oder der Firma, und „Zurück“ führt dich über mehrere Schritte genau den Weg zurück, den du gekommen bist.
+
+### Added
+
+- **Stelle aus einer abgelegten Anzeige (#1459):** Legst du eine Stellenanzeige auf der Startseite ab (PDF, Text oder Bildschirmfoto), kannst du daraus direkt eine Stelle anlegen. PBP zeigt dir vorher, was es aus der Anzeige gelesen hat, und die Anzeige bleibt als Beleg an der Stelle.
+- **Suchbegriffe aus dem Profil ohne Claude (#1369):** PBP schlägt dir Begriffe aus deinem Profil vor; du entscheidest je Begriff, ob er Pflicht oder Wunsch ist, und erst mit „Übernehmen“ wird etwas gesetzt. Danach zeigt dir PBP den nächsten Schritt.
+- **Übungsgespräch mit Claude (#1419):** Im Bewerbungs-Detail steht bei einem anstehenden Gespräch der Knopf „Übungsgespräch mit Claude“; Claude kennt dann Stelle und Firma und fragt nicht erst nach.
+- **Videos (#1418):** Im Hilfe-Menü führt der Eintrag „Videos“ mit einem Klick zur Videoserie über PBP auf YouTube. PBP lädt dafür nichts nach und bettet nichts ein; im Wiki steht eine Seite „Videos“ mit allen Folgen.
+- **Zeitraum erweitern (#1334):** Findet die Suche nichts, weil alle Anzeigen zu alt waren, bietet dir die Seitenleiste „Zeitraum erweitern“ an. PBP sagt vorher, wie weit die nächste Suche zurückschaut (doppelt so weit, höchstens 60 Tage).
+- **Dasselbe Projekt bei mehreren Vermittlern (#1444):** Die Stellenkarte zeigt „Dasselbe Projekt: N weitere“. In den Details springst du zu den anderen Fassungen und vergleichst die Bedingungen; du wählst einmal, über wen du gehst.
+- **Widerspruch beim Aussortieren (#1362):** Steht an einer aussortierten Stelle die Bewertung „empfohlen“ oder „bedingt“, weist PBP darauf hin. Stellen, die mit „sonstiges“ ohne Begründung aussortiert wurden, findest du gesammelt und kannst die Begründung direkt nachtragen.
+- **Lizenzübersicht (#1353):** `docs/LIZENZEN.md` nennt alle verwendeten Fremdpakete und ihre Lizenzen.
+
+### Changed
+
+- **Browserlauf (#1288, #1367):** Übernimmst du Treffer aus einem Browserlauf, sortiert PBP Stellen jenseits deiner harten Grenzen (Entfernung, Gehalt, Vertragsform) und Stellen mit der Bewertung „Nicht empfohlen“ gleich aus. Fachlich passende Grenzfälle siehst du auf der Karte „Stellen zu prüfen“ und holst sie mit einem Klick zurück. Danach führt dich die Antwort direkt zum Sichten, mit der Zahl der neuen Stellen.
+- **Sichten (#1368):** Sortierst du eine Stelle aus, springt die Auswahl auf die nächste. „Rückgängig“ setzt die Stelle wieder an ihren alten Platz.
+- **Stellenkarte (#1266):** Sie sagt in einem Satz, wie gut die Stelle deine Suchbegriffe trifft und was unbekannt ist, und hebt nur noch den wichtigsten nächsten Schritt hervor. „Passt nicht“ ist kein roter Knopf mehr. Dashboard und Bewerbungsliste sind aufgeräumt: nichts steht doppelt, leere Gehaltskacheln und rätselhafte Zeichenfolgen sind weg.
+- **Automatik (#1395):** Sie sortiert eine Stelle nur noch aus, wenn deine früheren Entscheidungen auf vollständigen Anzeigentexten beruhen. Jobbörsen und Vermittler gelten nicht mehr als Firma, und zurückgeholte Stellen der Automatik werden richtig erkannt.
+- **Standard-Ablehnungsgründe (#1330)** lassen sich nicht mehr umbenennen, auch nicht über Claude. So taucht ein Grund nach dem Neustart nicht mehr doppelt auf; für eine eigene Bezeichnung legst du einen eigenen Grund an und schaltest den Standardgrund aus.
+- **Hilfe (#1356, #1268):** Die Hilfeseiten im Wiki lesen sich wie eine Anleitung, ohne Issue-Nummern und Versionsgeschichte; was neu ist, steht am Seitenende unter „Was ist neu?“. „Frag mich“ versteht mehr Alltagsfragen, etwa „Kann ich PBP ohne Claude benutzen?“ oder „Claude ist zu teuer“.
+
+### Fixed
+
+- **Nichts bleibt halb gespeichert (#1346):** Geht beim Speichern im Dashboard etwas schief, bekommst du einen verständlichen Hinweis statt eines Serverfehlers. Messung über rund 100 Schreibrouten: vorher 705 von 2345 Probeaufrufen mit Serverfehler und 3 mit offener Transaktion, nachher 0.
+- **Verlauf nach Zeit (#1386):** Der Bewerbungsverlauf ordnet Einträge immer richtig, auch wenn sie auf verschiedene Weise gespeichert wurden.
+- **Einrichtung bleibt zu (#1376):** Hast du die Einrichtung durchlaufen und geschlossen, bleibt sie geschlossen, auch nach dem Neuladen und wenn Claude im Gespräch Fortschritt speichert. Unter Hilfe › „Einrichtung noch einmal“ öffnest du sie wieder.
+- **Schmale Fenster (#1441):** Bei 390 Pixel Breite läuft nichts mehr rechts aus dem Bild; dein Profil steht oben nur als Kürzel.
+- **Eine Punktzahl (#1052):** Dieselbe Stelle trägt überall dieselbe Punktzahl, auch in der Firmenübersicht und in der Vorschau beim Sammel-Aussortieren. Grenzen wie 7,2 Punkte kannst du direkt angeben.
+- **Ablage auf der Startseite (#1459):** Die Ergebnisse nach dem Ablegen bleiben stehen, statt sofort wieder zu verschwinden.
+- Die Meldung nach dem Umschalten eines KI-Schalters nennt seinen Namen, nicht mehr ein internes Kürzel.
+
+### Technik
+
+- **Werkzeugpakete:** `services/werkzeugpakete.py`, Werkzeug `werkzeugpakete` (anzeigen/setzen mit `bestaetigt=True`), REST `GET/PUT /api/werkzeugpakete`, `PUT /api/werkzeugpakete/hinweis`. Sichtbar ist ein Werkzeug, wenn sein Paket an ist UND (Alltag/Einstellung ODER Expertenmodus). Link-Form `#einstellungen/claude?paket=<id>` bzw. `?ki=<schalter>`; ein Link schaltet nie selbst.
+- **Messung (Zeichen je Nachricht):** grund ~27.030 (11 %), einrichten 37.548 (15 %), suchen 48.553 (20 %), bewerben 29.306 (12 %), dokumente 21.037 (9 %), nachfassen 26.926 (11 %), auswerten 14.201 (6 %), system 38.770 (16 %). „Sparsam“ mit 24 sichtbaren Werkzeugen ~27.000 (Grenze 29.050), Neuinstallation mit 103 Werkzeugen 113.365 (Grenze 121.045), „Alles“ mit 262 Werkzeugen 243.605, Expertenmodus mit allen 285 Werkzeugen 265.401.
+- **Gegenprobe:** Kataloge `pakete` (41 von 41 erkannt) und `sicherung` (21 von 22 erkannt, 1 begründet gleichwertig) in `scripts/mutationstest_auto_update.py`.
+- Neue Module: `services/rest_huelle.py` (eine Hülle um jede Dashboard-Route), `services/stellen_aufraeumen.py`, `services/suchzeitraum.py`, `services/suchbegriff_vorschlag.py`, `services/stelle_aus_dokument.py`, `services/projekt_gruppen.py`. Additiv ohne Versionssprung: Spalte `documents.linked_job_hash`.
+- `workflow_starten` nimmt `bewerbung_id` an; Speicherwerkzeuge liefern `dashboard_link` und `wo_im_dashboard`. `automatik_setzen(nach_suche_aufraeumen=aus|vorschau|anwenden)`, Vorgabe `vorschau`.
+- Wächter `scripts/wiki_anwenderseiten_pruefen.py` für die Anwenderseiten im Wiki; `constraints.txt` und `pytest-xdist` als Entwicklungsabhängigkeit (die CI läuft weiter seriell).
+- Teilweise offen, als Rest in den Issues: #1262 (eigene Adresse je Dialog), #1265 (Ich-Form der Anleitungen), #1266 (B3), #1268 (Trefferquote), #1288 (Herkunft beim Einordnen), #1353 (Installer mit `constraints.txt`), #1356 (sieben Seiten mit Rest), #1395 (Vermittler außerhalb des Quellen-Registers), #1418 (Stufe 3: Verweise je Thema), #1454 (Client-Probe).
+
+*Schema v52 (unverändert), 285 MCP-Werkzeuge, ZAHL_TESTS Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.9.0-beta.2.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.9.0-beta.2.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.9.0-beta.2 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.9.0-beta.2` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
+
 ## [1.9.0-beta.1] - 2026-12-08 — Vorabversion: ein nächster Schritt für alle, ehrlichere Stellenliste, gemessene Grundlast
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.

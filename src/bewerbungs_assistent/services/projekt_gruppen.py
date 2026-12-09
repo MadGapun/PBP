@@ -24,7 +24,7 @@ def _kennung(h) -> str:
     return str(h or "").split(":")[-1]
 
 
-_WO = ("FROM jobs WHERE is_active=1 AND COALESCE(description,'') != '' "
+_WO = ("WHERE is_active=1 AND COALESCE(description,'') != '' "
        "AND (found_at IS NULL OR found_at >= ?)")
 
 
@@ -39,7 +39,7 @@ def _bedingung(db, tage):
 def kandidaten_laden(db, tage: int = TAGE) -> list:
     """Die aktiven Stellen des aktiven Profils mit Anzeigentext."""
     wo, werte = _bedingung(db, tage)
-    sql = "SELECT hash, title, company, description, remote_level, location, url " + wo
+    sql = "SELECT hash, title, company, description, remote_level, location, url FROM jobs " + wo
     return [dict(r) for r in db.connect().execute(sql, werte).fetchall()]
 
 
@@ -55,7 +55,7 @@ def _vorbereitet(db, tage: int = TAGE):
     wo, werte = _bedingung(db, tage)
     zeile = db.connect().execute(
         "SELECT COUNT(*), COALESCE(SUM(LENGTH(description)), 0), MAX(found_at), "
-        "COALESCE(SUM(LENGTH(company)), 0) " + wo, werte).fetchone()
+        "COALESCE(SUM(LENGTH(company)), 0) FROM jobs " + wo, werte).fetchone()
     schluessel = (str(getattr(db, "db_path", "")), tuple(werte), tuple(zeile))
     treffer = _VORRAT.get("schluessel") == schluessel and _VORRAT.get("wert")
     if treffer:

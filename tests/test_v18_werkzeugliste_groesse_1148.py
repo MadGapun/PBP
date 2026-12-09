@@ -25,7 +25,10 @@ from bewerbungs_assistent.services import werkzeug_katalog
 # vorher rund 218.570, danach rund 219.100.
 # 1.9.0 (#1455): +800 fuer das neue Werkzeug `werkzeugpakete` (730 Zeichen mit Schema) und den Paket-Hinweis in
 # `pbp_capabilities` (+57); vorher rund 219.140, danach rund 219.930. Mit "Sparsam" sinkt die Liste auf rund 27.300.
-BUDGET_ZEICHEN = 220_000
+# 1.9.0-beta.2 (Zusammenfuehrung, #1419/#1265/#1052/#1119): +800 fuer `bewerbung_id` an `workflow_starten`, die
+# Kategorie `interview` an `recherche_speichern`, Kommazahl-Grenzen und `aufraeumen` an `stellen_bulk_bewerten`,
+# `nach_suche_aufraeumen` an `automatik_setzen`; zusammen gemessen 220.600.
+BUDGET_ZEICHEN = 220_800
 #: ... und kein einzelnes Werkzeug traegt mehr als das (heute das groesste: ~3.800).
 BUDGET_JE_WERKZEUG = 4_500
 

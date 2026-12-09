@@ -1913,7 +1913,7 @@ def register(mcp, db, logger):
             if quelle:
                 _filter_woerter.append(f"Quelle „{quelle}“")
             if min_score > 0:
-                _filter_woerter.append(f"mindestens {min_score} Punkte")
+                _filter_woerter.append(f"mindestens {float(min_score):g} Punkte".replace(".", ","))
             if max_alter_tage > 0:
                 _filter_woerter.append(f"nicht älter als {max_alter_tage} Tage")
             if seit:

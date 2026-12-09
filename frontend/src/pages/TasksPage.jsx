@@ -198,7 +198,7 @@ export default function TasksPage() {
 
 ${e.claude_prompt}` : kennung(e);
     if (e.claude_prompt) return copyPrompt(text, { erfolg: "Kennung und Auftrag kopiert — in Claude Desktop einfügen." });
-    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+    try { await navigator.clipboard.writeText(kennung(e)); return true; } catch { return false; }
   }
 
   const zeile = (e) => {

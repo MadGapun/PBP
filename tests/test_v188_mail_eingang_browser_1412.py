@@ -103,7 +103,7 @@ def test_mail_ohne_zuordnung_spaeter_zuordnen_termin_bleibt(live, browser, roh):
         mail = page.get_by_text("Einladung zum Gespräch", exact=False).first
         mail.wait_for(state="visible")
         mail.click()
-        page.get_by_text("Bewerbung zuordnen").wait_for(state="visible")
+        page.get_by_role("paragraph").filter(has_text="Bewerbung zuordnen").wait_for(state="visible")  # seit #1262 steht derselbe Text auch im Knopf der Weg-Leiste
         page.get_by_role("combobox").last.click()
         page.get_by_role("option", name="Fachkraft Lagerlogistik @ Musterbau GmbH").click()
         page.get_by_role("button", name="Zuordnen", exact=True).click()
@@ -130,7 +130,7 @@ def test_zuordnung_nennt_kandidaten_oben(live, browser):
     try:
         _oeffne(page, live["base"], "#dokumente")
         page.get_by_text("Ihre Bewerbung als Fachkraft", exact=False).first.click()
-        page.get_by_text("Bewerbung zuordnen").wait_for(state="visible")
+        page.get_by_role("paragraph").filter(has_text="Bewerbung zuordnen").wait_for(state="visible")  # seit #1262 steht derselbe Text auch im Knopf der Weg-Leiste
         page.locator("[data-mehrdeutig]").wait_for(state="visible")
         page.get_by_role("combobox").last.click()
         optionen = page.get_by_role("option")

@@ -22,7 +22,7 @@ Es ist gemacht für den deutschsprachigen Raum. Wer gerade keine Bewerbung schre
 > **🌍 Note for international users:** PBP currently supports the **German-speaking job market (DACH region)** only. All tools, workflows, job portals, and UI are in German — see the [English overview](README.en.md). Interested in support for your country? [Open an issue!](https://github.com/MadGapun/PBP/issues)
 
 [![Stable](https://img.shields.io/badge/Stable-v1.8.14-brightgreen.svg)](https://github.com/MadGapun/PBP/releases/latest)
-[![Tests](https://img.shields.io/badge/Tests-11590-brightgreen.svg)](https://github.com/MadGapun/PBP/actions)
+[![Tests](https://img.shields.io/badge/Tests-11915-brightgreen.svg)](https://github.com/MadGapun/PBP/actions)
 [![MCP](https://img.shields.io/badge/MCP-Claude_Desktop-orange.svg)](https://modelcontextprotocol.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Plattformen](https://img.shields.io/badge/Plattformen-Windows_%7C_macOS_%7C_Linux-blue.svg)](#schnellstart)
@@ -273,6 +273,10 @@ und in der UI; intern bleibt die ID gleich.
 Was sich in welcher Version geändert hat, steht unter **[Releases](https://github.com/MadGapun/PBP/releases)** und im [CHANGELOG](CHANGELOG.md). Die aktuelle Version nennt die Zeile ganz oben. Was als Nächstes kommt, steht im [Master-Plan](https://github.com/MadGapun/PBP/wiki/Master-Plan).
 
 ---
+
+## Videos
+
+Zu PBP gibt es eine Videoserie mit allen Folgen der Reihe nach: [PBP: Bewerben mit KI als Assistent](https://www.youtube.com/playlist?list=PLVHo3hIz-Rj4) auf YouTube. Welche Folge zu welchem Thema passt, steht im [Wiki › Videos](https://github.com/MadGapun/PBP/wiki/Videos). Im Dashboard: Hilfe & Support › Videos.
 
 ## FAQ
 

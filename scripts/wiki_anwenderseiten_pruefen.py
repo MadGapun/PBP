@@ -64,6 +64,7 @@ HOECHSTWERTE: dict[str, tuple[int, int]] = {
     "Tab-Statistiken": (0, 0),
     "Tab-Stellen": (0, 0),
     "Updates": (0, 2),
+    "Videos": (0, 0),
     "Wege-durch-PBP": (0, 0),
     "Workflows": (0, 0),
 }
