@@ -220,6 +220,8 @@ def _prompt_registry(db):
         `nur` ist 'lebenslauf', 'anschreiben' oder leer (beides bzw.
         nachfragen).
         """
+        # Absolut importiert: der Test #981 laedt diese Funktion einzeln.
+        from bewerbungs_assistent.prompts import SCHLUSS_WO
         umfang = (nur or "").strip().lower()
         if umfang not in ("lebenslauf", "anschreiben"):
             umfang = ""
@@ -325,7 +327,7 @@ REGELN
 - Analyse VOR dem Export, damit der Nutzer noch reagieren kann.
 - Sprich Deutsch.
 
-{_p.SCHLUSS_WO}"""
+{SCHLUSS_WO}"""
 
 
     # #560 / Beta-Stabilisierung: Diese statischen Prompts werden direkt aus
