@@ -1,6 +1,7 @@
 ﻿import { lokalesDatum } from "./lib/lokaleZeit.js";
 import { ansichtAusKennung } from "./lib/firmen.js";
 import { EREIGNIS_TEXT, lesbar } from "./lib/anzeige.js";
+import { einstellungZielLesen } from "./lib/werkzeugpakete.js";
 export const PAGE_IDS = [
   "dashboard",
   "profil",
@@ -69,6 +70,9 @@ export function sprungAusHash(ziel) {
   if (ziel.page === "profil") return { abschnitt: ziel.kennung };
   // #1080: `#kontakte/fi_…` (Firmen-Eintrag) und `#kontakte/firma:Name` führen in die Firmen-Ansicht
   if (ziel.page === "kontakte") return ansichtAusKennung(ziel.kennung);
+  // #1457 (H51): `#einstellungen/claude?paket=bewerben` oeffnet den Reiter und hebt das Paket hervor. Ein Link schaltet
+  // nie selbst; er traegt nur `ausLink`, damit die Karte vor jeder Aenderung fragt.
+  if (ziel.page === "einstellungen") return einstellungZielLesen(ziel.kennung);
   return null;
 }
 
