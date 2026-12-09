@@ -12,7 +12,8 @@ Anker hat:
 
 1. ``url_detail``  — direkte URL zur Anzeige (Idealfall)
 2. ``dokument``    — ein Dokument mit der Anzeige (PDF/Screenshot/Mail),
-                     erreichbar ueber eine Bewerbung zu dieser Stelle
+                     direkt an der Stelle (#1459) oder ueber eine Bewerbung
+                     zu dieser Stelle
 3. ``kontakt``     — Ansprechpartner (``contact_links`` mit
                      ``target_kind='job'``)
 
@@ -70,18 +71,29 @@ def _hat_job_kontakt(db: Any, job_hash: str) -> bool:
 
 
 def _hat_dokument(db: Any, job_hash: str) -> bool:
-    """Dokument-Anker: Dokumente haengen an Bewerbungen, nicht an Stellen.
+    """Dokument-Anker: zwei Wege.
 
-    Der Weg ist also Dokument -> Bewerbung -> Stelle. Fuer eine frisch
-    angelegte Stelle ohne Bewerbung ist dieser Anker naturgemaess nie
-    erfuellt; er greift, wenn die Anzeige spaeter als PDF/Mail zur
-    Bewerbung abgelegt wurde.
+    1. Dokument -> Stelle direkt (`documents.linked_job_hash`, #1459): die Anzeige wurde
+       abgelegt und daraus die Stelle angelegt. Das ist der Anker VOR jeder Bewerbung.
+    2. Dokument -> Bewerbung -> Stelle: die Anzeige wurde spaeter als PDF/Mail zur
+       Bewerbung abgelegt.
     """
     if not job_hash:
         return False
     try:
         voll = db.resolve_job_hash(job_hash) or job_hash
         conn = db.connect()
+        try:
+            direkt = conn.execute(
+                "SELECT 1 FROM documents WHERE linked_job_hash IN (?, ?) "
+                "AND (profile_id=? OR profile_id IS NULL) "
+                "AND COALESCE(lifecycle,'aktiv') != 'archiviert' LIMIT 1",
+                (voll, job_hash, db.get_active_profile_id()),
+            ).fetchone()
+            if direkt:
+                return True
+        except Exception:
+            pass    # alte Datenbank ohne die Spalte: nur der Weg ueber die Bewerbung
         row = conn.execute(
             "SELECT 1 FROM documents d "
             "WHERE d.linked_application_id IN ("

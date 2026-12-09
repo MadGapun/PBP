@@ -9,7 +9,7 @@
 // * Passt eine Mail zu mehreren Bewerbungen, steht „mehrdeutig“ und keine gewählt.
 //
 // Alles Reine, nichts Gezeichnetes; gezeichnet wird in `components/AblageErgebnisse.jsx`.
-import { zuBewerbung, zuDokument, zuMail } from "./wege.js";
+import { zuBewerbung, zuDokument, zuMail, zuStelle } from "./wege.js";
 
 const MAIL_ENDUNGEN = [".eml", ".msg"];
 
@@ -128,6 +128,8 @@ export function naechsterSchritt(ergebnis) {
     return {
       text: "Mach daraus eine Stelle, dann kannst du sie bewerten und dich bewerben. Die Anzeige bleibt als Beleg dabei.",
       knopf: knopfOderNull("Anzeige ansehen", zumDokument),
+      // #1459: der Weg ohne Claude — ein Formular mit dem, was PBP aus der Anzeige gelesen hat (nur mit Dokument).
+      stelleAnlegen: Boolean(ergebnis.dokumentId),
       claude: `Lies die Stellenanzeige „${datei}“ in PBP, lege daraus eine Stelle an und verknüpfe das Dokument als Beleg mit ihr. Zeig mir vorher Titel, Firma und Ort.`,
     };
   }
@@ -164,4 +166,63 @@ export function ablageZusammenfassung(ergebnisse) {
   const kopf = liste.length === 1 ? "1 Datei abgelegt" : `${liste.length} Dateien abgelegt`;
   if (!unsicher) return `${kopf}. Hier ist, was PBP erkannt hat.`;
   return `${kopf}. Bei ${unsicher === 1 ? "einer" : unsicher} ist PBP nicht sicher — bitte wähle aus.`;
+}
+
+// ── Stelle aus der Anzeige (#1459, #766) ──
+// Der Server liest Titel, Firma, Ort und Adresse aus dem Text, soweit sie dastehen (`GET /api/document/<id>/stelle-vorschlag`).
+// PBP rät nicht: was nicht gefunden wurde, bleibt leer und wird so benannt; angelegt wird erst mit dem Knopf, Titel und
+// Firma sind Pflicht. Die Anzeige hängt danach als Beleg (Anker) an der Stelle.
+
+const FELD_TEXT = { titel: "Titel", firma: "Firma", ort: "Ort", url: "Link zur Anzeige" };
+
+/** Die Startwerte des Formulars und ein Satz, was PBP gefunden hat. */
+export function stelleFormular(vorschlag) {
+  const f = vorschlag?.felder || {};
+  const gefunden = Array.isArray(vorschlag?.gefunden) ? vorschlag.gefunden : [];
+  const werte = { titel: f.titel || "", firma: f.firma || "", ort: f.ort || "", url: f.url || "" };
+  const fehlt = ["titel", "firma"].filter((k) => !werte[k]);
+  let hinweis;
+  if (!gefunden.length) {
+    hinweis = vorschlag?.dokument?.hat_text === false
+      ? "PBP konnte aus dieser Datei keinen Text lesen. Trag Titel und Firma selbst ein."
+      : "PBP hat in der Anzeige keine Angaben sicher erkannt. Trag Titel und Firma selbst ein.";
+  } else {
+    const namen = gefunden.map((k) => FELD_TEXT[k] || k).join(", ");
+    hinweis = `Aus der Anzeige gelesen: ${namen}. Bitte prüfen${fehlt.length ? ` und ${fehlt.map((k) => FELD_TEXT[k]).join(" und ")} ergänzen` : ""}.`;
+  }
+  return { werte, hinweis, fehlt };
+}
+
+/** Darf angelegt werden? Titel und Firma braucht jede Stelle. */
+export function stelleVollstaendig(werte) {
+  return Boolean(String(werte?.titel || "").trim() && String(werte?.firma || "").trim());
+}
+
+/**
+ * Was nach dem Anlegen zu sehen ist: `text`, `ton` ("ok" | "hinweis"), `oeffnen` (Ziel der Stelle), `anhaengen` (Kennung
+ * einer vorhandenen Stelle, an die die Anzeige gehängt werden kann), `trotzdem` (erneut mit force).
+ */
+export function stelleErgebnis(antwort) {
+  const a = antwort || {};
+  const stelle = a.stelle || a.vorhandene_stelle || null;
+  const oeffnen = stelle ? zuStelle(stelle.hash) : null;
+  if (a.status === "angelegt") {
+    return { text: a.nachricht || "Stelle angelegt.", ton: "ok", oeffnen, anhaengen: "", trotzdem: false };
+  }
+  if (a.status === "verknuepft") {
+    return { text: a.nachricht || "Die Anzeige hängt an der Stelle.", ton: "ok", oeffnen, anhaengen: "", trotzdem: false };
+  }
+  if (a.status === "schon_angelegt") {
+    return { text: "Aus dieser Anzeige gibt es schon eine Stelle.", ton: "ok", oeffnen, anhaengen: "", trotzdem: false };
+  }
+  if (a.status === "nicht_angelegt") {
+    return {
+      text: a.nachricht || "Die Stelle wurde nicht angelegt.",
+      ton: "hinweis",
+      oeffnen,
+      anhaengen: a.vorhandene_stelle?.hash || "",
+      trotzdem: Boolean(a.trotzdem_moeglich),
+    };
+  }
+  return { text: a.nachricht || "Das hat nicht geklappt.", ton: "hinweis", oeffnen: null, anhaengen: "", trotzdem: false };
 }

@@ -1167,7 +1167,9 @@ function DashboardDocumentImport({ pushToast, refreshChrome }) {
       setUploading(false);
       if (ergebnisse.length) {
         setAblage(ergebnisse);
-        await refreshChrome({ forceReload: true });
+        // #1459: leise auffrischen. Ein Neuladen der Seite (forceReload) zeigte kurz die Ladeansicht und baute diese
+        // Karte neu auf - die Ergebnisse je Datei verschwanden, kaum dass sie dastanden (gefunden vom Browser-Test).
+        await refreshChrome({ quiet: true });
       }
     }
   }
@@ -1191,7 +1193,7 @@ function DashboardDocumentImport({ pushToast, refreshChrome }) {
         </div>
         <div className="flex items-center gap-2">
           <EmailUploadButton pushToast={pushToast} />
-          <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.doc,.txt,.csv,.json,.xml,.rtf,.pptx,.xlsx,.odt,.odp,.ods,.eml,.msg" className="hidden"
+          <input ref={fileRef} type="file" multiple accept=".pdf,.docx,.doc,.txt,.csv,.json,.xml,.rtf,.pptx,.xlsx,.odt,.odp,.ods,.eml,.msg,.png,.jpg,.jpeg" className="hidden"
             onChange={async (e) => { await processFiles(Array.from(e.target.files || [])); if (fileRef.current) fileRef.current.value = ""; }} />
           <Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()} disabled={uploading}>
             {uploading ? "Importiere..." : "Dateien auswählen"}

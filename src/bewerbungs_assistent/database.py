@@ -1003,6 +1003,18 @@ class Database:
             except Exception:
                 pass
 
+        # #1459/#766: eine abgelegte Anzeige als Anker IHRER Stelle (Dokument -> Stelle, ohne Bewerbung).
+        # Additiv, kein Schema-Bump; gelesen von services/stellen_anker._hat_dokument.
+        try:
+            conn.execute("SELECT linked_job_hash FROM documents LIMIT 1")
+        except Exception:
+            try:
+                conn.execute("ALTER TABLE documents ADD COLUMN linked_job_hash TEXT")
+                conn.commit()
+                logger.info("Safety-Net: documents.linked_job_hash nachgezogen (#1459)")
+            except Exception:
+                pass
+
         # #1382: Unterlagen, die nur als Pfad an der Bewerbung stehen
         # (cv_path/cover_letter_path), als Dokument der Bewerbung nachziehen.
         # Additiv und idempotent; kein Schema-Bump. Nur EINMAL: wer ein so
