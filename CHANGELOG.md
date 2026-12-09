@@ -107,7 +107,7 @@ Dazu: Weg-Leiste auch für Dokumente, Termine, Aufgaben und Mails, Aufräumen na
 - Wächter `scripts/wiki_anwenderseiten_pruefen.py` für die Anwenderseiten im Wiki; `constraints.txt` und `pytest-xdist` als Entwicklungsabhängigkeit (die CI läuft weiter seriell).
 - Teilweise offen, als Rest in den Issues: #1262 (eigene Adresse je Dialog), #1265 (Ich-Form der Anleitungen), #1266 (B3), #1268 (Trefferquote), #1288 (Herkunft beim Einordnen), #1353 (Installer mit `constraints.txt`), #1356 (sieben Seiten mit Rest), #1395 (Vermittler außerhalb des Quellen-Registers), #1418 (Stufe 3: Verweise je Thema), #1454 (Client-Probe).
 
-*Schema v52 (unverändert), 285 MCP-Werkzeuge, ZAHL_TESTS Tests.*
+*Schema v52 (unverändert), 285 MCP-Werkzeuge, 11915 Tests.*
 
 ---
 

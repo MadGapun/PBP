@@ -22,7 +22,7 @@ Nur dieser Abschnitt wird bei einem Release aktualisiert.
   ELWOSA- oder Lokale-KI-Themen nennen, ist seit dem 02.10.2026 v2.0 gemeint.
   Einzelheiten: Master-Plan, Abschnitt „Neuzuschnitt 1.8 / 2.0“.
 - **Schema:** v52.
-- **Umfang:** 11590 Tests; 285 MCP-Werkzeuge, Wartungswerkzeuge nur im
+- **Umfang:** 11915 Tests; 285 MCP-Werkzeuge, Wartungswerkzeuge nur im
   Expertenmodus; 26 Prompts.
 - **1.8.0:** Auto-Update, Speicher & Downloads, Firmen, Mail-Ordner; Laeufe auf dem
   Werkstatt-PC: `docs/internal/praxisprobe-1.8.0.md`. Neue Arbeit geht als PR gegen `main`.
@@ -122,11 +122,8 @@ Ein Verstoss wird im naechsten Commit nachgeholt.
   (Exit 1 = nicht pushen). Er liest die Statusspalte aus der Kopfzeile und
   den Rest hinter dem letzten Rohr; Backticks schuetzen Rohre in Tabellen
   nicht.
-- Zusaetzlich `python scripts/wiki_anwenderseiten_pruefen.py
-  D:\MAD\Documents\Entwicklung\PBP.wiki` (Exit 1 = eine Anwenderseite hat mehr
-  Issue-Nummern oder Versionsmarken als erlaubt). Neuerungen nur in den Kasten
-  „Was ist neu?“ am Seitenende; `HOECHSTWERTE` nur nach unten nachziehen
-  (`--tabelle`).
+- Dazu `scripts/wiki_anwenderseiten_pruefen.py <Clone>` (Exit 1 = mehr
+  Issue-Nummern/Versionsmarken als erlaubt; Neues nur in „Was ist neu?“).
 - Reihenfolge ohne Pipe: erst committen, dann `git pull --rebase` (Exit-Code
   lesen), dann pushen. Der Exit-Code einer Pipe ist der des letzten Glieds —
   2026-09-07 lief so ein Commit trotz gescheitertem Pull durch.
@@ -355,9 +352,8 @@ Im Zweifel gilt der restriktivere Zustand; eine in einer Beta eingeschaltete Que
    was ist additiv) und nochmal testen (vom User eingefordert).
 7. **⛔ Pre-Release-Issue-Check:** vor dem Tag ALLE offenen Issues abrufen
    (`gh issue list --state open --limit 300`): ein neues fuer diesen Release
-   zurueckhalten und mitnehmen (beta.81 ohne #664); jedes im CHANGELOG
-   genannte Teil fuer Teil pruefen (8a), Reste als eigene Issues (bei 1.8.0
-   erst nach dem Tag: #1261 bis #1270).
+   zurueckhalten und mitnehmen; jedes im CHANGELOG genannte Teil fuer Teil
+   pruefen (8a), Reste als eigene Issues.
 8. **⛔ Tag erst NACH gruener CI:** Release-Commit pushen, den Lauf abwarten
    (`gh run watch`), erst dann Tag, Push und GH-Release. Native
    Abhaengigkeiten verhalten sich je Plattform verschieden (beta.0:
@@ -545,7 +541,7 @@ Kontakt im Unternehmen.“
 ## Mojibake-Repair
 
 Doppelt kodiertes UTF-8 (als Latin-1 gelesen) reparieren:
-`s.encode('latin-1').decode('utf-8')` (v1.6.4, 47 Stellen in `dashboard.py`).
+`s.encode('latin-1').decode('utf-8')`.
 
 ## Umlaut-Regel (#1087 G66, #1088, #1089)
 
