@@ -94,7 +94,8 @@ def test_eine_verwaiste_sperre_wird_uebernommen(tmp_path):
         pass
 
 
-@pytest.mark.parametrize("inhalt", ["{kaputt", "[]", "", json.dumps({"pid": os.getpid(), "start": "2000-01-01T00:00:00+00:00"})])
+@pytest.mark.parametrize("inhalt", ["{kaputt", "[]", "", json.dumps({"pid": os.getpid(), "start": "2000-01-01T00:00:00+00:00"})],
+                         ids=["kaputt", "liste", "leer", "eigene-pid-uralt"])  # #1353: feste Namen fuer pytest-xdist
 def test_eine_unlesbare_oder_uralte_sperre_gilt_als_verwaist(tmp_path, inhalt):
     app = programmordner(tmp_path)
     (app / "update.sperre").write_text(inhalt, encoding="utf-8")
