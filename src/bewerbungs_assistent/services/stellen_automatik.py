@@ -407,7 +407,7 @@ def _belastbar(job: dict) -> bool:
 #: #1395: Hinweis, wenn nur schwache Urteile hinter einem Muster stehen.
 SCHWACH_HINWEIS = (
     "Gleicht früher aussortierten Stellen ({grund}), aber nur {belegt} der "
-    "{anzahl} Urteile stützen sich auf einen vollständigen Anzeigentext — "
+    "{anzahl} früheren Entscheidungen stützen sich auf einen vollständigen Anzeigentext — "
     "das reicht für einen Hinweis, nicht für ein Aussortieren.")
 
 
