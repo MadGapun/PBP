@@ -142,3 +142,67 @@ def test_der_wiki_abschnitt_kommt_aus_der_messung(inventar_groesse, tmp_path):
     assert zahl in text
     seite.write_bytes(text.replace(zahl, "1.000").encode("utf-8"))
     assert wi.grundlast_pruefen(inventar_groesse, tmp_path)
+
+
+# ── #1455 (H50), Guard 4: Grenzwerte je Paket und je Voreinstellung ─────────────────────────────────────────────────
+
+def _je_paket(mcp) -> dict:
+    from bewerbungs_assistent.services import werkzeugpakete
+    werkzeugpakete._MESSUNG.update(schluessel=None, ergebnis=None)
+    m = werkzeugpakete.messung(mcp)
+    assert m is not None and m["ohne_paket"]["werkzeuge"] == 0
+    return {p: v["zeichen"] for p, v in m["pakete"].items()}
+
+
+def _voreinstellung_zeichen(mcp, pakete) -> int:
+    from bewerbungs_assistent.services import grundlast, werkzeug_katalog
+    werkzeug_katalog.sichtbarkeit_anwenden(mcp, False, pakete=pakete)
+    try:
+        return asyncio.run(grundlast.messen(mcp))["sichtbar"]["zeichen"]
+    finally:
+        werkzeug_katalog.sichtbarkeit_anwenden(mcp, False, pakete=werkzeug_katalog.PAKETE)
+
+
+def test_jedes_paket_bleibt_unter_seinem_grenzwert(server):
+    from bewerbungs_assistent.services import grundlast, werkzeug_katalog
+    je = _je_paket(server)
+    assert set(je) == set(werkzeug_katalog.PAKETE) == set(grundlast.GRENZWERT_JE_PAKET)
+    assert grundlast.pakete_pruefen(je) == [], je
+
+
+def test_die_pakete_ergeben_zusammen_die_alltagsliste(server):
+    """Eine Rechnung: die Summe der Pakete ist genau die Last im Normalbetrieb mit allen Paketen."""
+    from bewerbungs_assistent.services import grundlast
+    alltag = asyncio.run(grundlast.messen(server))["sichtbar"]["zeichen"]
+    assert sum(_je_paket(server).values()) == alltag
+
+
+@pytest.mark.parametrize("voreinstellung,pakete", [
+    ("sparsam", ("grund",)),
+    ("neu", ("grund", "einrichten", "suchen")),
+])
+def test_jede_voreinstellung_bleibt_unter_ihrem_grenzwert(server, voreinstellung, pakete):
+    from bewerbungs_assistent.services import grundlast, werkzeugpakete
+    if voreinstellung == "neu":
+        assert tuple(werkzeugpakete.VORGABE_NEU) == pakete
+    zeichen = _voreinstellung_zeichen(server, pakete)
+    assert zeichen <= grundlast.GRENZWERT_VOREINSTELLUNG[voreinstellung], zeichen
+    assert zeichen == sum(v for p, v in _je_paket(server).items() if p in pakete)
+
+
+def test_gegenprobe_paketgrenze(server):
+    """Gegenprobe (Lehre 5): ein Paket ueber seiner Grenze und ein Paket ohne Grenze fallen auf."""
+    from bewerbungs_assistent.services import grundlast
+    je = _je_paket(server)
+    zu_gross = {**je, "bewerben": grundlast.GRENZWERT_JE_PAKET["bewerben"] + 1}
+    assert any("bewerben" in b for b in grundlast.pakete_pruefen(zu_gross))
+    assert any("neu_ohne_grenze" in b for b in grundlast.pakete_pruefen({**je, "neu_ohne_grenze": 1}))
+    sparsam = _voreinstellung_zeichen(server, ("grund",))
+    spielraum = grundlast.GRENZWERT_VOREINSTELLUNG["sparsam"] - sparsam
+    assert spielraum >= 0
+
+    @server.tool(name="gegenprobe_immer_sichtbar", description="x" * (spielraum + 10))
+    def gegenprobe_immer_sichtbar() -> dict:  # ohne Paket: haengt nur am Tag, also auch in "Sparsam" sichtbar
+        return {}
+
+    assert _voreinstellung_zeichen(server, ("grund",)) > grundlast.GRENZWERT_VOREINSTELLUNG["sparsam"]

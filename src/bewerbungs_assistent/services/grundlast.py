@@ -24,6 +24,20 @@ from typing import Any, Iterable
 #: wenn die Werkzeugpakete (H50) die Last senken; angehoben wird sie NIE still, sondern nur mit Begruendung im CHANGELOG.
 GRENZWERT_ALLTAG = 254_200
 
+#: Die Last von 1.8.14 (Normalbetrieb, kompakt): Bezug der Zielwerte im Release-Tor 1.9 (#1463, Punkt 1).
+LAST_1_8_14 = 242_090
+
+#: Obergrenzen je Voreinstellung (#1455, Guard 4): "Sparsam" hoechstens 12 %, die Vorgabe einer Neuinstallation
+#: (grund, einrichten, suchen) hoechstens 50 % der Last von 1.8.14 -- die Zielwerte aus dem Release-Tor.
+GRENZWERT_VOREINSTELLUNG = {"sparsam": LAST_1_8_14 * 12 // 100, "neu": LAST_1_8_14 * 50 // 100}
+
+#: Obergrenzen je Paket im Normalbetrieb (#1455, Guard 4): gemessen am 09.12.2026 plus 5 % Spielraum. Angehoben wird
+#: eine Grenze nie still, sondern nur mit Begruendung im CHANGELOG (wie `GRENZWERT_ALLTAG`).
+GRENZWERT_JE_PAKET = {
+    "grund": 28_700, "einrichten": 39_500, "suchen": 51_000, "bewerben": 30_800,
+    "dokumente": 22_100, "nachfassen": 28_300, "auswerten": 15_000, "system": 40_800,
+}
+
 #: Grobe Umrechnung Zeichen -> Tokens fuer die Spanne (deutscher Text und JSON). Keine Messung, nur eine Groessenordnung.
 ZEICHEN_JE_TOKEN = (4.0, 3.0)
 
@@ -54,6 +68,31 @@ def _als_wire(tool: Any) -> dict:
     if hasattr(tool, "to_mcp_tool"):
         tool = tool.to_mcp_tool()
     return tool.model_dump(by_alias=True, exclude_none=True, mode="json")
+
+
+def zeichen_je_werkzeug(werkzeuge: Iterable[Any]) -> dict[str, int]:
+    """Zeichen je Werkzeug, gezaehlt wie `messen_aus_werkzeugen` (dieselbe Wire-Form). Grundlage der Anteile je Paket (#1455)."""
+    je: dict[str, int] = {}
+    for t in werkzeuge:
+        d = _als_wire(t)
+        je[d["name"]] = je.get(d["name"], 0) + _kompakt(d)
+    return je
+
+
+def registrierte_werkzeuge_sync(mcp) -> list:
+    """Alle registrierten Werkzeuge (unabhaengig von der Sichtbarkeit), auch aus synchronem Code in einem anderen Thread."""
+    import asyncio
+    lokal = getattr(mcp, "local_provider", None)
+
+    async def _liste():
+        return list(await lokal.list_tools()) if lokal is not None else list(await mcp.list_tools())
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(_liste())
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(lambda: asyncio.run(_liste())).result(timeout=30)
 
 
 def messen_aus_werkzeugen(werkzeuge: Iterable[Any]) -> dict:
@@ -114,3 +153,19 @@ def grenzwert_pruefen(messung: dict, grenzwert: int = GRENZWERT_ALLTAG) -> list[
         return []
     top = ", ".join(f"{g['name']} ({g['zeichen']})" for g in messung["groesste"][:3])
     return [f"Die Werkzeugliste hat {zeichen} Zeichen, der Grenzwert ist {grenzwert} (#1453). Größte: {top}."]
+
+
+def pakete_pruefen(je_paket: dict, grenzwerte: dict | None = None) -> list[str]:
+    """Befunde (leer = in Ordnung): Zeichen je Paket (`{paket: zeichen}`) gegen `GRENZWERT_JE_PAKET`.
+
+    Ein Paket ohne Grenzwert ist selbst ein Befund: ein neues Paket braucht eine Grenze.
+    """
+    grenzen = GRENZWERT_JE_PAKET if grenzwerte is None else grenzwerte
+    befunde = []
+    for paket, zeichen in je_paket.items():
+        grenze = grenzen.get(paket)
+        if grenze is None:
+            befunde.append(f"Das Paket {paket} hat keinen Grenzwert (#1455).")
+        elif zeichen > grenze:
+            befunde.append(f"Das Paket {paket} hat {zeichen} Zeichen, der Grenzwert ist {grenze} (#1455).")
+    return befunde

@@ -162,7 +162,7 @@ def test_h21_server_wendet_die_sichtbarkeit_nach_dem_registrieren_an():
     """DoD 8c: der Ausblender wird im Server wirklich aufgerufen."""
     quelle = (PAKET / "server.py").read_text(encoding="utf-8")
     reg = quelle.index("register_all(mcp, db, logger)")
-    anw = quelle.index("sichtbarkeit_anwenden(mcp, _werkzeug_katalog.beim_start_sichtbar(db))")
+    anw = quelle.index("sichtbarkeit_anwenden(mcp, _werkzeug_katalog.beim_start_sichtbar(db), pakete=_pakete_beim_start)")
     assert reg < anw
 
 

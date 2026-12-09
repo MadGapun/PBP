@@ -724,16 +724,34 @@ def list_active_hints(db) -> list[dict]:
     return out
 
 
-def dashboard_saetze() -> list[dict]:
+def dashboard_saetze(pakete_aus=()) -> list[dict]:
     """Jeder "Sag Claude"-Satz aus dem Dashboard mit seinem Werkzeug (#1062).
 
     Unabhaengig davon, ob der Hinweis gerade angezeigt wird: wer den Satz
     abgetippt hat, kommt damit auch dann in einer frischen Sitzung an,
     wenn der Hinweis inzwischen weg ist. `pbp_capabilities` liefert die
     Liste aus.
+
+    #1457 (H51): jeder Eintrag nennt das Paket seines Werkzeugs; gehoert es zu
+    einem ausgeschalteten Paket (`pakete_aus`), traegt der Eintrag den Link zum
+    Schalter und den gefuehrten Hinweis -- statt eines Werkzeugs, das Claude
+    nicht sieht.
     """
-    return [{"satz": h["cta_label"], "werkzeug": h["cta_tool"], "hinweis": h["id"]}
-            for h in HINT_DEFINITIONS if h.get("cta_tool")]
+    from . import werkzeug_katalog as _k
+    aus = set(pakete_aus or ())
+    saetze = []
+    for h in HINT_DEFINITIONS:
+        if not h.get("cta_tool"):
+            continue
+        eintrag = {"satz": h["cta_label"], "werkzeug": h["cta_tool"], "hinweis": h["id"],
+                   "paket": _k.paket(h["cta_tool"])}
+        if eintrag["paket"] in aus:
+            from . import werkzeugpakete as _wp
+            info = _wp.auskunft(eintrag["paket"])
+            eintrag.update(paket_aus=True, link=info["link"], paket_name=info["name"],
+                           grund=info["grund"], naechster_schritt=info["naechster_schritt"])
+        saetze.append(eintrag)
+    return saetze
 
 
 def dismiss_hint(db, hint_id: str) -> dict:

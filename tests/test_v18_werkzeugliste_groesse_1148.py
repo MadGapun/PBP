@@ -23,7 +23,9 @@ from bewerbungs_assistent.services import werkzeug_katalog
 # 1.8.7 (#1396): +500 fuer `ki_lernstand` (ein neues Werkzeug, ~400 Zeichen mit Schema); vorher lag die Liste bei rund 217.930.
 # 1.9.0 (#1355): +500, weil der Reiniger den Zweck-Satz nicht mehr streicht (16 Werkzeuge, dazu die Abgrenzung zweier Paare);
 # vorher rund 218.570, danach rund 219.100.
-BUDGET_ZEICHEN = 219_200
+# 1.9.0 (#1455): +800 fuer das neue Werkzeug `werkzeugpakete` (730 Zeichen mit Schema) und den Paket-Hinweis in
+# `pbp_capabilities` (+57); vorher rund 219.140, danach rund 219.930. Mit "Sparsam" sinkt die Liste auf rund 27.300.
+BUDGET_ZEICHEN = 220_000
 #: ... und kein einzelnes Werkzeug traegt mehr als das (heute das groesste: ~3.800).
 BUDGET_JE_WERKZEUG = 4_500
 

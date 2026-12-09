@@ -1482,8 +1482,47 @@ Ich bin dein persönlicher Karriere-Helfer. Ich helfe dir dabei:
 Starte mit: ersterfassung_starten() oder sag einfach "Lass uns mein Profil erstellen!" """
 
 
+class _MitPaketHinweis:
+    """Reicht alles an den Server durch; jeder Prompt beginnt mit dem gefuehrten Hinweis, wenn ein Werkzeugpaket fehlt,
+    das er braucht (#1455, H50; Tabelle `werkzeugpakete.PROMPT_PAKETE`). Sonst riefe der Prompt Werkzeuge auf, die
+    Claude gerade nicht sieht."""
+
+    def __init__(self, mcp, db):
+        self._mcp = mcp
+        self._db = db
+
+    def __getattr__(self, attr):
+        return getattr(self._mcp, attr)
+
+    def prompt(self, *args, **kwargs):
+        import functools
+        echt = self._mcp
+        db = self._db
+
+        def registrieren(fn):
+            name = kwargs.get("name") or fn.__name__
+
+            @functools.wraps(fn)
+            def mit_hinweis(*a, **kw):
+                text = fn(*a, **kw)
+                try:
+                    from .services.werkzeugpakete import prompt_hinweis
+                    hinweis = prompt_hinweis(db, name, echt)
+                except Exception:  # noqa: BLE001 - ein fehlender Hinweis darf den Prompt nicht verhindern
+                    hinweis = ""
+                return hinweis + text if hinweis and isinstance(text, str) else text
+
+            return echt.prompt(*args, **kwargs)(mit_hinweis)
+
+        if len(args) == 1 and callable(args[0]) and not kwargs:
+            fn, args = args[0], ()
+            return registrieren(fn)
+        return registrieren
+
+
 def register_prompts(mcp, db, logger):
     """Registriert alle MCP-Prompts am Server (Anzahl: test_mcp_registry prueft)."""
+    mcp = _MitPaketHinweis(mcp, db)
 
     @mcp.prompt()
     def ersterfassung() -> str:
