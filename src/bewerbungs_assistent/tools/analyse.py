@@ -3630,11 +3630,12 @@ def register(mcp, db, logger):
         Liefert je Task Intervall, letzten und nächsten Lauf. Läuft nur,
         solange Claude Desktop / der MCP-Server offen ist (kein Dienst).
         """
-        from ..services import aufraeum_runde
+        from ..services import aufraeum_runde, stellen_aufraeumen
         from ..services.automatik_scheduler import compute_status
         return {**compute_status(db),
                 "bewerbungen_abschliessen": aufraeum_runde.expire_automatisch(db),
-                "letzter_lauf_aufraeumen": aufraeum_runde.letzter_lauf(db)}
+                "letzter_lauf_aufraeumen": aufraeum_runde.letzter_lauf(db),
+                "nach_suche_aufraeumen": stellen_aufraeumen.modus(db)}
 
     @mcp.tool()
     def automatik_setzen(
@@ -3643,6 +3644,7 @@ def register(mcp, db, logger):
         nach_suche_aussortieren: bool | None = None,
         aufraeumen_intervall_tage: int | None = None,
         bewerbungen_abschliessen: bool | None = None,
+        nach_suche_aufraeumen: str | None = None,
     ) -> dict:
         """Setzt die Hintergrund-Automatik (#677/#678, #1092).
 
@@ -3661,11 +3663,13 @@ def register(mcp, db, logger):
                 ohne Antwort von selbst auf „abgelaufen“ setzt (Vorgabe aus;
                 der Knopf „Jetzt prüfen“ tut es immer). Nur auf ausdrücklichen
                 Wunsch des Menschen einschalten.
+            nach_suche_aufraeumen: Regel-Stufen nach jeder Suche: 'aus',
+                'vorschau' (Vorgabe, meldet nur) oder 'anwenden' (nur auf Wunsch).
         """
-        from ..services import auto_aussortierung, aufraeum_runde
+        from ..services import auto_aussortierung, aufraeum_runde, stellen_aufraeumen
         if (jobsuche_intervall_tage is None and lernen_intervall_tage is None
                 and nach_suche_aussortieren is None and aufraeumen_intervall_tage is None
-                and bewerbungen_abschliessen is None):
+                and bewerbungen_abschliessen is None and nach_suche_aufraeumen is None):
             return {
                 "fehler": "Mindestens eine Einstellung angeben.",
                 "aktueller_stand": db.get_automatik_settings(),
@@ -3681,6 +3685,11 @@ def register(mcp, db, logger):
                 )
             except ValueError as exc:
                 return {"fehler": str(exc)}
+        if nach_suche_aufraeumen is not None:
+            try:
+                stellen_aufraeumen.modus_setzen(db, nach_suche_aufraeumen)
+            except ValueError as exc:
+                return {"fehler": str(exc)}
         if bewerbungen_abschliessen is not None:
             aufraeum_runde.expire_automatisch_setzen(db, bewerbungen_abschliessen)
         if nach_suche_aussortieren is not None:
@@ -3689,6 +3698,7 @@ def register(mcp, db, logger):
         from ..services.automatik_scheduler import compute_status
         return {"status": "gespeichert", **compute_status(db),
                 "nach_suche_aussortieren": auto_aussortierung.schalter_an(db),
+                "nach_suche_aufraeumen": stellen_aufraeumen.modus(db),
                 "bewerbungen_abschliessen": aufraeum_runde.expire_automatisch(db)}
 
     # === MCP-Tool-Telemetrie (#636, beta.60) ===========================

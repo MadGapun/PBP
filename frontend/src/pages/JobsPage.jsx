@@ -71,6 +71,7 @@ import { zuBewerbung } from "@/lib/wege";
 import WegLeiste from "@/components/WegLeiste";
 import ListenUebersicht from "@/components/ListenUebersicht";
 import StellenNotizen from "@/components/StellenNotizen";
+import AussortierBefund from "@/components/AussortierBefund";
 import { mitHerkunft, stelleLeiste } from "@/lib/wegleiste";
 import { suchStandText } from "@/lib/dashboardRegeln";
 import {
@@ -2407,6 +2408,8 @@ export default function JobsPage() {
                         <RotateCcw size={15} />
                         Wiederherstellen
                       </Button>
+                      {/* #1362 P4/P5: Widerspruch zur Bewertung, fehlende Begruendung */}
+                      <div className="basis-full"><AussortierBefund job={job} onGeaendert={() => loadPage({ silent: true })} /></div>
                     </>
                   )}
                   {job.url ? (
@@ -3040,6 +3043,7 @@ export default function JobsPage() {
                   {entfernungText(detailDialog.job) ? (
                     <p className="text-xs text-muted">{entfernungText(detailDialog.job)}</p>
                   ) : null}
+                  <AussortierBefund job={detailDialog.job} onGeaendert={() => loadPage({ silent: true })} />
                   {nichtBelegt(detailDialog.job).length ? (
                     <ul className="mt-1 space-y-0.5 text-xs text-muted" data-testid="herkunft-liste">
                       {nichtBelegt(detailDialog.job).map((e) => (

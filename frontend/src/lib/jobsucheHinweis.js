@@ -33,6 +33,15 @@ export function nachgeladenText(nachgeladen) {
   return teile.join(", ");
 }
 
+/** #1119: was die Aufräum-Regeln nach dem Lauf vorschlagen bzw. aussortiert haben. */
+export function aufraeumenText(last) {
+  const vor = Number(last?.aufraeumen_vorgeschlagen) || 0;
+  const weg = Number(last?.aufraeumen_aussortiert) || 0;
+  if (weg) return `${weg} nach den Aufräum-Regeln aussortiert (zurückholen unter Stellen › Aussortiert)`;
+  if (vor) return `${vor} zum Aussortieren vorgeschlagen (Rahmen, dieselbe Anzeige, kein Pflichtbegriff) — Claude zeigt die Vorschau: „Räum die Stellenliste auf“`;
+  return "";
+}
+
 export function jobsucheHinweis(last) {
   if (!last || !last.vorhanden) return null;
 
@@ -80,11 +89,12 @@ export function jobsucheHinweis(last) {
   const wegText = weg > 0
     ? `${weg} von der lokalen KI aussortiert (zurückholen unter Stellen › Aussortiert)`
     : "";
+  const aufraeumen = aufraeumenText(last);
   if (neue === 0) {
     return {
       ton: "ok",
       text: `Fertig — keine neuen Stellen${weg > 0 ? `, ${weg} aussortiert` : ""}`,
-      titel: [wegText, quellenText, ohneQuelle].filter(Boolean).join(" · ")
+      titel: [wegText, aufraeumen, quellenText, ohneQuelle].filter(Boolean).join(" · ")
         || "Der Suchlauf hat keine neuen Stellen gefunden.",
     };
   }
@@ -101,6 +111,7 @@ export function jobsucheHinweis(last) {
     teile.push(`${aktiv} davon in der Liste, ${neue - aktiv} sofort ausgeblendet`);
   }
   if (wegText) teile.push(wegText);
+  if (aufraeumen) teile.push(aufraeumen);
   if (quellenText) teile.push(quellenText);
   if (ohneQuelle) teile.push(ohneQuelle);
   return {

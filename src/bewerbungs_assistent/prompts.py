@@ -577,6 +577,10 @@ SCHRITT 2: LISTE HOLEN
 
 SCHRITT 3: JEDE STELLE EINORDNEN
 {_bh.ABGLEICH_UEBERSPRINGEN}
+Erst die Regeln in einem Aufruf: stellen_bulk_bewerten(bewertung=
+'passt_nicht', aufraeumen=True) zeigt die Vorschau (Rahmen, dieselbe
+Anzeige, kein Pflichtbegriff), mit dry_run=False anwenden. Lesen musst du
+danach nur, was prompt_lesen nennt.
 Harte Grenzen zuerst (sofort aussortieren, ohne Rückfrage):
 {_bh.HARTE_GRENZEN}
 Vorgeschichte (vor jeder inhaltlichen Bewertung):

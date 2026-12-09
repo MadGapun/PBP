@@ -2834,6 +2834,7 @@ def api_jobs(active: bool = True,
     aussortiert = _db.get_dismissed_jobs()
     for _job in aussortiert:
         _job["herkunft"] = _protokoll.herkunft(_job)
+        _aussortier_befund(_job)
     if als_liste:
         # #1030 AK 1: dieselben Filter fuer die Ausgeblendet-Ansicht.
         try:
@@ -3015,9 +3016,33 @@ def api_auto_dismissed_jobs(limit: int = 20):
     return {"jobs": jobs, "anzahl": len(jobs), "limit": limit}
 
 
+def _aussortier_befund(job: dict) -> None:
+    """#1362 P4/P5: Widerspruch zur Bewertung und fehlende Begruendung -
+    derselbe Dienst wie `fit_analyse` und `aussortier_protokoll`."""
+    from .services import aussortier_protokoll as _protokoll
+    _w = _protokoll.widerspruch(job)
+    if _w:
+        job["widerspruch_aussortiert"] = _w
+    if _protokoll.ohne_begruendung(job):
+        job["ohne_begruendung"] = True
+
+
+@app.post("/api/jobs/{job_hash}/begruendung")
+async def api_begruendung_nachtragen(job_hash: str, request: Request):
+    """#1362 P5: Begruendung einer aussortierten Stelle nachtragen (nur die Notiz)."""
+    from .services import aussortier_protokoll as _protokoll
+    data = await request.json()
+    erg = _protokoll.begruendung_nachtragen(_db, job_hash, str(data.get("begruendung") or ""))
+    if erg.get("fehler"):
+        code = 404 if "nicht gefunden" in erg["fehler"] else 400
+        return JSONResponse({"error": erg["fehler"]}, status_code=code)
+    return erg
+
+
 @app.get("/api/jobs/dismissed-log")
 def api_aussortier_protokoll(zeitfenster: str = "7tage",
-                                   limit: int = 50, herkunft: str = ""):
+                                   limit: int = 50, herkunft: str = "",
+                                   nur_ohne_begruendung: bool = False):
     """Aussortier-Protokoll (#1010) — derselbe Dienst wie das MCP-Werkzeug.
 
     Zwei Fassungen dieser Liste waeren das Muster, das dieses Projekt
@@ -3027,7 +3052,8 @@ def api_aussortier_protokoll(zeitfenster: str = "7tage",
     """
     from .services import aussortier_protokoll as _protokoll
     return _protokoll.eintraege(_db, zeitfenster=zeitfenster, limit=limit,
-                                herkunft_filter=herkunft)
+                                herkunft_filter=herkunft,
+                                nur_ohne_begruendung=nur_ohne_begruendung)
 
 
 @app.post("/api/jobs/restore")
@@ -3040,7 +3066,9 @@ async def api_restore_job(request: Request):
     try:
         vorher = _db.get_job(data["hash"]) or {}
         grund = (vorher.get("dismiss_reason") or "")
-        if grund.startswith("auto:"):
+        # #1395: die gespeicherte Herkunft - die lokale KI schreibt kein `auto:`.
+        from .services.aussortier_protokoll import herkunft as _herkunft
+        if _herkunft(vorher) == "automatik":
             _db.add_activity_event({
                 "event_type": "auto_dismiss_zurueckgeholt",
                 "entity_type": "job",
@@ -7695,6 +7723,11 @@ def api_jobsuche_last():
         # #1092 AK 6: was die lokale KI danach aussortiert hat.
         "auto_aussortiert": _zahl((result.get("auto_aussortiert") or {}).get("aussortiert"))
             if ergebnis == "fertig" else None,
+        # #1119: was die Regel-Stufen danach vorschlagen (Vorschau) bzw. aussortiert haben.
+        "aufraeumen_vorgeschlagen": _zahl((result.get("aufraeumen") or {}).get("vorgeschlagen"))
+            if ergebnis == "fertig" else None,
+        "aufraeumen_aussortiert": _zahl((result.get("aufraeumen") or {}).get("aussortiert"))
+            if ergebnis == "fertig" else None,
         "quellen": zaehler,
         "timeout_quellen": zaehler["timeout"],
         "stellentyp_ohne_quelle": ohne_quelle,
@@ -9237,6 +9270,7 @@ def api_get_job_detail(job_hash: str):
     # Liste und in den Werkzeugen.
     from .services import bewerbungs_hinweis as _bh
     _bh.anreichern(_db, [job])
+    _aussortier_befund(job)  # #1362 P4/P5
     return job
 
 

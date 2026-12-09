@@ -406,8 +406,10 @@ def firma_kontext_daten(db, firmenname: str, logger, roh: bool = False) -> dict:
         via_st = _via_von(j.get("company", ""))
         if not via_st:
             continue
+        # #1052: die Punkte wie in stellen_anzeigen, nicht der gespeicherte Rohwert.
+        from ..services.punkte import fuer_gespeichert as _punkte_fg
         eintrag_st = {"hash": j.get("hash"), "titel": j.get("title"),
-                      "score": j.get("score"),
+                      "score": _punkte_fg(db, j),
                       "gefunden_am": (j.get("found_at") or "")[:10],
                       "oeffnen": f"fit_analyse('{j.get('hash')}')"}
         if via_st != "direkt":

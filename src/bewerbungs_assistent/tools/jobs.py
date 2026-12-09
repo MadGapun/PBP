@@ -400,6 +400,13 @@ def _maybe_auto_dismiss_after_search(db, job_id: str) -> None:
         import logging as _log
         _log.getLogger("bewerbungs_assistent.tools.jobs").warning(
             "Auto-Aussortierung nach der Suche fehlgeschlagen: %s", exc)
+    try:  # #1119: die Regel-Stufen danach, Vorgabe nur Vorschau
+        from ..services import stellen_aufraeumen
+        stellen_aufraeumen.nach_suche(db, job_id)
+    except Exception as exc:  # nicht fatal — die Suche selbst war gut
+        import logging as _log
+        _log.getLogger("bewerbungs_assistent.tools.jobs").warning(
+            "Aufräumen nach der Suche fehlgeschlagen: %s", exc)
 
 
 def _regeln_nach_uebernahme(db, ergebnis: dict, hashes: list) -> None:
@@ -783,7 +790,8 @@ def register(mcp, db, logger):
         # #695: Existenz-Guard — vorher meldete das Tool bei unbekanntem Hash
         # "aussortiert"/"als_passend_markiert" und zaehlte sogar die
         # Ablehnungs-Statistik hoch (Phantom-Eintraege im Lerneffekt).
-        if not db.get_job(job_hash):
+        _vorher = db.get_job(job_hash)
+        if not _vorher:
             return {"fehler": "Stelle nicht gefunden. "
                               "Prüfe den Hash mit stellen_anzeigen()."}
 
@@ -795,6 +803,12 @@ def register(mcp, db, logger):
             fehlt = _begruendung_fehlt(reason_list, begruendung)
             if fehlt:
                 return fehlt
+            # 1.9.0-beta.2 (#1362 P5): schon aussortiert, dieselben Gruende, eine
+            # Begruendung dazu -> nur nachtragen. Herkunft und Zeitpunkt bleiben.
+            from ..services import aussortier_protokoll as _ap
+            if (not _vorher.get("is_active") and (begruendung or "").strip()
+                    and set(_ap._kerne(_vorher.get("dismiss_reason"))) == set(reason_list)):
+                return _ap.begruendung_nachtragen(db, job_hash, begruendung)
 
             ctx = _apply_dismiss_with_lifecycle(job_hash, reason_list, collect_hints=True,
                                                 notiz=(begruendung or "").strip())
@@ -959,7 +973,8 @@ def register(mcp, db, logger):
 
     @mcp.tool()
     def aussortier_protokoll(zeitfenster: str = "7tage", limit: int = 50,
-                             herkunft: str = "") -> dict:
+                             herkunft: str = "",
+                             nur_ohne_begruendung: bool = False) -> dict:
         """Was wurde wann und von wem aussortiert (#1010).
 
         Der Rückholweg für einen Verklicker. Rückholen ging schon
@@ -976,6 +991,7 @@ def register(mcp, db, logger):
             zeitfenster: 'heute', '7tage' (Standard), '30tage' oder 'alle'.
             limit: höchstens so viele Zeilen (Standard 50).
             herkunft: '' für beide, 'ich' oder 'automatik'.
+            nur_ohne_begruendung: nur „sonstiges“ ohne Begründung (zum Nachtragen).
 
         Stellen aus der Zeit vor v1.7.64 tragen keinen Zeitpunkt. Sie
         werden als solche ausgewiesen und erscheinen nur bei
@@ -984,7 +1000,8 @@ def register(mcp, db, logger):
         """
         from ..services import aussortier_protokoll as _protokoll
         befund = _protokoll.eintraege(db, zeitfenster=zeitfenster,
-                                      limit=limit, herkunft_filter=herkunft)
+                                      limit=limit, herkunft_filter=herkunft,
+                                      nur_ohne_begruendung=nur_ohne_begruendung)
         if "fehler" not in befund:
             befund["naechster_schritt"] = (
                 "Zurückholen mit stelle_reaktivieren(job_hash).")
@@ -1035,7 +1052,11 @@ def register(mcp, db, logger):
         # Aussortieren ohne Rueckfrage hat den Preis, dass eine zu
         # scharfe Regel niemandem auffaellt — ausser der Nutzer holt die
         # Stelle zurueck. Genau dann gehoert es protokolliert.
-        war_automatik = alter_grund.startswith("auto:")
+        # #1395: die gespeicherte Herkunft, nicht nur das Praefix - die lokale
+        # KI schreibt `profil_match_negativ` ohne `auto:` und legt die Herkunft
+        # `automatik` getrennt ab; ihr Lernsignal ging sonst verloren.
+        from ..services.aussortier_protokoll import herkunft as _herkunft
+        war_automatik = _herkunft(job_before) == "automatik"
         if war_automatik:
             try:
                 db.add_activity_event({
@@ -1211,8 +1232,8 @@ def register(mcp, db, logger):
         gruende: list[str] = None,
         dry_run: bool = True,
         # Filter (alle optional, kombinierbar mit AND-Logik)
-        min_score: int = None,
-        max_score: int = None,
+        min_score: float = None,
+        max_score: float = None,
         min_alter_tage: int = None,
         max_alter_tage: int = None,
         quelle: str = "",
@@ -1224,6 +1245,7 @@ def register(mcp, db, logger):
         beschreibung_enthaelt: list[str] = None,
         sprache: list[str] = None,
         begruendung: str = "",
+        aufraeumen: bool = False,
     ) -> dict:
         """Bewertet mehrere aktive Stellen auf einmal anhand von Filtern (#514).
 
@@ -1254,7 +1276,7 @@ def register(mcp, db, logger):
             begruendung: Freitext (Pflicht bei 'sonstiges').
             dry_run: bei True (Default) wird NICHTS verändert, nur Preview.
                 Bei False: alle Treffer werden tatsächlich bewertet.
-            min_score / max_score: Score-Bereich (None = unbegrenzt)
+            min_score / max_score: Punkte wie in stellen_anzeigen, Kommazahl erlaubt
             min_alter_tage / max_alter_tage: relativ zu found_at
             quelle: Quelle als String (z.B. 'bundesagentur')
             firma: Firmenname (case-insensitive Substring-Match)
@@ -1267,6 +1289,9 @@ def register(mcp, db, logger):
                 wenig Text; nur getroffen, wenn genannt).
             max_treffer: harter Cap auf die Anzahl Treffer (0 = kein Limit).
                 Sinnvoll wenn man nicht sicher ist wie weit der Filter trifft.
+            aufraeumen: True = statt der Filter die Regeln nach der Suche
+                (Rahmen belegt verletzt, dieselbe Anzeige, kein Pflichtbegriff),
+                je Stelle ihr eigener Grund; dazu prompt_lesen für den Rest.
 
         v1.7.0-beta.74 (#646): Wall-Clock-Budget von 90 Sekunden. Falls
         ein Lauf länger braucht (z.B. weil _run_auto_refetch_descriptions
@@ -1309,6 +1334,14 @@ def register(mcp, db, logger):
                 ),
             }
 
+        # 1.9.0-beta.2 (#1119): die Regel-Stufen A-C statt der Filter, Vorschau zuerst.
+        if aufraeumen:
+            if bewertung != "passt_nicht":
+                return {"fehler": "aufraeumen gibt es nur mit bewertung='passt_nicht'."}
+            from ..services import stellen_aufraeumen
+            return stellen_aufraeumen.lauf(db, dry_run=dry_run, herkunft="claude",
+                                           max_treffer=max(0, int(max_treffer or 0)))
+
         # 1) Bewertung validieren
         if bewertung not in ("passt", "passt_nicht"):
             return {"fehler": "Ungültige Bewertung. Nutze 'passt' oder 'passt_nicht'."}
@@ -1339,14 +1372,11 @@ def register(mcp, db, logger):
                 else:
                     candidates = [j for j in candidates
                                   if q_lc in (j.get("source") or "").lower()]
-            if min_score is not None and min_score > 0:
-                candidates = [j for j in candidates if int(j.get("score") or 0) >= min_score]
         else:
             db_filters = {}
             if quelle:
                 db_filters["source"] = quelle
-            if min_score is not None and min_score > 0:
-                db_filters["min_score"] = min_score
+            # #1052: kein Vorfilter auf den gespeicherten Wert - die Grenze gilt fuer die Punkte (unten).
             # v1.6.5 (#556): Gleiche aktiv-Definition wie stellen_anzeigen —
             # Blacklist-gefilterte Stellen sollen nicht doppelt von einer
             # Bulk-Aussortierung beruehrt werden.
@@ -1383,6 +1413,10 @@ def register(mcp, db, logger):
         if _budget_left() <= 0:
             return _timeout_result("db_load")
 
+        # #1052: dieselbe Zahl wie stellen_anzeigen und firma_kontext (Punkte mit den Begriffs-Reglern).
+        from ..services import punkte as _punkte_b
+        if "min_score" in bedingungen or "max_score" in bedingungen:
+            _punkte_b.anreichern(db, candidates)
         matched = _sf.filtern(candidates, bedingungen)
         if max_treffer and max_treffer > 0:
             matched = matched[:max_treffer]
@@ -1394,7 +1428,8 @@ def register(mcp, db, logger):
                     "hash": (j.get("hash") or "")[:12],
                     "title": j.get("title"),
                     "company": j.get("company"),
-                    "score": j.get("score"),
+                    "score": (j["punkte"] if j.get("punkte") is not None
+                              else _punkte_b.fuer_gespeichert(db, j)),
                     "source": j.get("source"),
                     "found_at": (j.get("found_at") or "")[:10],
                 }
@@ -1532,7 +1567,7 @@ def register(mcp, db, logger):
     @mcp.tool()
     def stellen_anzeigen(
         filter: str = "aktiv",
-        min_score: int = 0,
+        min_score: float = 0,
         quelle: str = "",
         seite: int = 1,
         pro_seite: int = 20,
@@ -5712,6 +5747,14 @@ def register(mcp, db, logger):
                 "Noch keine Bewertung gespeichert. Hast du Anzeige und Profil gelesen: "
                 f"stelle_urteil_speichern(job_hash='{job_hash}', urteil=..., begruendung=...) "
                 "— sonst steht die Stelle weiter als „nicht beurteilt“ in der Liste.")
+        # 1.9.0-beta.2 (#1362 P4): aussortiert, aber die Bewertung sagt EMPFOHLEN/BEDINGT.
+        from ..services.aussortier_protokoll import widerspruch as _widerspruch
+        _w = _widerspruch(job_dict)
+        if _w:
+            result["widerspruch_aussortiert"] = {
+                **_w, "naechster_schritt": (
+                    "Mit dem Menschen klären: zurückholen (stelle_reaktivieren) oder die "
+                    "Bewertung anpassen (stelle_urteil_speichern).")}
         # 1.9.0 (#1434): die Reisebereitschaft als Rahmenzeile, wie Entfernung
         # und Gehalt. Bis 1.8 kannte die Analyse sie nicht, und die KI legte
         # den Reiseanteil der Anzeige nach eigenem Ermessen aus.
