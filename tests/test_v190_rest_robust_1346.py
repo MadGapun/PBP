@@ -20,6 +20,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -92,8 +93,7 @@ def _pfad(path: str, ids: dict) -> str:
     return re.sub(r"\{([^}]+)\}", ersetze, path)
 
 
-def _schreib_sperre_frei(db_path) -> bool:
-    """Haelt irgendeine Verbindung (gleich welcher Thread) noch eine offene Schreib-Transaktion?"""
+def _sperre_einmal_frei(db_path) -> bool:
     con = sqlite3.connect(str(db_path), timeout=0)
     try:
         con.execute("BEGIN IMMEDIATE")
@@ -103,6 +103,25 @@ def _schreib_sperre_frei(db_path) -> bool:
         return False
     finally:
         con.close()
+
+
+def _schreib_sperre_frei(db_path, db=None) -> bool:
+    """Haelt irgendeine Verbindung (gleich welcher Thread) noch eine offene Schreib-Transaktion?
+
+    Eine liegen gebliebene Transaktion bleibt liegen; ein kurzer Moment unter Last
+    (Checkpoint, Hintergrundschreiber) nicht. Deshalb: eigene Verbindungen direkt
+    fragen und die Sperre bis zu 2 s lang mehrmals probieren (xdist-Lauf
+    09.12.2026: ein einzelnes 'busy' bei timeout=0 ohne offene Transaktion).
+    """
+    if db is not None:
+        with db._conns_lock:
+            if any(c.in_transaction for c in db._conns):
+                return False
+    for _ in range(20):
+        if _sperre_einmal_frei(db_path):
+            return True
+        time.sleep(0.1)
+    return False
 
 
 @pytest.fixture
@@ -157,7 +176,7 @@ def probelauf(dashboard, db, ids):
                 antwort = client.request(methode, url, content=roh, headers=kopf)
                 if antwort.status_code >= 500:
                     befunde.append(f"{methode} {path} {roh!r:.60} -> {antwort.status_code}")
-                elif not _schreib_sperre_frei(db.db_path):
+                elif not _schreib_sperre_frei(db.db_path, db):
                     befunde.append(f"{methode} {path} {roh!r:.60} -> offene Transaktion")
                     # aufraeumen, damit der naechste Befund nicht von diesem stammt (der Client ruft nacheinander;
                     # keine andere Arbeit laeuft gerade)
