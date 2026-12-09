@@ -321,6 +321,10 @@ jobs:
         # Je Datei erkannte Art, Sicherheit und naechster Schritt; bei Unsicherheit erst die Auswahl, Mails ueber den Mail-Weg.
         run: node frontend/src/lib/ablage.test.mjs
 
+      - name: Suchbegriffe aus dem Profil ohne Claude (Node, #1369)
+        # Wahl je Begriff (Pflicht, Wunsch, weglassen); uebernommen wird erst mit dem Knopf, Vorhandenes nicht doppelt.
+        run: node frontend/src/lib/suchbegriffVorschlag.test.mjs
+
       - name: Gelernte Aussagen mit Beleg (Node, #792)
         # Fallzahl, Sicherheit und Belege je Aussage; zwei Faelle sehen anders aus als dreissig.
         run: node frontend/src/lib/lernBeleg.test.mjs

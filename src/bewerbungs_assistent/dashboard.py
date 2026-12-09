@@ -4202,6 +4202,31 @@ def api_keyword_suggestions():
     }
 
 
+@app.get("/api/suchbegriffe/profil-vorschlag")
+def api_suchbegriffe_profil_vorschlag():
+    """Suchbegriffe aus dem Profil vorschlagen, ohne Claude (#1369).
+
+    Dieselbe Funktion wie das Werkzeug `keyword_vorschlaege` ohne Stellen-Bestand
+    (`services/suchbegriff_vorschlag.aus_profil`). Hier wird NICHTS gesetzt: die Seite zeigt den
+    Vorschlag, und erst der Knopf „Übernehmen“ schreibt ihn über den gewohnten Weg der Suchkriterien.
+    """
+    from .services import suchbegriff_vorschlag as _sv
+    muss, plus, ausschluss = _sv.aktuelle_listen(_db)
+    vorschlag = _sv.aus_profil(_db, muss, plus, ausschluss)
+    if vorschlag is None:
+        return {"status": "kein_profil", "muss": [], "plus": [],
+                "nachricht": "Für einen Vorschlag braucht PBP zuerst ein Profil."}
+    return {
+        "status": "ok",
+        "quelle": vorschlag["quelle"],
+        "datenquelle": vorschlag["datenquelle"],
+        "muss": vorschlag["muss"],
+        "plus": vorschlag["plus"],
+        # Die Führung zählt nur Pflichtbegriffe als „Suchbegriffe gesetzt“ (workspace_service).
+        "hat_pflichtbegriffe": bool(muss),
+    }
+
+
 @app.get("/api/stats/style")
 def api_stats_style():
     """Anschreiben-Stil-Auswertung: Welcher Stil bringt mehr Interviews/Angebote? (#454)."""
