@@ -5,15 +5,18 @@
  * Docs."* Stimmt — eine importierte Mail ist ein Dokument, und der
  * Docs-Bereich ist der Ort, an dem man Dokumente sucht.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MessageSquareReply } from "lucide-react";
 
 import { api, postJson } from "@/api";
 import { Badge, Button, Card, Modal, SelectInput } from "@/components/ui";
+import WegLeiste from "@/components/WegLeiste";
+import { mailLeiste } from "@/lib/wegleiste";
 import { buildMailto, buildReplyMailto, extractEmailAddress, formatDate } from "@/utils";
 
-export default function EmailDetailModal({ email, applications, onClose, pushToast, onUpdate }) {
+export default function EmailDetailModal({ email, applications, onClose, pushToast, onUpdate, von = null }) {
   const [assignApp, setAssignApp] = useState(email.application_id || "");
+  const zuordnenRef = useRef(null);
   const [applying, setApplying] = useState(false);
   // #1412 D2: Bewerbungen, die zu Stellentitel und Firma der Mail passen, stehen oben.
   const kandidatenIds = new Set(email.kandidaten || []);
@@ -69,11 +72,37 @@ export default function EmailDetailModal({ email, applications, onClose, pushToa
   const senderMailto = buildMailto({ to: email.sender });
   const recipientsMailto = buildMailto({ to: email.recipients });
 
+  // #1262: die Weg-Leiste der Mail - Bewerbung, Stelle und Firma je ein Klick; ohne Bewerbung ist das Zuordnen der nächste Schritt.
+  const bewerbung = (applications || []).find((app) => app.id === email.application_id) || null;
+  const leiste = mailLeiste({
+    bewerbungId: email.application_id || "",
+    bewerbungLabel: bewerbung?.title ? `Bewerbung: ${bewerbung.title}` : "",
+    jobHash: bewerbung?.job_hash || "",
+    firma: bewerbung?.company || "",
+    erkannterStatus: email.detected_status || "",
+  });
+
   return (
     <Modal
       open={true}
       title={email.subject || "E-Mail"}
       onClose={onClose}
+      weg={
+        <WegLeiste
+          leiste={leiste}
+          selbst={{ seite: "dokumente", intent: { mailId: email.id }, label: `Mail: ${email.subject || "ohne Betreff"}` }}
+          von={von}
+          onVerlassen={onClose}
+          onZurueck={onClose}
+          onAktion={(aktion) => {
+            if (aktion === "status_uebernehmen") applyStatus(email.detected_status);
+            else if (aktion === "zuordnen") {
+              zuordnenRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+              zuordnenRef.current?.querySelector("button")?.focus(); // die Auswahl (SelectInput ist ein Knopf)
+            }
+          }}
+        />
+      }
       footer={
         <div className="flex justify-between">
           <Button variant="ghost" className="text-coral" onClick={deleteEmail}>Löschen</Button>
@@ -172,7 +201,7 @@ export default function EmailDetailModal({ email, applications, onClose, pushToa
         )}
 
         {/* Assign to application */}
-        <Card className="glass-card-soft rounded-xl shadow-none">
+        <Card ref={zuordnenRef} data-mail-zuordnen className="glass-card-soft rounded-xl shadow-none">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-muted">Bewerbung zuordnen</p>
           <div className="mt-2 flex gap-2">
             <SelectInput

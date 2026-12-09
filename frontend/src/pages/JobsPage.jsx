@@ -69,7 +69,7 @@ import { zuBewerbung } from "@/lib/wege";
 import WegLeiste from "@/components/WegLeiste";
 import ListenUebersicht from "@/components/ListenUebersicht";
 import StellenNotizen from "@/components/StellenNotizen";
-import { stelleLeiste } from "@/lib/wegleiste";
+import { mitHerkunft, stelleLeiste } from "@/lib/wegleiste";
 import {
   ANSTELLUNGSFORM_TEXT, REMOTE_STUFE_TEXT, UMFANG_AUSWAHL_TEXT, UMFANG_TEXT, anstellungsformMarke, entfernungText, firmaText,
   gehaltText, stelleSpeichernNutzlast, umfangText,
@@ -2877,7 +2877,7 @@ export default function JobsPage() {
                 const ziel = zuBewerbung(bewerbungId);
                 if (!ziel) return;
                 schliessen();
-                navigateTo(ziel.seite, { ...ziel.intent, von: selbst });
+                navigateTo(ziel.seite, { ...ziel.intent, von: mitHerkunft(selbst, detailDialog.von) });
               },
               anzeige_oeffnen: () => oeffneAdresse(job.url, "_blank", "noopener,noreferrer"),
             };

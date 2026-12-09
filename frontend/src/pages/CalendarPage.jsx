@@ -7,6 +7,8 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { api, apiUrl, deleteRequest, postJson, putJson } from "@/api";
 import { useApp } from "@/app-context";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
+import WegLeiste from "@/components/WegLeiste";
+import { terminLeiste } from "@/lib/wegleiste";
 import { ClaudeSymbol } from "@/components/MitClaude";
 import {
   Badge,
@@ -289,6 +291,8 @@ export default function CalendarPage() {
     return {};
   });
   const [editMeeting, setEditMeeting] = useState(null);
+  // #1262: woher der Sprung zu einem Termin kam (Rückweg der Weg-Leiste) - gilt nur für diesen Termin
+  const [terminVon, setTerminVon] = useState({ id: "", von: null });
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [categoryManager, setCategoryManager] = useState(false);
   const [newCategory, setNewCategory] = useState({ name: "", color: "#3b82f6", show_in_stats: true });
@@ -299,6 +303,7 @@ export default function CalendarPage() {
   useEffect(() => {
     if (intent?.page !== "kalender" || !intent.terminId) return;
     const id = String(intent.terminId);
+    const von = intent.von || null;
     clearIntent();
     api(`/api/meetings/${encodeURIComponent(id)}`)
       .then((termin) => {
@@ -308,6 +313,7 @@ export default function CalendarPage() {
         }
         const tag = new Date(termin.meeting_date);
         if (!Number.isNaN(tag.getTime())) setViewRef(tag);
+        setTerminVon({ id: termin.id, von });
         setEditMeeting({ ...termin, _isNew: false });
       })
       .catch((fehler) => (fehler?.status === 404
@@ -629,7 +635,29 @@ export default function CalendarPage() {
 
       {/* Modals */}
       {editMeeting && (
-        <Modal open={true} title={editMeeting._isNew ? "Neuen Termin anlegen" : "Termin bearbeiten"} onClose={() => setEditMeeting(null)}>
+        <Modal
+          open={true}
+          title={editMeeting._isNew ? "Neuen Termin anlegen" : "Termin bearbeiten"}
+          onClose={() => setEditMeeting(null)}
+          weg={editMeeting._isNew ? null : (() => {
+            // #1262: die Weg-Leiste des Termins - Bewerbung, Stelle und Firma je ein Klick
+            const bewerbung = applications.find((a) => a.id === editMeeting.application_id) || null;
+            return (
+              <WegLeiste
+                leiste={terminLeiste({
+                  bewerbungId: editMeeting.application_id || "",
+                  bewerbungLabel: (bewerbung?.title || editMeeting.app_title) ? `Bewerbung: ${bewerbung?.title || editMeeting.app_title}` : "",
+                  jobHash: bewerbung?.job_hash || "",
+                  firma: bewerbung?.company || editMeeting.app_company || "",
+                })}
+                selbst={{ seite: "kalender", intent: { terminId: editMeeting.id }, label: `Termin: ${editMeeting.title || "ohne Titel"}` }}
+                von={terminVon.id === editMeeting.id ? terminVon.von : null}
+                onVerlassen={() => setEditMeeting(null)}
+                onZurueck={() => setEditMeeting(null)}
+              />
+            );
+          })()}
+        >
           <div className="grid gap-4">
             <Field label="Titel *">
               <TextInput value={editMeeting.title} onChange={(e) => setEditMeeting((p) => ({ ...p, title: e.target.value }))} placeholder="z.B. Interview bei Firma XY" />

@@ -66,6 +66,8 @@ export function sprungAusHash(ziel) {
   // (`#dokumente/<id>`) endete auf dem Dashboard. Die Namen der Absichten sind die aus `lib/wege.js` (`zuDokument`, `zuTermin`).
   if (ziel.page === "dokumente") return { dokumentId: ziel.kennung };
   if (ziel.page === "kalender") return { terminId: ziel.kennung };
+  // #1262: `#aufgaben/<id>` oeffnet die Aufgabe (die Seite liest `intent.aufgabeId`)
+  if (ziel.page === "aufgaben") return { aufgabeId: ziel.kennung };
   if (ziel.page === "profil") return { abschnitt: ziel.kennung };
   // #1080: `#kontakte/fi_…` (Firmen-Eintrag) und `#kontakte/firma:Name` führen in die Firmen-Ansicht
   if (ziel.page === "kontakte") return ansichtAusKennung(ziel.kennung);
