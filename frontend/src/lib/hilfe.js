@@ -151,6 +151,7 @@ export const FAQ = [
   { q: "Muss Claude Desktop laufen?", a: "Für alles, was Claude tut, ja. Profil, Stellen und Bewerbungen kannst du im Dashboard auch ohne Claude ansehen und bearbeiten." },
   { q: "Wie fange ich an?", a: START_HILFE.text },
   { q: "Kann ich mehrere Profile haben?", a: "Ja. Oben auf den Profilnamen klicken und „Neues Profil“ wählen." },
+  { q: "Geht das auch ohne Kopieren?", a: "Ja. Sag Claude einfach, was du willst, etwa „Starte die Jobsuche“ oder „Bereite mich auf mein Gespräch vor“ — Claude holt sich die Anleitung dann selbst aus PBP. Die Knöpfe „… mit Claude“ sparen dir nur das Tippen: sie legen einen fertigen Auftrag in die Zwischenablage, den du in Claude einfügst." },
   { q: "Wie funktioniert die Jobsuche?", a: "Quellen in den Einstellungen wählen, dann „Jobsuche mit Claude“ kopieren und in Claude einfügen. Claude fragt die Börsen ab und übernimmt die Treffer." },
   { q: "Welche Dateiformate gehen?", a: "PDF, DOCX, DOC, TXT, Markdown, RTF und Mails (EML, MSG)." },
   { q: "Kostet PBP etwas?", a: "Nein. PBP ist kostenlos und quelloffen (MIT-Lizenz). Für Claude brauchst du ein Konto bei Anthropic." },

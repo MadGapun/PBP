@@ -8,6 +8,20 @@ from .services.punkte import SCORE_BEDEUTUNG
 from .services.dashboard_link import dashboard_link
 from .services.ton import TON
 
+# #1265 A5 (#1200): wer eine Stelle mit fit_analyse liest, haelt die Bewertung fest.
+# Sonst steht sie nach dem Gespraech weiter als "nicht beurteilt" in der Liste.
+URTEIL_FESTHALTEN = (
+    "Hast du Anzeige und Profil einer Stelle gelesen, halte die Bewertung fest: "
+    "stelle_urteil_speichern(job_hash, urteil, begruendung) — sonst steht die "
+    "Stelle weiter als „nicht beurteilt“ in der Liste.")
+
+# #1265 A10 (#1200): "Angekommen / Wo finde ich es?" - jede Anleitung, die etwas
+# in PBP ablegt, endet mit demselben Satz.
+SCHLUSS_WO = (
+    "ZUM SCHLUSS: Sag in einem Satz, was du in PBP gespeichert hast und wo es im "
+    "Dashboard steht. Nenne dazu den dashboard_link aus der Antwort des Werkzeugs, "
+    "damit der Mensch mit einem Klick dort ist. Hast du nichts gespeichert, sag das.")
+
 
 def _build_known_profile_lines(profile: dict | None) -> list[str]:
     if not profile:
@@ -226,19 +240,19 @@ TIPPS NACH KATEGORIE:
 
 == PROFIL OPTIMIEREN ==
 - "Ein vollständiges Profil macht Anschreiben, Lebenslauf und Detailbewertung besser. Die Punkte einer Stelle ändert es nicht — die messen deine Suchbegriffe."
-- "Die STAR-Methode bei Projekten macht dein Profil für den AI-Matching viel aussagekräftiger."
-- "Nutze skill_hinzufuegen() für alle relevanten Skills — auch Soft Skills zählen beim Scoring."
-- "Aktualisiere dein Profil regelmässig mit profil_bearbeiten()."
+- "Die STAR-Methode bei Projekten macht Anschreiben und Detailbewertung viel aussagekräftiger."
+- "Nutze skill_hinzufuegen() für alle relevanten Skills, auch Soft Skills — sie helfen bei Anschreiben und Detailbewertung. Die Punkte einer Stelle messen nur deine Suchbegriffe."
+- "Aktualisiere dein Profil regelmäßig mit profil_bearbeiten()."
 
 == JOBSUCHE VERFEINERN ==
 - "Keywords mit '_muss' werden AND-verknüpft. Nutze wenige präzise statt viele vage Keywords."
 - "Der Scoring-Regler (scoring_konfigurieren) ist dein wichtigstes Werkzeug — passe Entfernung, Gehalt und Stellentyp an."
 - "keyword_vorschlaege() zeigt dir welche Keywords in aktuellen Stellen häufig vorkommen."
-- "Mehrere Quellen aktivieren (LinkedIn, StepStone, Indeed) erhoht die Trefferquote deutlich."
+- "Mehrere Quellen aktivieren (LinkedIn, StepStone, Indeed) erhöht die Trefferquote deutlich."
 - "Nutze blacklist_verwalten() für Firmen die du sicher nicht willst — spart Zeit bei jeder Suche."
 
 == BEWERBUNGEN MANAGEN ==
-- "Nutze fit_analyse() VOR jeder Bewerbung — so investierst du Zeit nur in passende Stellen."
+- "Lass Claude die Stelle VOR jeder Bewerbung gegen dein Profil lesen (fit_analyse) und die Bewertung mit stelle_urteil_speichern() festhalten — so investierst du Zeit nur in passende Stellen."
 - "Der Bewerbungs-Workflow (workflow 'bewerbung_vorbereitung') führt dich Schritt für Schritt."
 - "Setze Follow-Ups mit nachfass_planen() — nach 10 Tagen ohne Antwort ist Nachfassen angemessen."
 - "Tracke jeden Status-Wechsel — die Statistiken helfen dir Muster zu erkennen."
@@ -647,6 +661,16 @@ def build_interview_vorbereitung_prompt(db, stelle: str = '', firma: str = '',
         frage_zeile += (f"\n→ Lies genau diese Bewerbung: bewerbung_details(bewerbung_id='{bewerbung['id']}') "
                         "— nicht über Titel oder Firma suchen.")
     todo_suffix = f" {firma}" if firma else ""
+    # #1265 A7 (#1200): Spickzettel und Reflexion gehen nicht im Chat verloren.
+    bid = f"'{bewerbung['id']}'" if bewerbung else "<Kennung der Bewerbung>"
+    festhalten = (
+        f"- Die Quick-Reference-Karte an der Bewerbung speichern: recherche_speichern(text=<Karte>, "
+        f"bewerbung_id={bid}, kategorie='interview') — sie steht dann im Bewerbungs-Detail unter "
+        "„Recherchen“ und ist vor dem Gespräch griffbereit." + ("" if bewerbung else
+        " Ist die Bewerbung nicht bekannt, frag, an welcher du sie ablegen sollst.") + "\n"
+        f"- Nach dem echten Gespräch: biete an, die Eindrücke festzuhalten — "
+        f"interview_reflexion_speichern(bewerbung_id={bid}, was_lief_gut=..., was_lief_schlecht=..., "
+        "gefuehl=1-5). Daraus lernt die Auswertung für das nächste Gespräch.")
     status = (bewerbung or {}).get("status") or ""
     if status in _GESPRAECH_ODER_SPAETER:
         status_zeile = ("- Der Status der Bewerbung steht schon auf einem Gespräch oder weiter — "
@@ -701,7 +725,10 @@ REGELN:
 - Sei ermutigend: "Du hast X Jahre Erfahrung in Y — das ist eine echte Stärke!"
 - Biete an: "Soll ich mit dir ein Probe-Interview üben?"
 - Wenn der User den Gesprächstermin nennt: sofort mit meeting_hinzufuegen(bewerbung_id, datum, typ='interview', ...) speichern
-{status_zeile}"""
+{festhalten}
+{status_zeile}
+
+{SCHLUSS_WO}"""
 
 
 def build_profil_ueberpruefen_prompt(db) -> str:
@@ -767,13 +794,13 @@ def build_jobsuche_workflow_prompt(db) -> str:
 
     return f"""Starte den geführten Jobsuche-Workflow.
 
-DU FUEHRST DEN USER SCHRITT FÜR SCHRITT DURCH DIESEN PROZESS.
+DU FÜHRST DEN USER SCHRITT FÜR SCHRITT DURCH DIESEN PROZESS.
 Erkläre bei jedem Schritt WAS passiert und WARUM.
 
 {f'ℹ {last_info}' if last_info else ''}
 
 ═══════════════════════════════════════════════════
-SCHRITT 1: SUCHKRITERIEN PRUEFEN
+SCHRITT 1: SUCHKRITERIEN PRÜFEN
 ═══════════════════════════════════════════════════
 WAS PASSIERT: Du legst fest, nach welchen Stellen gesucht wird.
 MUSS-Keywords = Pflichtbegriffe (Stelle muss diese enthalten).
@@ -784,13 +811,13 @@ Aktueller Stand: {json.dumps(criteria, ensure_ascii=False, indent=2) if criteria
 
 Falls keine/wenige Kriterien gesetzt:
 → Frage den User:
-  "Welche Begriffe MUESSEN in einer Stelle vorkommen? (z.B. PLM, SAP, Projektmanagement)"
+  "Welche Begriffe MÜSSEN in einer Stelle vorkommen? (z.B. PLM, SAP, Projektmanagement)"
   "Welche Begriffe wären ein Bonus? (z.B. Remote, Python, Agile)"
   "Gibt es Begriffe die du NICHT willst? (z.B. Junior, Praktikum, Zeitarbeit)"
 → Speichere mit suchkriterien_setzen()
 
 ═══════════════════════════════════════════════════
-SCHRITT 2: QUELLEN PRUEFEN
+SCHRITT 2: QUELLEN PRÜFEN
 ═══════════════════════════════════════════════════
 Aktive Quellen: {active_sources if active_sources else 'KEINE'}
 {"→ Quellen sind bereits konfiguriert. Weiter zu Schritt 3." if active_sources else "→ Noch keine Quellen aktiv. Aktiviere Quellen im Dashboard unter Einstellungen › Quellen, oder sag mir welche du nutzen möchtest."}
@@ -828,7 +855,8 @@ Stellen mit Gehaltsinformationen zeigen diese direkt an.
 
 → Zeige die Ergebnisse mit stellen_anzeigen()
 → Gehe die Top-Stellen durch: "Schau dir die besten Treffer an:"
-→ Für interessante Stellen: fit_analyse(hash) für Details
+→ Für interessante Stellen: fit_analyse(hash) für Details.
+  {URTEIL_FESTHALTEN}
 → Bewerte gemeinsam: stelle_einordnen(hash, 'passt') oder stelle_einordnen(hash, 'passt_nicht', grund)
 
 ═══════════════════════════════════════════════════
@@ -849,7 +877,8 @@ REGELN:
 - Biete Hilfe bei jedem Schritt an
 - Sprich Deutsch und per Du
 - Am Ende: "Tipp: Führe die Jobsuche alle 2-3 Tage erneut aus, um neue Stellen zu finden.
-  Im Dashboard siehst du, wann die letzte Suche war.\""""
+  Im Dashboard siehst du, wann die letzte Suche war."
+{SCHLUSS_WO}"""
 
 
 def build_bewerbungs_uebersicht_prompt(db) -> str:
@@ -865,10 +894,10 @@ ABLAUF:
 DANN:
 → Fasse die Situation zusammen:
   "Du hast X Bewerbungen laufen, davon Y im Interview-Status."
-  "Es gibt Z neue Stellen die gut zu dir passen."
+  "Es gibt Z neue Stellen; die mit den meisten Punkten treffen deine Suchbegriffe am besten."
 → Schlage nächste Schritte vor:
-  - Falls Profil unvollständig: "Dein Profil ist zu X% vollständig. Soll ich helfen?"
-  - Falls es gute Stellen gibt: "Die Stelle [X] bei [Y] hat Score [Z] — soll ich ein Anschreiben schreiben?"
+  - Falls Profil unvollständig: "In deinem Profil fehlt noch [Bereich]. Soll ich helfen?"
+  - Falls es Stellen mit vielen Punkten gibt: "Die Stelle [X] bei [Y] hat [Z] Punkte — soll ich sie gegen dein Profil lesen?"
   - Falls Bewerbungen offen: "Bei [Firma] hast du seit [X Tagen] nichts gehört. Soll ich nachfassen helfen?"
   - Falls keine Stellen: "Lass uns eine Jobsuche starten!"
 
@@ -941,7 +970,8 @@ def build_interview_simulation_prompt(db, stelle: str = '', firma: str = '',
 VORBEREITUNG (still, nicht anzeigen):
 1. Rufe profil_zusammenfassung() auf — lerne den Bewerber kennen
    → Plus projekte_anzeigen() für die vollen STAR-Projektbeschreibungen
-2. Falls eine Stelle angegeben: Rufe fit_analyse() oder stellen_anzeigen() auf
+2. Falls eine Stelle angegeben: Rufe fit_analyse() oder stellen_anzeigen() auf.
+   {URTEIL_FESTHALTEN}
 {_firmen_recherche_schritt(3, firma)}
 
 ABLAUF DES INTERVIEWS:
@@ -976,7 +1006,9 @@ ABSCHLUSS:
 → Liste die 3 stärksten und 3 verbesserungswürdigsten Punkte
 → Biete an, die verbesserte Fassung der schwächsten Antwort als Notiz an der
   Bewerbung festzuhalten ({notiz_ziel}), damit sie vor dem echten Gespräch
-  griffbereit ist. Den Status der Bewerbung änderst du nach einer Übung nicht."""
+  griffbereit ist. Den Status der Bewerbung änderst du nach einer Übung nicht.
+
+{SCHLUSS_WO}"""
 
 
 def build_gehaltsverhandlung_prompt(db, stelle: str = '', firma: str = '',
@@ -987,11 +1019,19 @@ def build_gehaltsverhandlung_prompt(db, stelle: str = '', firma: str = '',
     if bewerbung:
         stelle = stelle or bewerbung.get("title") or ""
         firma = firma or bewerbung.get("company") or ""
+    gehalt_ziel = (f"recherche_speichern(text=..., bewerbung_id='{bewerbung['id']}', kategorie='gehalt')"
+                   if bewerbung else
+                   "recherche_speichern(text=..., bewerbung_id=..., kategorie='gehalt'); ist die "
+                   "Bewerbung nicht bekannt, frag, an welcher du sie ablegen sollst")
     return f"""Bereite eine Gehaltsverhandlung vor.
 {_ziel_angaben(stelle, firma, "die Verhandlung")}{_bewerbung_zeile(bewerbung)}
 
 DATENSAMMLUNG (zuerst ausführen):
-1. Rufe profil_zusammenfassung() auf — zeige Erfahrung und Gehaltsvorstellungen
+1. Rufe profil_zusammenfassung() auf — zeige Erfahrung und Erfolge.
+   Die Gehaltszahlen stehen in den SUCHKRITERIEN: suchkriterien_anzeigen()
+   liefert Minimum und Nennwert. Der Nennwert (wunsch_gehalt) ist der, den
+   du im Gespräch nennst; das Minimum ist die Schmerzgrenze und gehört nicht
+   in die Verhandlung.
 2. Rufe gehalt_marktanalyse() auf — zeige Marktdaten
 {_firmen_recherche_schritt(3, firma)}
 4. Falls Stelle angegeben: Rufe gehalt_extrahieren() für die Stelle auf
@@ -1033,16 +1073,35 @@ Erstelle eine vollständige Verhandlungsvorbereitung:
    - Was tun wenn "das Budget ist fix" kommt?
    - Wie auf "Was verdienen Sie aktuell?" reagieren?
 
-Sprich Deutsch, per Du, und sei direkt mit konkreten Zahlen."""
+ERGEBNIS FESTHALTEN (nicht nur im Chat):
+→ Die Strategie (Anker, Ziel, Minimum, die fünf Sätze) an der Bewerbung
+  speichern: {gehalt_ziel}
+→ Nennt das Angebot oder die Anzeige ein Gehalt, das an der Stelle fehlt
+  oder falsch ist: gehalt_setzen(job_hash, min_wert, max_wert) — erst nach
+  Rückfrage.
+
+Sprich Deutsch, per Du, und sei direkt mit konkreten Zahlen.
+
+{SCHLUSS_WO}"""
 
 
 def build_netzwerk_strategie_prompt(db, firma: str = '') -> str:
     """Text des Prompts `netzwerk_strategie` — eine Quelle fuer Slash-Befehl und Dashboard (H22)."""
-    return f"""Entwickle eine Networking-Strategie für die Firma: {firma}
+    firma = (firma or "").strip()
+    # #1265 A11 (#1200): ohne Firma kein leeres Feld und keine Recherche mit leerem Namen.
+    kopf = (f"Entwickle eine Networking-Strategie für die Firma: {firma}" if firma else
+            "Entwickle eine Networking-Strategie für eine Zielfirma.\n"
+            "ZUERST KLÄREN: Es ist noch keine Firma angegeben. Frage, um welche Firma es geht, "
+            "und setze ihren Namen unten überall ein, wo [Firma] steht.")
+    recherche = (f"Falls Firmendaten vorhanden: Rufe firmen_recherche('{firma}') auf" if firma else
+                 "Sobald die Firma feststeht: firma_kontext mit ihrem Namen aufrufen")
+    suchwort = f'"{firma}"' if firma else "den Namen der Firma"
+    firma = firma or "[Firma]"
+    return f"""{kopf}
 
 DATENSAMMLUNG (zuerst ausführen):
 1. Rufe profil_zusammenfassung() auf — zeige Erfahrung und Kontakte
-2. Falls Firmendaten vorhanden: Rufe firmen_recherche('{firma}') auf
+2. {recherche}
 3. Rufe bewerbungen_anzeigen() auf — prüfe ob du dort schon beworben bist
 
 STRATEGIE ENTWICKELN:
@@ -1053,7 +1112,7 @@ STRATEGIE ENTWICKELN:
    - Welche Technologien/Methoden nutzen sie?
 
 2. KONTAKTSUCHE (Anleitung für LinkedIn)
-   - Suche auf LinkedIn nach: "{firma}" + deine Branche
+   - Suche auf LinkedIn nach: {suchwort} + deine Branche
    - Interessante Positionen: HR, Teamleiter, Fachkollegen
    - Ehemalige Kollegen die dort arbeiten könnten
    - Alumni von deiner Ausbildung/Uni
@@ -1091,7 +1150,14 @@ STRATEGIE ENTWICKELN:
    ❌ Nicht zu viele Nachrichten auf einmal
    ❌ Nicht copy-paste für alle Kontakte
 
-Sprich Deutsch und per Du. Passe die Templates an das Profil an."""
+6. FESTHALTEN
+   → Wer dort angesprochen werden soll, als Kontakt anlegen
+     (kontakt_anlegen) — dann steht die Person unter Kontakte und lässt
+     sich später mit einer Bewerbung verknüpfen.
+
+Sprich Deutsch und per Du. Passe die Templates an das Profil an.
+
+{SCHLUSS_WO}"""
 
 
 def build_ablehnungs_coaching_prompt(db) -> str:
@@ -1127,7 +1193,7 @@ ABLAUF
 4. LERNEN
    → Was könnte beim nächsten Mal besser laufen?
    → Gibt es Skills die fehlen? → skill_gap_analyse()
-   → Passt das Profil zur Zielposition? → fit_analyse()
+   → Passt das Profil zur Zielposition? → fit_analyse(). {URTEIL_FESTHALTEN}
    → Sollten Suchkriterien angepasst werden?
 
 5. WEITERMACHEN
@@ -1143,6 +1209,8 @@ REGELN
 - Konkrete, umsetzbare Vorschläge
 - Der User bestimmt das Tempo
 - Sprich Deutsch und per Du
+
+{SCHLUSS_WO}
 """
 
 

@@ -76,6 +76,7 @@ const RESEARCH_LABELS = {
   gehalt: "Gehalt",
   markt: "Markt-Trends",
   fit: "Fit-Analyse",
+  interview: "Gesprächsvorbereitung",
   allgemein: "Allgemein",
 };
 
@@ -1307,7 +1308,7 @@ export default function ApplicationsPage() {
             beworben_eintragen: () => updateStatus(app.id, "beworben", { reloadTimeline: true }),
             gespraech_vorbereiten: () => interviewVorbereitungKopieren(app),
             uebungsgespraech: () => uebungsgespraechKopieren(app),
-            nachfassen: () => copyPrompt(`Schreibe mir eine kurze, freundliche Nachfass-Mail zu meiner Bewerbung „${app.title}“ bei ${app.company}. Lies vorher die Bewerbung mit bewerbung_details (ID ${id8}): den letzten Stand, den Ansprechpartner und wann ich mich beworben habe.`),
+            nachfassen: () => copyPrompt(`Schreibe mir eine kurze, freundliche Nachfass-Mail zu meiner Bewerbung „${app.title}“ bei ${app.company}. Lies vorher die Bewerbung mit bewerbung_details (ID ${id8}): den letzten Stand, den Ansprechpartner und wann ich mich beworben habe. Wenn ich sage, dass die Mail raus ist: halte es mit bewerbung_notiz(bewerbung_id='${app.id}', notiz='Nachfass-Mail gesendet', art='nachfrage') fest — das schließt die Nachfass-Erinnerung.`),
             angebot_pruefen: () => copyPrompt(`Prüfe mit mir das Angebot zu meiner Bewerbung „${app.title}“ bei ${app.company}. Lies vorher die Bewerbung mit bewerbung_details (ID ${id8}) und vergleiche es mit meinen Gehaltsvorstellungen und Suchkriterien — ich entscheide.`),
             aus_absage_lernen: () => copyPrompt(`Hilf mir, aus der Absage zu meiner Bewerbung „${app.title}“ bei ${app.company} zu lernen. Lies die Bewerbung mit bewerbung_details (ID ${id8}) und sag mir ehrlich, was ich beim nächsten Mal anders machen könnte.`),
           };
@@ -1760,7 +1761,9 @@ export default function ApplicationsPage() {
                     copyPrompt(werkzeugAufruf(
                       "firmen_recherche",
                       { firma, bewerbung_id: bid },
-                      "Speichere das Ergebnis an der Bewerbung, nicht nur im Chat.",
+                      // #1265 A9 (#1200): firmen_recherche wertet nur den eigenen Bestand aus;
+                      // was Claude zusaetzlich findet, braucht einen eigenen Speicherweg.
+                      `Speichere das Ergebnis an der Bewerbung, nicht nur im Chat. Was du zusätzlich im Netz findest, speichere mit recherche_speichern(text=..., bewerbung_id='${bid}', kategorie='firmenrecherche').`,
                     ));
                   }}
                 >

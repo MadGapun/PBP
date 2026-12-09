@@ -118,9 +118,18 @@ def claude_prompt(app: dict) -> str:
                      "dem Ergebnis")
     else:
         teile.append("seither kam keine Rückmeldung")
-    return (", ".join(teile) +
+    text = (", ".join(teile) +
             ". Halte sie kurz, höflich und ohne Druck; nimm Bezug auf "
             "die Bewerbung und biete an, offene Fragen zu beantworten.")
+    # #1265 A6 (#1200): die Aufgabe blieb offen, obwohl die Mail rausging,
+    # und spaeter wusste niemand, ob nachgefasst wurde. Eine Notiz der Art
+    # `nachfrage` haelt das Datum fest und schliesst die Erinnerung.
+    if app.get("id"):
+        text += (" Wenn ich sage, dass die Mail raus ist: halte es mit "
+                 f"bewerbung_notiz(bewerbung_id='{app['id']}', notiz='Nachfass-Mail gesendet', "
+                 "art='nachfrage') fest — das schließt die Nachfass-Erinnerung. Sag mir danach, "
+                 "dass die Aufgabe erledigt ist und die Notiz im Verlauf der Bewerbung steht.")
+    return text
 
 
 def ist_ueberholt(follow_up: dict, app: dict,

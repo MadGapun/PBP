@@ -243,13 +243,13 @@ def _prompt_registry(db):
             schritt0 = ("SCHRITT 0 entfällt — Stelle und Umfang stehen oben "
                         "im KONTEXT. NICHT nachfragen.")
         elif hat_stelle:
-            schritt0 = """SCHRITT 0: UMFANG KLAEREN
+            schritt0 = """SCHRITT 0: UMFANG KLÄREN
 Die Stelle steht oben im KONTEXT — dazu NICHT nachfragen.
 Stelle EINE Frage: "Lebenslauf, Anschreiben oder beides?"
 Hinweis dazu: ein Anschreiben lohnt sich, wenn die Stelle eines
 verlangt oder der Nutzer eines möchte — der Lebenslauf fast immer."""
         else:
-            schritt0 = """SCHRITT 0: KONTEXT KLAEREN
+            schritt0 = """SCHRITT 0: KONTEXT KLÄREN
 Es ist keine Stelle bekannt. OHNE konkrete Stelle werden KEINE
 Unterlagen erstellt — ein Lebenslauf ohne Ziel ist kein angepasster
 Lebenslauf.
@@ -276,7 +276,7 @@ SCHRITT 4: LEBENSLAUF
         anschreiben = "" if umfang == "lebenslauf" else """
 SCHRITT 5: ANSCHREIBEN
   → Die relevantesten Erfahrungen und Projekte wählen, max. eine Seite,
-    professionell aber persoenlich.
+    professionell aber persönlich.
   → Text zeigen — "Passt das so?"
   → Nach Freigabe: anschreiben_exportieren (DOCX)
   → stilarchiv_speichern(kind="cover_letter", content=<Anschreiben-Text>,
@@ -323,7 +323,9 @@ REGELN
 - Anschreiben nur, wenn gewünscht oder gefordert.
 - Immer DOCX, nie PDF — die finale Formatierung macht der Nutzer.
 - Analyse VOR dem Export, damit der Nutzer noch reagieren kann.
-- Sprich Deutsch."""
+- Sprich Deutsch.
+
+{_p.SCHLUSS_WO}"""
 
 
     # #560 / Beta-Stabilisierung: Diese statischen Prompts werden direkt aus
