@@ -172,7 +172,7 @@ export default function OffenBlock({ navigateTo, refreshChrome, onPrompt, onAnza
                   return (
                     <li
                       key={`${e.herkunft}-${e.id}`}
-                      className="flex min-w-0 items-center gap-2 text-sm text-ink"
+                      className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-ink sm:flex-nowrap"
                     >
                       {abhakbar ? (
                         <button aria-label="Erledigt"
@@ -190,7 +190,8 @@ export default function OffenBlock({ navigateTo, refreshChrome, onPrompt, onAnza
                         type="button"
                         onClick={() => oeffnen(e)}
                         data-offen-zeile={e.herkunft}
-                        className="min-w-0 flex-1 truncate text-left hover:text-sky"
+                        title={e.firma ? `${e.titel} — ${e.firma}` : e.titel}
+                        className="min-w-0 flex-1 basis-40 truncate text-left hover:text-sky"
                       >
                         {/* #985: "Was hat sich getan" als Marke an der
                             Zeile statt als eigener Block — die Auskunft

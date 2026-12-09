@@ -10916,7 +10916,7 @@ class Database:
             raise ValueError("label ist Pflicht")
         conn = self.connect()
         row = conn.execute(
-            "SELECT label, usage_count FROM dismiss_reasons WHERE id=?",
+            "SELECT label, usage_count, is_custom FROM dismiss_reasons WHERE id=?",
             (reason_id,),
         ).fetchone()
         if not row:
@@ -10926,6 +10926,16 @@ class Database:
         if new_label == old_label:
             return {"status": "unveraendert", "label": new_label,
                     "reassigned_jobs": 0}
+        # #1330 (Variante A, Entscheidung 09.12.2026): ein Standardgrund
+        # wird nicht umbenannt - sonst legt der naechste Start ihn unter
+        # altem Namen wieder an, und beide stehen in der Liste. Dieselbe
+        # Regel fuer Claude und Dashboard, deshalb hier und nicht im Werkzeug.
+        from .services.ablehnungsgruende import ist_standardgrund
+        if not row["is_custom"] and ist_standardgrund(old_label):
+            raise ValueError(
+                f"'{old_label}' ist ein Standardgrund und lässt sich nicht "
+                "umbenennen. Leg stattdessen einen eigenen Grund an und "
+                "schalte den Standardgrund aus.")
         # Historische jobs.dismiss_reason mitziehen (Tippfehler verschwindet)
         reassigned = self._dismiss_reason_umschreiben(
             conn, old_label, new_label)

@@ -68,6 +68,14 @@ def _roh_loeschen(db, label):
     con.commit()
 
 
+def _roh_umbenennen(db, label, neu):
+    """Wie Umbenennen bis 1.9.0-beta.1: seit #1330 lehnt das Werkzeug Standardgruende
+    ab, Altbestaende koennen den Zustand aber noch tragen."""
+    con = db.connect()
+    con.execute("UPDATE dismiss_reasons SET label=? WHERE label=?", (neu, label))
+    con.commit()
+
+
 def _stelle(db, kennung, grund):
     db.save_jobs([{"hash": kennung, "title": "PLM Berater (m/w/d)", "company": "Musterfirma GmbH",
                    "url": f"https://example.com/1323/{kennung}", "source": "manuell",
@@ -147,7 +155,7 @@ def test_eigene_gruende_bleiben_unveraendert(db):
 def test_umbenannter_standardgrund_wird_nicht_doppelt_angelegt(db):
     """Ein Standardgrund unter anderer Schreibweise (ueber das Werkzeug umbenannt) ist
     derselbe Grund: keine zweite Zeile, ein abgeschalteter wird wieder eingeschaltet."""
-    db.rename_dismiss_reason(_id(db, "zu_junior"), "Zu Junior")
+    _roh_umbenennen(db, "zu_junior", "Zu Junior")
     db.set_dismiss_reason_active(_id(db, "Zu Junior"), False)
     erg = _wh(db)
     assert "zu_junior" not in erg["anlegen"]
@@ -174,7 +182,7 @@ def test_eigener_grund_gleicher_schreibweise_bleibt_und_wird_nicht_gedoppelt(db)
 
 def test_anderer_name_ist_ein_anderer_grund(db):
     """PBP raet nicht: `Zu wenig Erfahrung` ist kein erkennbarer Standardgrund."""
-    db.rename_dismiss_reason(_id(db, "zu_junior"), "Zu wenig Erfahrung")
+    _roh_umbenennen(db, "zu_junior", "Zu wenig Erfahrung")
     erg = _wh(db, bestaetigt=True)
     assert erg["anlegen"] == ["zu_junior"]
     assert _aktiv(db, "zu_junior") == [True]
