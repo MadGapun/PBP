@@ -52,7 +52,7 @@ SATZ_EINGABE = ("Die Angaben passen so nicht: ein Feld fehlt oder hat nicht die 
                 "Bitte prüfe die Eingabe und versuche es noch einmal.")
 SATZ_VERWEIS = "Die Angabe verweist auf einen Eintrag, den es nicht gibt. Lade die Seite neu und versuche es noch einmal."
 SATZ_INTERN = ("In PBP ist ein Fehler aufgetreten. Die angefangene Änderung wurde verworfen. Versuche es noch einmal; "
-               "bleibt der Fehler, melde ihn unter Einstellungen › Hilfe.")
+               "bleibt der Fehler, melde ihn über die Hilfe (Fehler melden).")
 SATZ_BEWERBUNG_FEHLT = "Bewerbung nicht gefunden"
 
 _db_getter = None
