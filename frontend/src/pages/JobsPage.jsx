@@ -908,15 +908,16 @@ export default function JobsPage() {
         missingDescriptionOnly: true,
       }));
     }
-    if (intent.pruefstand || intent.view) {
+    if (intent.pruefstand || intent.view || intent.sort) {
       // #1187 (Stufe 3): "Stellen zu pruefen" auf dem Dashboard springt mit dem Filter in die Liste; "von Claude
       // aussortiert" in die Ansicht Ausgeblendet. Beides raeumt ueber dieselbe Definition ab wie ein Sprung auf eine Stelle.
+      // #1367 P6: der Link nach einem Browserlauf (`#stellen/neueste`) sortiert die neuesten nach oben.
       setFilters((current) => ({
         ...current,
         ...FILTER_STANDARD,
         view: intent.view === "dismissed" ? "dismissed" : "active",
         pruefstand: intent.pruefstand || "",
-        sort: current.sort,
+        sort: intent.sort || current.sort,
       }));
     }
     clearIntent();

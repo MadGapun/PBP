@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   offenZeileZiel, sprungleiste, SPRUNG_WORT, TIMELINE_ABSCHNITTE, verknuepfungZeile,
   zuAufgabe, zuAusgeblendetenStellen, zuBewerbung, zuDokument, zuFirma, zuKontakt, zuMail, zuProfil, zuStelle,
-  zuSuchtreffer, zuTermin, zuUngeprueftenStellen,
+  zuSuchtreffer, zuTermin, zuUngeprueftenStellen, zuNeuestenStellen, LISTEN_SPRUENGE,
 } from "./wege.js";
 import { PAGE_IDS, parseHashZiel, sprungAusHash } from "../utils.js";
 
@@ -109,6 +109,11 @@ assert.deepEqual(ueberAdresse("#kalender/t1"), { seite: "kalender", intent: zuTe
 assert.deepEqual(ueberAdresse("#profil/skills"), { seite: "profil", intent: { abschnitt: "skills" } });
 assert.equal(ueberAdresse("#bewerbungen/ab12").intent.applicationId, "ab12");
 assert.equal(ueberAdresse("#stellen/h1").intent.jobHash, "h1");
+// #1367 P6: Listen-Spruenge nach einem Browserlauf - dieselben Absichten wie die Knoepfe, kein Oeffnen einer Stelle
+assert.deepEqual(ueberAdresse("#stellen/neueste"), { seite: "stellen", intent: zuNeuestenStellen().intent });
+assert.deepEqual(ueberAdresse("#stellen/ungeprueft"), { seite: "stellen", intent: zuUngeprueftenStellen().intent });
+assert.deepEqual(Object.keys(LISTEN_SPRUENGE).sort(), ["neueste", "ungeprueft"]);
+assert.equal(ueberAdresse("#stellen/constructor").intent.jobHash, "constructor", "nur eigene Schluessel sind Listen");
 // Das FRÜHERE Format der Suche ist keine Seite: es fiel still auf das Dashboard zurück (der Fehler hinter #1177)
 assert.equal(parseHashZiel("#bewerbungen?id=ab12").page, "dashboard");
 // Jede Seite, auf die ein Treffer führt, kennt das Dashboard
