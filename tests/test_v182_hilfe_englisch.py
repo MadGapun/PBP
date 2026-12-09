@@ -15,4 +15,4 @@ def test_frage_nach_englischer_oberflaeche_trifft_die_faq():
 def test_frage_nach_englischen_anzeigen_nennt_den_stellen_abschnitt():
     erg = hs.suche("Wie blende ich englische Stellenanzeigen aus?")
     ids = [t.abschnitt["id"] for t in erg.treffer[:3]]
-    assert "wiki:Tab-Stellen:sprache_der_anzeige_ab_1_8_2" in ids
+    assert "wiki:Tab-Stellen:sprache_der_anzeige" in ids

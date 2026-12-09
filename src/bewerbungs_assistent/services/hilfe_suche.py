@@ -44,9 +44,12 @@ B = 0.6
 GEWICHT_TITEL = 3.0
 GEWICHT_PFAD = 0.5
 GEWICHT_TEXT = 1.0
+# Zuschlag fuer den Anteil der Frage, den ein Abschnitt (und seine Ueberschrift) abdeckt.
+FAKTOR_ABDECKUNG = 0.8
+FAKTOR_TITEL = 1.0
 
 # Quellen, die der Mensch eher gemeint hat als einen Wiki-Absatz: die eingebaute Hilfe ist kuratiert und aktuell.
-QUELLEN_GEWICHT = {"hilfe": 1.15, "faq": 1.15, "probleme": 1.15, "prompt": 1.0, "wiki": 1.0}
+QUELLEN_GEWICHT = {"hilfe": 1.5, "faq": 1.5, "probleme": 1.5, "prompt": 1.0, "wiki": 1.0}
 
 # Schwellen (am Fragenkatalog gemessen, tests/test_v18_hilfe_suche_1233.py). ABDECKUNG = Anteil des Fragegewichts im Abschnitt.
 ABDECKUNG_GEFUNDEN = 0.55
@@ -57,6 +60,8 @@ UNBEKANNT_GEFUNDEN = 0.34
 UNBEKANNT_UNSICHER = 0.5
 # Eine Frage, deren bekannte Woerter zusammen weniger Gewicht tragen, hat mit PBP nichts zu tun.
 THEMA_MASSE = 4.0
+# Ab dieser Laenge (Stamm, in Umschrift) gehoert ein Wort, das die Hilfe mehrfach nennt, zur Welt der Hilfe.
+LANGES_FACHWORT = 10
 
 _UMSCHRIFT = (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss"))
 
@@ -65,17 +70,17 @@ a ab aber alle allen aller alles also am an andere anderen auch auf aus bei bin 
 dazu dein deine deinen deinem deiner dem den denn der des die dies diese diesen diesem dieser dieses dir doch du durch eben
 ein eine einen einem einer eines einfach er es etwas fuer gibt gar geht gern haben habe hast hat hatte hier hilfe ich ihm ihn
 ihr ihre im in ist ja jede jeden jeder jedes jetzt kann kannst koennen koennte man mal mehr mein meine meinen meinem meiner
-mich mir mit muss musst muessen nach nicht noch nun nur ob oder ohne pbp sage sag sagen schon sehr sein seine sich sie sind so
+mich mir mit muss musst muessen nach nicht noch nun nur ob oder pbp sage sag sagen schon sehr sein seine sich sie sind so
 soll sollen sollte sonst ueber um und uns unter von vom vor wann war was weil welche welchen welcher welches wenn wer werde
 werden wie wieder will wir wird wirst wo woher wohin wollen wuerde zeig zeige zeigen zu zum zur zwar
 ueberhaupt eigentlich genau gerade ganz gleich mache machen mach bekomme bekommen brauche brauchen braucht moechte moechten
 passiert passieren geschieht ploetzlich schon mal sehe sehen sieht kann koennen
-als erklaere erklaer erklaeren erklaert nenne nenn beschreibe beschreib dich euch ihnen finde finden findet kriege kriegen moeglich worauf wozu womit wofuer selbst selber funktioniert funktionieren funktion
+als erklaere erklaer erklaeren erklaert nenne nenn beschreibe beschreib dich euch ihnen finde kriege kriegen moeglich worauf wozu womit wofuer selbst selber funktioniert funktionieren funktion
 """.split())
 
 # Trennbare Verben: "lege ich eine Bewerbung an" meint "anlegen", "stelle ich ein" meint "einstellen". Die Partikel steht am Ende
 # des Satzes, der Stamm des Verbs davor.
-PARTIKEL = frozenset("an ein aus auf ab hoch zurueck fest um vor weg her hin frei zusammen".split())
+PARTIKEL = frozenset("an ein aus auf ab hoch zurueck fest um vor weg her hin hinzu frei zusammen".split())
 
 # Gleichwertige Woerter, in Umschrift. Nur eng gefasste Gruppen: eine zu weite Gruppe fuegt Rauschen hinzu.
 SYNONYME: tuple[tuple[str, ...], ...] = (
@@ -131,6 +136,9 @@ SYNONYME: tuple[tuple[str, ...], ...] = (
     ("aktuell", "update", "version", "neueste", "veraltet"),
     ("weg", "verschwunden", "verloren", "ausgeblendet", "aussortiert", "fehlt"),
     ("herunterladen", "download", "exportieren", "ausgeben"),
+    # Alltagswoerter aus den Fragen des Reviews (#1268, gemessen an der Gruppe "kommentar")
+    ("benutzen", "nutzen", "verwenden", "bedienen"),
+    ("adresse", "anschrift", "wohnort", "stammdaten"),
 )
 
 
@@ -233,7 +241,9 @@ class Wissen:
         for a in w.abschnitte:
             if a["quelle"] != "wiki":
                 kuratiert |= set(inhaltsstaemme(a["titel"])) | set(inhaltsstaemme(a["text"]))
-        w.domaene = frozenset({s for ts in w.titel_staemme for s in ts} | kuratiert | {s for s, d in w.df.items() if d >= 12})
+        # Dazu lange Fachwoerter, die mehr als einmal vorkommen ('expertenmodus'): kein Alltagswort ist so lang und so PBP-eigen.
+        w.domaene = frozenset({s for ts in w.titel_staemme for s in ts} | kuratiert | {s for s, d in w.df.items() if d >= 12}
+                              | {s for s, d in w.df.items() if d >= 2 and len(s) >= LANGES_FACHWORT})
         return w
 
 
@@ -473,7 +483,7 @@ def suche(frage: str, vorherige: str = "", wissen: Wissen | None = None, limit: 
                     titel_masse += k.masse * anteil
         abdeckung = gedeckt / gesamt
         titel_abdeckung = titel_masse / gesamt
-        p = p * QUELLEN_GEWICHT.get(a["quelle"], 1.0) * (1.0 + 0.8 * abdeckung + 1.0 * titel_abdeckung)
+        p = p * QUELLEN_GEWICHT.get(a["quelle"], 1.0) * (1.0 + FAKTOR_ABDECKUNG * abdeckung + FAKTOR_TITEL * titel_abdeckung)
         rangliste.append((p, i, abdeckung))
     rangliste.sort(key=lambda x: (-x[0], x[1]))
 
