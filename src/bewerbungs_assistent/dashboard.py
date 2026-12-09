@@ -94,6 +94,13 @@ app = FastAPI(
     default_response_class=SafeJSONResponse,
 )
 
+# #1346: jede Route (auch spaeter hinzugefuegte) laeuft durch EINE Huelle: offene Transaktion im Thread des Endpunkts
+# zurueckrollen, kaputte Eingabe -> 400 mit `nachricht`, unbekannte Bewerbung bei Schreibrouten -> 404.
+# Muss VOR der ersten Route stehen; `test_v190_rest_robust_1346.py` prueft, dass keine Route daran vorbeigeht.
+from .services import rest_huelle as _rest_huelle  # noqa: E402
+app.router.route_class = _rest_huelle.PbpRoute
+_rest_huelle.einrichten(lambda: _db)
+
 
 class ApiRequestLoggingMiddleware:
     """ASGI logging middleware without BaseHTTPMiddleware response-body side effects."""
