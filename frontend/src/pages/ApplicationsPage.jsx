@@ -400,6 +400,25 @@ export default function ApplicationsPage() {
     }
   }
 
+  // #1419 B1.2: das Uebungsgespraech aus der Bewerbung - dasselbe Muster wie
+  // die Interview-Vorbereitung darueber. Die Kennung sorgt dafuer, dass
+  // Claude genau diese Bewerbung liest und nicht erst nachfragt.
+  async function uebungsgespraechKopieren(application) {
+    try {
+      const params = new URLSearchParams({
+        stelle: application?.title || "",
+        firma: application?.company || "",
+        bewerbung_id: application?.id || "",
+      });
+      const resolved = await api(`/api/workflow-prompt/interview_simulation?${params}`);
+      await copyPrompt(resolved?.prompt || "", {
+        erfolg: `Übungsgespräch für „${application?.title || "die Stelle"}“ kopiert — jetzt in Claude Desktop einfügen (Strg+V).`,
+      });
+    } catch (err) {
+      pushToast(`Anleitung konnte nicht geladen werden: ${err.message}`, "danger");
+    }
+  }
+
   // D43 (#981, v1.7.32): dasselbe Muster wie G16 daruber, fuer die
   // Unterlagen. `bewerbung_schreiben` hatte bis v1.7.31 keine Parameter
   // — deshalb gab es hier keinen Knopf, obwohl der Weg seit #706 steht.
@@ -1190,6 +1209,15 @@ export default function ApplicationsPage() {
                           <MitClaude>Interview-Vorbereitung</MitClaude>
                         </Button>
                       )}
+                      {["interview", "zweitgespraech"].includes(application.status) && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => uebungsgespraechKopieren(application)}
+                          title="Anleitung für ein Übungsgespräch zu dieser Bewerbung kopieren und in Claude Desktop einfügen — Claude spielt den Interviewer"
+                        >
+                          <MitClaude>Übungsgespräch</MitClaude>
+                        </Button>
+                      )}
                       {application.url && (
                         <a href={sichereAdresse(application.url)} target="_blank" rel="noopener noreferrer">
                           <Button variant="secondary" type="button" onClick={(e) => e.stopPropagation()}>
@@ -1278,6 +1306,7 @@ export default function ApplicationsPage() {
             anschreiben: () => unterlagenKopieren(app, "anschreiben"),
             beworben_eintragen: () => updateStatus(app.id, "beworben", { reloadTimeline: true }),
             gespraech_vorbereiten: () => interviewVorbereitungKopieren(app),
+            uebungsgespraech: () => uebungsgespraechKopieren(app),
             nachfassen: () => copyPrompt(`Schreibe mir eine kurze, freundliche Nachfass-Mail zu meiner Bewerbung „${app.title}“ bei ${app.company}. Lies vorher die Bewerbung mit bewerbung_details (ID ${id8}): den letzten Stand, den Ansprechpartner und wann ich mich beworben habe.`),
             angebot_pruefen: () => copyPrompt(`Prüfe mit mir das Angebot zu meiner Bewerbung „${app.title}“ bei ${app.company}. Lies vorher die Bewerbung mit bewerbung_details (ID ${id8}) und vergleiche es mit meinen Gehaltsvorstellungen und Suchkriterien — ich entscheide.`),
             aus_absage_lernen: () => copyPrompt(`Hilf mir, aus der Absage zu meiner Bewerbung „${app.title}“ bei ${app.company} zu lernen. Lies die Bewerbung mit bewerbung_details (ID ${id8}) und sag mir ehrlich, was ich beim nächsten Mal anders machen könnte.`),
@@ -1327,6 +1356,16 @@ export default function ApplicationsPage() {
                     title="Vorbefüllte Interview-Vorbereitung kopieren und in Claude Desktop einfügen"
                   >
                     <MitClaude size={14}>Interview-Vorbereitung</MitClaude>
+                  </Button>
+                )}
+                {["interview", "zweitgespraech"].includes(timelineDialog.entry?.application?.status) && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => uebungsgespraechKopieren(timelineDialog.entry?.application)}
+                    title="Anleitung für ein Übungsgespräch zu dieser Bewerbung kopieren und in Claude Desktop einfügen"
+                  >
+                    <MitClaude size={14}>Übungsgespräch</MitClaude>
                   </Button>
                 )}
                 <LinkButton

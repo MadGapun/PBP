@@ -67,6 +67,8 @@ export function bewerbungSchritt({ status, hatLebenslauf = false, hatAnschreiben
     }
   } else if (GESPRAECH.has(s)) {
     haupt = { aktion: "gespraech_vorbereiten", label: "Gespräch vorbereiten", mitClaude: true };
+    // #1419 B1.2: üben gehört zum Gespräch dazu - mit Kennung der Bewerbung.
+    weitere.push({ aktion: "uebungsgespraech", label: "Übungsgespräch", mitClaude: true });
   } else if (s === "angebot") {
     haupt = { aktion: "angebot_pruefen", label: "Angebot prüfen", mitClaude: true };
   } else if (s === "abgelehnt") {

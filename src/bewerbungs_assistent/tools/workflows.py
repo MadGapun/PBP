@@ -15,7 +15,7 @@ def register(mcp, db, logger):
     from . import ki_gate
 
     @mcp.tool()
-    def workflow_starten(name: str = "") -> dict:
+    def workflow_starten(name: str = "", bewerbung_id: str = "") -> dict:
         """Startet einen geführten Ablauf (Jobsuche, Anschreiben, Interview ...) und liefert die Anweisungen dazu.
 
         Ohne Namen: die Liste aller Abläufe aus dem Prompt-Katalog, mit
@@ -26,6 +26,7 @@ def register(mcp, db, logger):
 
         Args:
             name: Kennung aus der Liste; leer zeigt die Liste.
+            bewerbung_id: Optional: der Ablauf bezieht sich auf diese Bewerbung.
         """
         # H22 (#1087 G2): die Liste kommt aus dem Katalog statt aus einer
         # eigenen Aufzaehlung (16 Eintraege, die nicht mehr zum Katalog
@@ -60,15 +61,36 @@ def register(mcp, db, logger):
                 "verfuegbare_workflows": [e["id"] for e in _katalog.alle()],
             }
 
+        # #1419 B1.3: eine Bewerbung mitgeben. Kennt der Ablauf die Kennung,
+        # bekommt er sie; kennt er nur Stelle und Firma, kommen die aus der
+        # Bewerbung. Sonst sagt die Antwort, dass sie nicht verwendet wurde.
+        bewerbung_hinweis = ""
+        if (bewerbung_id or "").strip():
+            from ..services import profilgrenze as _pg
+            from ..services.typed_ids import strip_prefix
+            bid = strip_prefix(str(bewerbung_id).strip())
+            app = _pg.bewerbung_des_aktiven_profils(db, bid)
+            if not app:
+                return {"fehler": f"Bewerbung {bewerbung_id} nicht gefunden.",
+                        "hinweis": "Kennungen liefert bewerbungen_anzeigen()."}
+            parameter.update(_bewerbung_parameter(prompt_funcs[prompt_name], app))
+            if not any(k in parameter for k in ("bewerbung_id", "stelle", "firma")):
+                bewerbung_hinweis = (
+                    "Dieser Ablauf bezieht sich auf keine einzelne Bewerbung; "
+                    "die Kennung wurde nicht verwendet.")
+
         text = prompt_funcs[prompt_name](**parameter)
         logger.info("Workflow gestartet: %s", name)
-        return {
+        antwort = {
             "workflow": name,
             "status": "gestartet",
             "anweisungen": text,
             "hinweis": "Führe die obigen Anweisungen Schritt für Schritt aus. "
                        "Rufe die genannten Tools auf und führe den User durch den Prozess."
         }
+        if bewerbung_hinweis:
+            antwort["bewerbung_hinweis"] = bewerbung_hinweis
+        return antwort
 
     @mcp.tool()
     def schnellzugriff_setzen(prompts: str = "") -> dict:
@@ -148,6 +170,30 @@ def register(mcp, db, logger):
                 db.set_user_preference(f"profile_onboarding_started_{profile_id}", True)
                 db.set_user_preference(key, "active")
         return workflow_starten(name="ersterfassung")
+
+
+def _bewerbung_parameter(func, app: dict) -> dict:
+    """Welche Angaben aus der Bewerbung der Ablauf annimmt (#1419 B1.3).
+
+    Gelesen wird die Signatur, wie beim Endpunkt /api/workflow-prompt: ein
+    Ablauf mit `bewerbung_id` bekommt die Kennung (und liest Stelle und Firma
+    selbst), einer mit nur `stelle`/`firma` bekommt diese beiden.
+    """
+    import inspect
+    try:
+        params = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return {}
+    werte = {}
+    if "bewerbung_id" in params:
+        werte["bewerbung_id"] = app["id"]
+    if "stelle" in params and app.get("title"):
+        werte["stelle"] = app["title"]
+    if "firma" in params and app.get("company"):
+        werte["firma"] = app["company"]
+    if "job_hash" in params and app.get("job_hash"):
+        werte["job_hash"] = app["job_hash"]
+    return werte
 
 
 def _prompt_registry(db):

@@ -898,6 +898,25 @@ def _ziel_angaben(stelle: str, firma: str, wofuer: str) -> str:
     return "\n".join(zeilen)
 
 
+def _bewerbung_lesen(db, bewerbung_id: str):
+    """Die Bewerbung zu einer Kennung oder None (#1419 B1.3). Faellt nie an der Nachschau."""
+    if not bewerbung_id or db is None:
+        return None
+    try:
+        return db.get_application(str(bewerbung_id).strip()) or None
+    except Exception:  # noqa: BLE001 -- die Anleitung steht auch ohne
+        return None
+
+
+def _bewerbung_zeile(bewerbung) -> str:
+    """Kennung und Leseanweisung, damit Claude genau diese Bewerbung nimmt (#1419 B1.3)."""
+    if not bewerbung:
+        return ""
+    return (f"\nBewerbung: {bewerbung['id']}\n"
+            f"→ Lies genau diese Bewerbung: bewerbung_details(bewerbung_id='{bewerbung['id']}') "
+            "— nicht über Titel oder Firma suchen.")
+
+
 def _firmen_recherche_schritt(nr: int, firma: str) -> str:
     """Der Recherche-Schritt nur mit Namen; ohne Namen nach der Klaerung (#1419 B1)."""
     firma = (firma or "").strip()
@@ -906,10 +925,18 @@ def _firmen_recherche_schritt(nr: int, firma: str) -> str:
     return f"{nr}. Sobald die Firma feststeht: firmen_recherche mit ihrem Namen aufrufen, falls Firmendaten vorhanden"
 
 
-def build_interview_simulation_prompt(db, stelle: str = '', firma: str = '') -> str:
+def build_interview_simulation_prompt(db, stelle: str = '', firma: str = '',
+                                      bewerbung_id: str = '') -> str:
     """Text des Prompts `interview_simulation` — eine Quelle fuer Slash-Befehl und Dashboard (H22)."""
+    # #1419 B1.2/B1.3: der Knopf an der Bewerbung gibt die Kennung mit.
+    bewerbung = _bewerbung_lesen(db, bewerbung_id)
+    if bewerbung:
+        stelle = stelle or bewerbung.get("title") or ""
+        firma = firma or bewerbung.get("company") or ""
+    notiz_ziel = (f"bewerbung_notiz(bewerbung_id='{bewerbung['id']}', notiz=...)" if bewerbung
+                  else "bewerbung_notiz")
     return f"""Du bist jetzt der Interviewer in einem Übungsgespräch.
-{_ziel_angaben(stelle, firma, "das Übungsgespräch")}
+{_ziel_angaben(stelle, firma, "das Übungsgespräch")}{_bewerbung_zeile(bewerbung)}
 
 VORBEREITUNG (still, nicht anzeigen):
 1. Rufe profil_zusammenfassung() auf — lerne den Bewerber kennen
@@ -948,14 +975,20 @@ ABSCHLUSS:
 → Gib eine Gesamtbewertung (1-10)
 → Liste die 3 stärksten und 3 verbesserungswürdigsten Punkte
 → Biete an, die verbesserte Fassung der schwächsten Antwort als Notiz an der
-  Bewerbung festzuhalten (bewerbung_notiz), damit sie vor dem echten Gespräch
+  Bewerbung festzuhalten ({notiz_ziel}), damit sie vor dem echten Gespräch
   griffbereit ist. Den Status der Bewerbung änderst du nach einer Übung nicht."""
 
 
-def build_gehaltsverhandlung_prompt(db, stelle: str = '', firma: str = '') -> str:
+def build_gehaltsverhandlung_prompt(db, stelle: str = '', firma: str = '',
+                                    bewerbung_id: str = '') -> str:
     """Text des Prompts `gehaltsverhandlung` — eine Quelle fuer Slash-Befehl und Dashboard (H22)."""
+    # #1419 B1.3: workflow_starten(name, bewerbung_id) fuellt Stelle und Firma aus der Bewerbung.
+    bewerbung = _bewerbung_lesen(db, bewerbung_id)
+    if bewerbung:
+        stelle = stelle or bewerbung.get("title") or ""
+        firma = firma or bewerbung.get("company") or ""
     return f"""Bereite eine Gehaltsverhandlung vor.
-{_ziel_angaben(stelle, firma, "die Verhandlung")}
+{_ziel_angaben(stelle, firma, "die Verhandlung")}{_bewerbung_zeile(bewerbung)}
 
 DATENSAMMLUNG (zuerst ausführen):
 1. Rufe profil_zusammenfassung() auf — zeige Erfahrung und Gehaltsvorstellungen
@@ -1564,16 +1597,18 @@ def register_prompts(mcp, db, logger):
         return _prompt_registry(db)["bewerbungs_uebersicht"]()
 
     @mcp.prompt()
-    def interview_simulation(stelle: str = "", firma: str = "") -> str:
+    def interview_simulation(stelle: str = "", firma: str = "", bewerbung_id: str = "") -> str:
         """Simuliertes Bewerbungsgespräch — Claude spielt den Interviewer."""
         from .tools.workflows import _prompt_registry
-        return _prompt_registry(db)["interview_simulation"](stelle=stelle, firma=firma)
+        return _prompt_registry(db)["interview_simulation"](stelle=stelle, firma=firma,
+                                                            bewerbung_id=bewerbung_id)
 
     @mcp.prompt()
-    def gehaltsverhandlung(stelle: str = "", firma: str = "") -> str:
+    def gehaltsverhandlung(stelle: str = "", firma: str = "", bewerbung_id: str = "") -> str:
         """Gehaltsverhandlung vorbereiten — Strategie, Argumente und Taktik."""
         from .tools.workflows import _prompt_registry
-        return _prompt_registry(db)["gehaltsverhandlung"](stelle=stelle, firma=firma)
+        return _prompt_registry(db)["gehaltsverhandlung"](stelle=stelle, firma=firma,
+                                                          bewerbung_id=bewerbung_id)
 
     @mcp.prompt()
     def netzwerk_strategie(firma: str = "") -> str:
