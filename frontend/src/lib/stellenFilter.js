@@ -181,3 +181,27 @@ export function mehrereFilter(offenVerborgen, verborgen) {
   }
   return Math.max(0, Number(offenVerborgen || 0) - summe);
 }
+
+/**
+ * #1368 E1: nach dem Aussortieren rueckt die Auswahl weiter - auf die Stelle DARUNTER, an der letzten auf die davor.
+ * `null`, wenn die Liste danach leer ist (dann sagt die Meldung, was jetzt dran ist, E7). Gezaehlt wird in der Reihenfolge,
+ * die der Mensch sieht.
+ */
+export function naechsteNachAussortieren(liste, hash) {
+  const zeilen = Array.isArray(liste) ? liste : [];
+  const i = zeilen.findIndex((j) => String(j?.hash) === String(hash));
+  if (i < 0) return null;
+  const naechste = zeilen[i + 1] || zeilen[i - 1] || null;
+  return naechste ? String(naechste.hash) : null;
+}
+
+/**
+ * #1368 E1: "Rueckgaengig" setzt die Stelle an ihren alten Platz zurueck, nicht an den Anfang - sonst sucht man sie.
+ * Steht sie schon in der Liste (Nachladen), bleibt die Liste, wie sie ist.
+ */
+export function wiederEinsetzen(liste, job, platz) {
+  const zeilen = Array.isArray(liste) ? liste : [];
+  if (!job || zeilen.some((j) => String(j?.hash) === String(job.hash))) return zeilen;
+  const i = Number.isInteger(platz) && platz >= 0 ? Math.min(platz, zeilen.length) : 0;
+  return [...zeilen.slice(0, i), job, ...zeilen.slice(i)];
+}

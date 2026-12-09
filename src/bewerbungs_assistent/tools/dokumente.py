@@ -678,6 +678,9 @@ def register(mcp, db, logger):
             "extraction_id": extraction_id,
             "angewendete_bereiche": applied,
             "hinweis": "Profil wurde aktualisiert. Prüfe mit profil_zusammenfassung().",
+            # #1368: ein abschliessendes Werkzeug nennt den naechsten Schritt.
+            "naechster_schritt": ("Mit dem Menschen das Profil durchsehen (profil_zusammenfassung()); fehlt nichts "
+                                  "mehr, geht es mit den Suchkriterien und der Jobsuche weiter (profil_status())."),
         }
 
     # ── Hilfsfunktion: Duplikat-Erkennung ──────────────────────────────────

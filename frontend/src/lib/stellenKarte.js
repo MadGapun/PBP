@@ -17,7 +17,7 @@
  * Urteil, Pruefstand und Datenguete kommen fertig vom Server.
  */
 
-import { FACH, etikett as daumenEtikett, ton as daumenTon, titel as daumenTitel } from "./daumen.js";
+import { BELEGT, FACH, GRAU, RAHMEN, RUNTER, etikett as daumenEtikett, ton as daumenTon, titel as daumenTitel } from "./daumen.js";
 
 export const URTEIL_TEXT = {
   EMPFOHLEN: "Empfohlen",
@@ -72,7 +72,7 @@ export function kernaussage(job) {
  * weiteren entwertet: ohne Anzeigentext sagt keine Zahl etwas.
  * `datenguete` ist die Kurzmarke aus `lib/datenguete.js`.
  */
-export function kartenGrund(job, datenguete = null) {
+export function kartenGrund(job, datenguete = null, schonGenannt = "") {
   const beschreibung = String(job?.description || "").trim();
   if (beschreibung.length < 50) {
     return Number(job?.score || 0) > 0
@@ -83,9 +83,11 @@ export function kartenGrund(job, datenguete = null) {
   if (job?.pruefstand?.art === "beurteilt" && job?.pruefstand?.ueberholt) {
     return "Die Bewertung ist älter als Profil oder Anzeige";
   }
+  // #1266 B4: was der Satz der Karte schon als unbekannt nennt ("Entfernung unbekannt"), steht hier nicht noch einmal.
   const offen = (datenguete?.ungeprueft || [])
     .filter((d) => d !== "beschreibung")
-    .map((d) => DIMENSION_TEXT[d] || d);
+    .map((d) => DIMENSION_TEXT[d] || d)
+    .filter((t) => !String(schonGenannt || "").includes(t));
   const eindeutig = [...new Set(offen)];
   if (eindeutig.length) return `Nicht angegeben: ${eindeutig.join(", ")}`;
   return "";
@@ -93,7 +95,7 @@ export function kartenGrund(job, datenguete = null) {
 
 // Was die Anzeige ueber Arbeitsort und Vertrag sagt — Angaben, keine
 // Bewertung. Eine Zeile statt fuenf Abzeichen.
-const REMOTE_TEXT = { remote: "Remote", hybrid: "Hybrid", vor_ort: "Vor Ort" };
+export const REMOTE_TEXT = { remote: "Remote", hybrid: "Hybrid", vor_ort: "Vor Ort" };
 
 export function kartenFakten(job, { entfernung = "", form = "", umfang = "" } = {}) {
   const teile = [];
@@ -104,4 +106,51 @@ export function kartenFakten(job, { entfernung = "", form = "", umfang = "" } = 
   if (umfang) teile.push(umfang);
   if (job?.befristet) teile.push("Befristet");
   return teile.join(" · ");
+}
+
+/**
+ * #1266 B4: EIN Satz statt zwei Abzeichen. Bis hier standen "fachlich im Mittelfeld (ungeprüft: …)" und
+ * "Rahmen mit Abstrichen (ungeprüft: Entfernung unbekannt)" nebeneinander - Fachsprache, Klammern, und das
+ * Fehlende stand darunter noch einmal ("Nicht angegeben: Entfernung …"). Jetzt:
+ * "Trifft deine Suchbegriffe mittel · Entfernung unbekannt". Ein gelesenes Urteil bleibt vorn (#1007).
+ * Gerechnet wird nichts: Daumen und Urteil kommen fertig vom Server. Rueckgabe wie `kernaussage`, dazu
+ * `fach` und `rahmen` (die beiden Teile, je eigenes Element auf der Karte).
+ */
+const FACH_SATZ = {
+  hoch: "Trifft deine Suchbegriffe gut",
+  mittel: "Trifft deine Suchbegriffe mittel",
+  runter: "Trifft deine Suchbegriffe kaum",
+};
+
+export function kartenSatz(job) {
+  const kern = kernaussage(job);
+  const f = job?.fach_daumen;
+  let fach = kern.text;
+  if (!kern.urteil && f) {
+    fach = FACH_SATZ[f.richtung] || FACH_SATZ.mittel;
+    // Unbekannt ist ein eigener Zustand (L7): ohne Vergleich ist die Einordnung vorlaeufig, der Grund steht im Titel.
+    if (f.farbe === GRAU) fach += " (vorläufig)";
+  }
+  const r = job?.rahmen_daumen;
+  let rahmen = "";
+  if (r) {
+    rahmen = r.farbe === GRAU
+      ? (String(r.ungeprueft_weil || "").trim() || "Rahmen ungeprüft")
+      : daumenEtikett({ ...r, farbe: BELEGT }, RAHMEN);
+  }
+  let ton = kern.ton;
+  if (!kern.urteil && r && r.farbe !== GRAU && r.richtung === RUNTER) ton = "amber";
+  const titel = [kern.titel, r ? daumenTitel(r, RAHMEN) : ""].filter(Boolean).join(" — ");
+  return { ...kern, fach, rahmen, ton, titel, text: rahmen ? `${fach} · ${rahmen}` : fach };
+}
+
+/**
+ * #1266 B4: EINE Hauptaktion je Karte. Ist die Stelle gelesen und passt (EMPFOHLEN/BEDINGT), ist es die
+ * Bewerbung; sonst die Bewertung mit Claude. Alles andere steht als schlichter Textknopf daneben.
+ */
+export function hauptAktion(job) {
+  const urteil = String(job?.analyse?.urteil || "").toUpperCase();
+  if (job?.pruefstand?.art === "beurteilt" && !job?.pruefstand?.ueberholt
+      && (urteil === "EMPFOHLEN" || urteil === "BEDINGT")) return "bewerben";
+  return "bewerten";
 }

@@ -388,3 +388,21 @@ def analyse_lesen(job: dict, profil=None, kriterien=None) -> dict | None:
         befund["veraltet_grund"] = alt["grund"]
         befund["veraltet_text"] = alt["gruende_text"]
     return befund
+
+
+#: #1288 (4): Bewertungen, nach denen der Abgleich eine Stelle nicht noch einmal liest. NICHT_BEURTEILBAR gehoert nicht
+#: dazu - dort fehlte gerade der Text oder das Profil.
+GELESEN_URTEILE = ("EMPFOHLEN", "BEDINGT", "NICHT_EMPFOHLEN")
+
+
+def schon_gelesen(befund: dict | None) -> bool:
+    """Ist diese Stelle aus dem Volltext bewertet und die Bewertung noch aktuell? (#1288)
+
+    `befund` ist die Antwort von `analyse_lesen` (oder ihre Kurzform in `stellen_anzeigen`). Dieselbe Regel steht als Satz
+    im Abgleich-Prompt (`browser_handoff.ABGLEICH_UEBERSPRINGEN`); ein Test haelt beide zusammen.
+    """
+    if not isinstance(befund, dict):
+        return False
+    return (str(befund.get("urteil") or "").upper() in GELESEN_URTEILE
+            and befund.get("grundlage") == "detailanalyse"
+            and not befund.get("veraltet"))

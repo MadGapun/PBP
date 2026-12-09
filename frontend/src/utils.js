@@ -1,5 +1,6 @@
 ﻿import { lokalesDatum } from "./lib/lokaleZeit.js";
 import { ansichtAusKennung } from "./lib/firmen.js";
+import { LISTEN_SPRUENGE } from "./lib/wege.js";
 import { EREIGNIS_TEXT, lesbar } from "./lib/anzeige.js";
 import { einstellungZielLesen } from "./lib/werkzeugpakete.js";
 export const PAGE_IDS = [
@@ -62,7 +63,12 @@ export function sprungAusHash(ziel) {
   if (ziel.page === "bewerbungen") return { applicationId: ziel.kennung };
   // #1171 (G85): wie `#bewerbungen/<id>` die Timeline oeffnet, oeffnet `#stellen/<hash>` die Stelle selbst — der Link aus
   // Claude fuehrt „direkt zur Stelle“, nicht nur in die Liste.
-  if (ziel.page === "stellen") return { jobHash: ziel.kennung, oeffnen: true };
+  if (ziel.page === "stellen") {
+    // #1367 P6: `#stellen/neueste` und `#stellen/ungeprueft` sind Listen, keine Stelle.
+    const liste = Object.hasOwn(LISTEN_SPRUENGE, ziel.kennung) ? LISTEN_SPRUENGE[ziel.kennung] : null;
+    if (liste) return { ...liste().intent };
+    return { jobHash: ziel.kennung, oeffnen: true };
+  }
   // #1177 (G88): Dokument, Termin und Profil-Abschnitt hatten keinen Sprung mit Kennung — ein Link aus Claude
   // (`#dokumente/<id>`) endete auf dem Dashboard. Die Namen der Absichten sind die aus `lib/wege.js` (`zuDokument`, `zuTermin`).
   if (ziel.page === "dokumente") return { dokumentId: ziel.kennung };

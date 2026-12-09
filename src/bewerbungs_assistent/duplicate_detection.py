@@ -836,7 +836,7 @@ def projekt_vorbereiten(kandidaten: Iterable[dict], *, text_feld=None) -> dict:
 
 def find_projekt_wiedergaenger(firma: str, beschreibung: str, kandidaten: Iterable[dict],
                                *, own_hash: str = "", text_feld=None,
-                               vorbereitet: Optional[dict] = None) -> Optional[dict]:
+                               vorbereitet: Optional[dict] = None, alle: bool = False):
     """Dasselbe Projekt, auch ueber eine ANDERE Firma (Vermittler) ausgeschrieben (#1444).
 
     Args:
@@ -851,7 +851,10 @@ def find_projekt_wiedergaenger(firma: str, beschreibung: str, kandidaten: Iterab
 
     Returns:
         ``{"kandidat", "aehnlichkeit", "eckdaten": [..]}`` des besten Treffers
-        oder None. Immer ein Verdacht, nie eine Entscheidung.
+        oder None. Immer ein Verdacht, nie eine Entscheidung. Mit ``alle=True``
+        die Liste ALLER Treffer ueber der Schwelle, beste zuerst (die Gruppe
+        derselben Projekte zwischen Stellen, #1444 Wunsch 3) - dieselbe Regel,
+        kein zweiter Vergleich.
 
     Verglichen wird nur mit Kandidaten ANDERER Firmen - dieselbe Firma ist
     `find_inhalt_repost`. Textbausteine (Woerter, die auch in einem anderen
@@ -860,7 +863,7 @@ def find_projekt_wiedergaenger(firma: str, beschreibung: str, kandidaten: Iterab
     """
     neu = projekt_woerter(beschreibung)
     if len(neu) < PROJEKT_MIN_WOERTER:
-        return None
+        return [] if alle else None
     eigene_kennung = str(own_hash or "").split(":")[-1]
     if vorbereitet is None:
         vorbereitet = projekt_vorbereiten(
@@ -869,23 +872,51 @@ def find_projekt_wiedergaenger(firma: str, beschreibung: str, kandidaten: Iterab
             text_feld=text_feld)
     liste, je_firma = vorbereitet["liste"], vorbereitet["je_firma"]
     if not liste:
-        return None
+        return [] if alle else None
     eigene_firma = normalize_company_name(firma) or ""
     # Die eigenen Textbausteine: was in einem Text derselben Firma im Bestand steht.
     a = neu - set(je_firma.get(eigene_firma, ())) if eigene_firma else neu
     if len(a) < PROJEKT_MIN_WOERTER:
         a = neu  # ohne genug Eigenes bleibt der volle Text, lieber ein Hinweis zu viel
     eck_neu = projekt_eckdaten(beschreibung)
+    if alle:
+        treffer = []
     best = None
-    for cand, f, b, eck in liste:
+    # Gemessen (#1444 Wunsch 3, 3000 Stellen, 50 je Seite): die Mengen-Operationen je Paar kosteten 3,7 s.
+    # Ein Wort-Index zaehlt die gemeinsamen Woerter nur fuer Kandidaten, die ueberhaupt eines teilen;
+    # die Aehnlichkeit ist dieselbe (|A n B| / |A u B|), Kandidaten ohne gemeinsames Wort liegen bei 0.
+    wort_index = vorbereitet.get("wort_index")
+    if wort_index is None:
+        wort_index = {}
+        for i, (_c, _f, b, _e) in enumerate(liste):
+            for w in b:
+                wort_index.setdefault(w, []).append(i)
+        vorbereitet["wort_index"] = wort_index
+    gemeinsam: dict = {}
+    for w in a:
+        for i in wort_index.get(w, ()):
+            gemeinsam[i] = gemeinsam.get(i, 0) + 1
+    for i in sorted(gemeinsam):  # Reihenfolge der Liste: bei Gleichstand gewinnt wie bisher der erste
+        cand, f, b, eck = liste[i]
         if f and f == eigene_firma:
             continue
-        jac = len(a & b) / len(a | b)
+        # Die Stelle selbst ist nie ihr eigener Treffer - auch nicht in einer vorbereiteten Liste (#1444 Wunsch 3).
+        if eigene_kennung and str(cand.get("hash") or "").split(":")[-1] == eigene_kennung:
+            continue
+        schnitt = gemeinsam[i]
+        jac = schnitt / (len(a) + len(b) - schnitt)
         gleich = sorted(eck_neu & eck)
         schwelle = (PROJEKT_SCHWELLE_ECKDATEN if len(gleich) >= PROJEKT_MIN_ECKDATEN
                     else PROJEKT_SCHWELLE)
-        if jac >= schwelle and (best is None or jac > best["aehnlichkeit"]):
-            best = {"kandidat": cand, "aehnlichkeit": round(jac, 2), "eckdaten": gleich}
+        if jac < schwelle:
+            continue
+        eintrag = {"kandidat": cand, "aehnlichkeit": round(jac, 2), "eckdaten": gleich}
+        if alle:
+            treffer.append(eintrag)
+        elif best is None or jac > best["aehnlichkeit"]:
+            best = eintrag
+    if alle:
+        return sorted(treffer, key=lambda t: -t["aehnlichkeit"])
     return best
 
 

@@ -274,6 +274,7 @@ def trichter_text(trichter: dict) -> str:
         ("laufende_bewerbung_verdacht", "laufende Bewerbung"),
         ("aussortierte_dublette", "schon aussortiert"),
         ("wiedergaenger_bewerbung", "schon beworben"),
+        ("an_grenze_aussortiert", "an einer harten Grenze aussortiert"),  # #1288
     ) if t.get(k)]
     if hinweise:
         zeile += " [davon mit Hinweis: " + ", ".join(hinweise) + "]"
