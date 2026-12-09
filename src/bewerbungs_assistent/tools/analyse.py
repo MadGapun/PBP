@@ -4,7 +4,6 @@ import json
 import re
 from ..services.typed_ids import kurz_job_kennung as _kurz
 from ..services.nutzerfuehrung import kein_profil, leer
-from ..services.profile_service import stufe_heute
 from collections import Counter
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -2424,74 +2423,21 @@ def register(mcp, db, logger):
 
     def _keyword_vorschlaege_aus_profil(muss, plus, ausschluss) -> dict:
         """G17/F24 (#744/#745): Keyword-Vorschlaege fuer frische Profile
-        ohne Stellen-Bestand. Lokale KI bevorzugt (EXTRACT_KEYWORDS),
-        sonst Heuristik aus Jobtiteln + fachlichen Skills.
-        Kein MCP-Tool — interner Helper von keyword_vorschlaege."""
-        profile = db.get_profile()
-        if not profile:
+        ohne Stellen-Bestand. Kein MCP-Tool — interner Helper von keyword_vorschlaege.
+
+        #1369: die Rechnung wohnt in `services/suchbegriff_vorschlag.aus_profil`; das
+        Dashboard fragt dieselbe Funktion (eine Frage, eine Funktion)."""
+        from ..services import suchbegriff_vorschlag as _sv
+        vorschlag = _sv.aus_profil(db, muss, plus, ausschluss)
+        if vorschlag is None:
             return kein_profil("passende Suchbegriffe vorschlagen")
-
-        vorhandene = muss + plus + ausschluss
-        bereits = {str(v).lower() for v in vorhandene}
-        quelle = "heuristik_profil"
-        vorschlag_muss: list = []
-        vorschlag_plus: list = []
-
-        # F24 (#745): lokale KI bevorzugt — Feature-Gate + Verfuegbarkeit
-        try:
-            if db.is_ki_feature_enabled("stellenanalyse"):
-                from ..services.llm_service import (
-                    Backend, TaskKind, build_profil_kurztext, get_llm_service,
-                )
-                service = get_llm_service(db)
-                if service.select_backend(TaskKind.EXTRACT_KEYWORDS) == Backend.LOCAL:
-                    result = service.run(TaskKind.EXTRACT_KEYWORDS, {
-                        "profil_text": build_profil_kurztext(profile),
-                        "vorhandene_keywords": vorhandene,
-                    })
-                    if result.success and isinstance(result.payload, dict):
-                        vorschlag_muss = result.payload.get("keywords_muss") or []
-                        vorschlag_plus = result.payload.get("keywords_plus") or []
-                        if vorschlag_muss or vorschlag_plus:
-                            quelle = "lokale_ki"
-        except Exception as exc:
-            logger.debug("EXTRACT_KEYWORDS lokal fehlgeschlagen: %s", exc)
-
-        if not vorschlag_muss and not vorschlag_plus:
-            # Heuristik: gespeicherte Jobtitel als MUSS-Kandidaten,
-            # fachliche Skills/Tools/Methoden nach Level als PLUS
-            try:
-                pid = db.get_active_profile_id()
-                vorschlag_muss = [
-                    t["title"] for t in db.get_suggested_job_titles(pid)
-                    if t.get("is_active", 1)
-                ][:4]
-            except Exception:
-                vorschlag_muss = []
-            skills = sorted(
-                profile.get("skills", []),
-                key=lambda s: -stufe_heute(s),  # #1264: heutiger Stand, nicht die Spitze
-            )
-            vorschlag_plus = [
-                s["name"] for s in skills
-                if s.get("name")
-                and s.get("category") in ("fachlich", "tool", "methodisch")
-            ][:8]
-
-        # Bereits gesetzte Keywords nicht nochmal vorschlagen
-        vorschlag_muss = [k for k in vorschlag_muss if str(k).lower() not in bereits]
-        vorschlag_plus = [
-            k for k in vorschlag_plus
-            if str(k).lower() not in bereits
-            and str(k).lower() not in {str(m).lower() for m in vorschlag_muss}
-        ]
+        quelle = vorschlag["quelle"]
+        vorschlag_muss = vorschlag["muss"]
+        vorschlag_plus = vorschlag["plus"]
 
         return {
             "aktive_stellen": 0,
-            "datenquelle": (
-                "Profil via lokale KI" if quelle == "lokale_ki"
-                else "Profil (Heuristik: Jobtitel + Skills)"
-            ),
+            "datenquelle": vorschlag["datenquelle"],
             "quelle": quelle,
             "aktuelle_keywords": {"muss": muss, "plus": plus, "ausschluss": ausschluss},
             "profil_vorschlaege": {

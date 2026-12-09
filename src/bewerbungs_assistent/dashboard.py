@@ -4202,6 +4202,31 @@ def api_keyword_suggestions():
     }
 
 
+@app.get("/api/suchbegriffe/profil-vorschlag")
+def api_suchbegriffe_profil_vorschlag():
+    """Suchbegriffe aus dem Profil vorschlagen, ohne Claude (#1369).
+
+    Dieselbe Funktion wie das Werkzeug `keyword_vorschlaege` ohne Stellen-Bestand
+    (`services/suchbegriff_vorschlag.aus_profil`). Hier wird NICHTS gesetzt: die Seite zeigt den
+    Vorschlag, und erst der Knopf „Übernehmen“ schreibt ihn über den gewohnten Weg der Suchkriterien.
+    """
+    from .services import suchbegriff_vorschlag as _sv
+    muss, plus, ausschluss = _sv.aktuelle_listen(_db)
+    vorschlag = _sv.aus_profil(_db, muss, plus, ausschluss)
+    if vorschlag is None:
+        return {"status": "kein_profil", "muss": [], "plus": [],
+                "nachricht": "Für einen Vorschlag braucht PBP zuerst ein Profil."}
+    return {
+        "status": "ok",
+        "quelle": vorschlag["quelle"],
+        "datenquelle": vorschlag["datenquelle"],
+        "muss": vorschlag["muss"],
+        "plus": vorschlag["plus"],
+        # Die Führung zählt nur Pflichtbegriffe als „Suchbegriffe gesetzt“ (workspace_service).
+        "hat_pflichtbegriffe": bool(muss),
+    }
+
+
 @app.get("/api/stats/style")
 def api_stats_style():
     """Anschreiben-Stil-Auswertung: Welcher Stil bringt mehr Interviews/Angebote? (#454)."""
@@ -6710,6 +6735,36 @@ async def api_analyze_filename(request: Request):
         "date_hint": date_hint,
         "matching_applications": matching_apps,
     }
+
+
+@app.get("/api/document/{doc_id}/stelle-vorschlag")
+def api_dokument_stelle_vorschlag(doc_id: str):
+    """#1459: was PBP fuer eine Stelle aus dieser Anzeige vorschlaegt (Titel, Firma, Ort, Adresse). Schreibt nichts."""
+    from .services import stelle_aus_dokument as _sad
+    erg = _sad.vorschlag(_db, doc_id)
+    return erg if erg.get("status") != "nicht_gefunden" else JSONResponse(erg, status_code=404)
+
+
+@app.post("/api/document/{doc_id}/stelle-anlegen")
+async def api_dokument_stelle_anlegen(doc_id: str, request: Request):
+    """#1459/#766: Stelle aus der abgelegten Anzeige anlegen, das Dokument ist ihr Anker.
+
+    Koerper: ``titel``, ``firma`` (Pflicht), ``ort``, ``url``, ``force`` — oder ``job_hash``, um die Anzeige an eine
+    VORHANDENE Stelle zu haengen (nach einer gemeldeten Dublette). Angelegt wird ueber denselben Weg wie mit Claude
+    (`stelle_manuell_anlegen`).
+    """
+    from .services import stelle_aus_dokument as _sad
+    daten = await request.json()
+    if str(daten.get("job_hash") or "").strip():
+        erg = _sad.verknuepfen(_db, doc_id, str(daten["job_hash"]).strip())
+    else:
+        erg = await run_in_threadpool(
+            lambda: _sad.anlegen(_db, doc_id, titel=str(daten.get("titel") or ""),
+                                 firma=str(daten.get("firma") or ""), ort=str(daten.get("ort") or ""),
+                                 url=str(daten.get("url") or ""), force=bool(daten.get("force"))))
+    if erg.get("status") == "nicht_gefunden":
+        return JSONResponse(erg, status_code=404)
+    return erg
 
 
 @app.get("/api/sources")
