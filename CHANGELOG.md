@@ -42,10 +42,27 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
-## Kommt mit 1.9.0-beta.3 (in Arbeit, noch nicht veröffentlicht)
+## [1.9.0-beta.3] - 2026-12-10 — Vorabversion: ehrlichere Punkte, und die Passungsanalyse kennt dein ganzes Profil
 
-> Dieser Abschnitt sammelt, was in Beta 3 kommt. Mit dem Release wird er zum Eintrag `## [1.9.0-beta.3] - <Datum>` mit
-> Anwender-Block und Installationsanleitung (die Überschrift ohne eckige Klammern hält Release-Prüfung und Update-Hinweis bis dahin auf Beta 2).
+> **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
+> Beta 3 ist die dritte Welle der Linie 1.9 (Epic #1463).
+
+<!-- anwender -->
+Die Punkte einer Stelle sind ehrlicher: Ein Wunschbegriff aus mehreren Wörtern zählt nur noch, wenn er zusammenhängend in der Anzeige steht, und Ausschlussbegriffe erkennen auch gebeugte Formen. PBP rechnet deine Stellen nach dem Update einmal von selbst neu.
+Die Passungsanalyse prüft die Anzeige gegen dein ganzes Profil, auch gegen Projekte, Stationen und Abkürzungen.
+Dazu: Videos je Thema an den passenden Stellen, eine Stelle aus einer abgelegten Anzeige auch im Chat, und PBP merkt sich bei jedem Aussortieren, wer es war.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts, wenn du bei der stabilen Version bleibst. Zum Ausprobieren die Vorabversion drüberinstallieren (Anleitung unten); deine Daten bleiben erhalten.
+- Nach dem Update rechnet PBP die Punkte deiner Stellen einmal im Hintergrund neu. Bei Begriffen aus mehreren Wörtern können einzelne Stellen ein paar Punkte verlieren; die Reihenfolge deiner besten Treffer bleibt fast gleich.
+
+**Was sich für dich ändert**
+
+- Ehrlichere Punkte (#1325), Passungsanalyse mit dem ganzen Profil (#1390), Videos je Thema (#1418), ein Weg für die Stelle aus einer Anzeige und für Suchbegriff-Vorschläge (#1466, #1467), Größengrenze beim Sichern einer Anzeige (#1346), Herkunft bei jedem Aussortieren (#1288).
 
 ### Added
 
@@ -74,7 +91,53 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 
 - **Eine Zuordnungsliste:** `frontend/src/lib/videos.js` (`FOLGEN`, `THEMEN`, `SEITE_THEMA`, `REITER_THEMA`, `videoFuer`, `videoZuKarte`) ist die einzige Stelle mit YouTube-Adressen; Komponente `components/VideoVerweis.jsx`. Tests: `tests/test_v190_beta3_video_je_thema_1418.py` (eine Liste, jedes Thema mit Folge oder Playlist, Verweise an ihren Stellen, Schalter, gebautes Bundle), Browser-Test `tests/test_v190_beta3_video_je_thema_browser.py`, Node-Test `frontend/src/lib/videos.test.mjs` (eigener CI-Schritt).
 
-*Schema v52 (unverändert), 285 MCP-Werkzeuge.*
+*Schema v52 (unverändert), 285 MCP-Werkzeuge, 11995 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.9.0-beta.3.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.9.0-beta.3.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.9.0-beta.3 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.9.0-beta.3` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
 
 ---
 
