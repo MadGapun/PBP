@@ -2903,6 +2903,7 @@ def register(mcp, db, logger):
         kontakt_name: str = "",
         kontakt_email: str = "",
         kontakt_telefon: str = "",
+        dokument_id: str = "",
     ) -> dict:
         """Legt eine Stelle manuell an (z.B. von LinkedIn/XING via Claude-in-Chrome) (#160).
 
@@ -2944,12 +2945,28 @@ def register(mcp, db, logger):
                 mit der Stelle verknüpft (Anker #766).
             kontakt_email: E-Mail des Ansprechpartners.
             kontakt_telefon: Telefonnummer des Ansprechpartners.
+            dokument_id: Abgelegte Anzeige (Dokument), aus der die Stelle
+                stammt — hängt danach als Anker an ihr; ohne beschreibung
+                gilt ihr Text. Unbekannt oder schon verknüpft: nichts angelegt.
         """
-        return _stelle_uebernehmen(
+        dok = None
+        if str(dokument_id or "").strip():
+            # #1466: derselbe Weg wie im Dashboard (#1459) — Pruefung vorher, Verknuepfung danach.
+            from ..services import stelle_aus_dokument as _sad
+            pruefung = _sad.dokument_fuer_anlage(db, dokument_id)
+            if pruefung["status"] != "ok":
+                return {**pruefung, "fehler": pruefung["nachricht"]}
+            dok = pruefung["dokument"]
+            if not (beschreibung or "").strip():
+                beschreibung = dok.get("extracted_text") or ""
+        ergebnis = _stelle_uebernehmen(
             titel=titel, firma=firma, url=url, ort=ort,
             beschreibung=beschreibung, quelle=quelle, remote=remote,
             stellenart=stellenart, force=force, kontakt_name=kontakt_name,
             kontakt_email=kontakt_email, kontakt_telefon=kontakt_telefon)
+        if dok is not None:
+            ergebnis = _sad.nach_anlage_verknuepfen(db, dok, ergebnis)
+        return ergebnis
 
     def _stelle_uebernehmen(
         titel: str,

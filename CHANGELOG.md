@@ -66,6 +66,16 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 ### Technik
 
 - **Ein Profil-Vokabular (#1390):** `fit_analyse` (Chat und Dashboard) bekommt das ganze Profil (`criteria["_profil"]` statt `_profile_skills`) und fragt `Profilbegriffe.anzeigen_abgleich` (`services/profil_begriffe.py`), dieselbe Prüfung wie `skill_gap_analyse` und `lebenslauf_bewerten`. Neues Feld `profil_abgleich`; der Faktor „Kompetenzen-Match“ bleibt Rahmen. Tests: `tests/test_v190_beta3_fit_begriffe_1390.py` (Projekt, Stationstitel, Abkürzung beide Richtungen, Werkzeug Ende zu Ende; Gegenprobe rot).
+### Changed
+
+- **Stelle aus einer Anzeige auch im Chat (#1466):** Bittest du Claude, aus einer abgelegten Stellenanzeige eine Stelle anzulegen, hängt die Anzeige danach als Beleg an der Stelle — genau wie beim Knopf „Stelle anlegen“ im Dashboard. Ist das Dokument unbekannt, gehört es zu einem anderen Profil oder gibt es aus ihm schon eine Stelle, legt PBP nichts an und sagt warum.
+- **Suchbegriff-Vorschläge aus dem Stellenbestand (#1467):** Profilseite und Claude schlagen für denselben Bestand jetzt dieselben Begriffe in derselben Reihenfolge vor.
+
+### Technik
+
+- **#1466:** `stelle_manuell_anlegen` hat den Parameter `dokument_id`. Prüfung (`stelle_aus_dokument.dokument_fuer_anlage`) und Verknüpfung (`nach_anlage_verknuepfen`) stehen einmal im Dienst; das Dashboard (`POST /api/document/{id}/stelle-anlegen`) reicht das Dokument an das Werkzeug weiter, statt selbst zu verknüpfen. Ohne `beschreibung` gilt der Text der Anzeige.
+- **#1467:** Die Rechnung steht in `services/suchbegriff_vorschlag.aus_bestand`; `GET /api/keyword-suggestions` hat keine eigene Stoppwortliste und Zählung mehr (sie war gegenüber `neigung.STOPPWOERTER` nur um Wörter unter fünf Buchstaben und `m/w/d`-Formen länger, die der Wortfilter ohnehin nie liefert). Die Schwellen der Seite (`keine_jobs`, `zu_wenig_jobs` unter 20) bleiben in der Route.
+- Tests: `tests/test_v190_beta3_ein_weg_1466_1467.py` (dieselbe Anzeige über Werkzeug und REST, unbekanntes und fremdes Dokument, Dublette; Route und Werkzeug mit gleichem Bestand in beiden Datenquellen; Wächter). Gegenprobe: Verknüpfung im Werkzeug abgekoppelt, ein Weg der Vorschläge verändert — jeweils rot.
 - **Eine Zuordnungsliste:** `frontend/src/lib/videos.js` (`FOLGEN`, `THEMEN`, `SEITE_THEMA`, `REITER_THEMA`, `videoFuer`, `videoZuKarte`) ist die einzige Stelle mit YouTube-Adressen; Komponente `components/VideoVerweis.jsx`. Tests: `tests/test_v190_beta3_video_je_thema_1418.py` (eine Liste, jedes Thema mit Folge oder Playlist, Verweise an ihren Stellen, Schalter, gebautes Bundle), Browser-Test `tests/test_v190_beta3_video_je_thema_browser.py`, Node-Test `frontend/src/lib/videos.test.mjs` (eigener CI-Schritt).
 
 *Schema v52 (unverändert), 285 MCP-Werkzeuge.*

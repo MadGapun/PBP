@@ -162,6 +162,46 @@ def _werkzeuge(db: Any) -> dict:
     return eintrag[1]
 
 
+def dokument_fuer_anlage(db: Any, dokument_id: str) -> dict:
+    """Darf aus diesem Dokument eine Stelle werden? Schreibt nichts (#1466).
+
+    Gefragt von BEIDEN Wegen, bevor etwas angelegt wird: vom Werkzeug `stelle_manuell_anlegen(dokument_id=...)`
+    und von `anlegen` (Dashboard). Ein Dokument eines anderen Profils gilt als nicht vorhanden.
+    Rueckgabe: ``{"status": "ok", "dokument": {...}}`` oder ``nicht_gefunden`` / ``schon_angelegt`` mit Satz.
+    """
+    dok = _dokument(db, dokument_id) if str(dokument_id or "").strip() else None
+    if not dok:
+        return {"status": "nicht_gefunden", "dokument_id": str(dokument_id or ""),
+                "nachricht": "Das Dokument gibt es nicht (mehr) — oder es gehört zu einem anderen Profil. "
+                             "Es wurde nichts angelegt."}
+    vorhanden = _verknuepfte_stelle(db, dok)
+    if vorhanden:
+        return {"status": "schon_angelegt", "stelle": _stelle_kurz(vorhanden),
+                "nachricht": "Aus dieser Anzeige gibt es schon eine Stelle. Es wurde keine zweite angelegt."}
+    return {"status": "ok", "dokument": dok}
+
+
+def nach_anlage_verknuepfen(db: Any, dok: dict, ergebnis: dict) -> dict:
+    """Haengt das Dokument an die eben angelegte Stelle und traegt das ins Ergebnis ein (#1466, #1459).
+
+    Der EINE Schritt nach der Anlage fuer Werkzeug und Dashboard. Wurde nichts angelegt (Dublette, Sperrliste),
+    bleibt das Dokument unverknuepft, und das Ergebnis sagt es.
+    """
+    kurz = {"id": dok["id"], "dateiname": dok.get("filename") or ""}
+    if not (isinstance(ergebnis, dict) and ergebnis.get("status") == "angelegt" and ergebnis.get("hash")):
+        if isinstance(ergebnis, dict):
+            ergebnis["dokument"] = {**kurz, "verknuepft": False,
+                                    "hinweis": "Die Anzeige hängt an keiner Stelle, weil keine angelegt wurde."}
+        return ergebnis
+    _anker_setzen(db, dok["id"], ergebnis["hash"])
+    befund = _anker_befund(db, ergebnis["hash"])
+    ergebnis["anker"] = befund["anker"]
+    if befund.get("hat_anker") and ergebnis.pop("anker_warnung", None):
+        ergebnis["nachricht"] = (ergebnis.get("nachricht") or "").split(" ⚠ OHNE ANKER")[0]
+    ergebnis["dokument"] = {**kurz, "verknuepft": True}
+    return ergebnis
+
+
 def _anker_setzen(db: Any, dokument_id: str, job_hash: str) -> None:
     voll = db.resolve_job_hash(job_hash) or job_hash
     conn = db.connect()
@@ -180,27 +220,26 @@ def _anker_befund(db: Any, job_hash: str) -> dict:
 
 def anlegen(db: Any, dokument_id: str, *, titel: str, firma: str, ort: str = "", url: str = "",
             force: bool = False) -> dict:
-    """Legt die Stelle aus dem Dokument an (ueber `stelle_manuell_anlegen`) und haengt das Dokument als Anker an."""
-    dok = _dokument(db, dokument_id)
-    if not dok:
-        return {"status": "nicht_gefunden", "nachricht": "Das Dokument gibt es nicht (mehr)."}
-    vorhanden = _verknuepfte_stelle(db, dok)
-    if vorhanden:
-        return {"status": "schon_angelegt", "stelle": _stelle_kurz(vorhanden),
-                "nachricht": "Aus dieser Anzeige gibt es schon eine Stelle."}
+    """Legt die Stelle aus dem Dokument an und haengt das Dokument als Anker an.
+
+    #1466: angelegt UND verknuepft wird im Werkzeug `stelle_manuell_anlegen(dokument_id=...)` — derselbe Aufruf,
+    den Claude im Chat macht. Hier steht nur, was die Seite anders braucht (Pflichtfelder mit Satz, kurze Antwort).
+    """
+    pruefung = dokument_fuer_anlage(db, dokument_id)
+    if pruefung["status"] != "ok":
+        return pruefung
+    dok = pruefung["dokument"]
     titel, firma = _sauber(titel), _sauber(firma, 80)
     if not titel or not firma:
         return {"status": "fehlt", "fehlt": [k for k, v in (("titel", titel), ("firma", firma)) if not v],
                 "nachricht": "Titel und Firma braucht jede Stelle — trag sie ein, wo PBP sie nicht gefunden hat."}
     ergebnis = _werkzeuge(db)["stelle_manuell_anlegen"](
         titel=titel, firma=firma, url=(url or "").strip(), ort=_sauber(ort, 80),
-        beschreibung=dok.get("extracted_text") or "", quelle="manuell", force=bool(force))
+        quelle="manuell", force=bool(force), dokument_id=dok["id"])
     ergebnis = ergebnis if isinstance(ergebnis, dict) else {}
     if ergebnis.get("status") == "angelegt" and ergebnis.get("hash"):
-        _anker_setzen(db, dok["id"], ergebnis["hash"])
-        anker = _anker_befund(db, ergebnis["hash"])
         job = db.get_job(ergebnis["hash"]) or {"hash": ergebnis["hash"], "title": titel, "company": firma}
-        antwort = {"status": "angelegt", "stelle": _stelle_kurz(job), "anker": anker["anker"],
+        antwort = {"status": "angelegt", "stelle": _stelle_kurz(job), "anker": ergebnis.get("anker") or [],
                    "nachricht": f"Stelle „{titel}“ bei {firma} angelegt. Die Anzeige hängt als Beleg an ihr."}
         for feld in ("warnung", "aussortierte_dublette", "repost_verdacht", "bewerbung_vorher",
                      "laufende_bewerbung_verdacht", "vermittler_bewerbung"):
