@@ -5423,8 +5423,9 @@ def register(mcp, db, logger):
         # Enrich criteria with profile skills and salary preferences for better fit analysis
         profile = db.get_profile()
         if profile:
-            skills = profile.get("skills", [])
-            criteria["_profile_skills"] = [s.get("name", "").lower() for s in skills if s.get("name")]
+            # #1390 (1.9.0-beta.3): das ganze Profil, abgeglichen ueber
+            # `Profilbegriffe` (Stationen, Projekte, Abkuerzungen).
+            criteria["_profil"] = profile
             # #305: Education für Hochschulabschluss-Erkennung
             criteria["_profile_education"] = profile.get("education", [])
             # v1.7.118 (#1055): hier stand eine UEBERSCHREIBUNG. Die

@@ -4294,16 +4294,27 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
     if job.get("employment_type") == "freelance" and not job.get("salary_info"):
         risks.append("Freelance ohne Tagessatz-Angabe")
 
-    # Skill matching from profile
-    profile_skills = criteria.get("_profile_skills", [])
-    if profile_skills:
-        skill_hits = [s for s in profile_skills if s in text]
-        skill_miss = [s for s in profile_skills if s not in text and len(s) > 2]
-        if skill_hits:
-            factors[f"Kompetenzen-Match ({len(skill_hits)} Skills)"] = len(skill_hits)
-            total += len(skill_hits)
-        if len(skill_miss) > len(skill_hits) and skill_miss:
-            risks.append(f"Wenige deiner Kompetenzen erwähnt ({len(skill_hits)}/{len(skill_hits)+len(skill_miss)})")
+    # #1390 (1.9.0-beta.3, Entscheidung des Inhabers 09.12.2026): der
+    # Abgleich mit dem Profil laeuft ueber `Profilbegriffe`, dieselbe
+    # Pruefung wie `skill_gap_analyse` und `lebenslauf_bewerten`. Bis
+    # beta.2 standen hier nur die NAMEN der Kompetenzen als Teilstring im
+    # Anzeigentext - ein Begriff, der nur in einem Projekt oder im Titel
+    # einer Station stand, oder "AV" gegen "Arbeitsvorbereitung", galt
+    # als nicht vorhanden. Der Faktor ist Rahmen/Information (punkte.
+    # FACH_PRAEFIXE), er geht nicht in die Punkte und nicht in den Verdict.
+    profil_abgleich = None
+    if criteria.get("_profil"):
+        from ..services.profil_begriffe import Profilbegriffe
+        profil_abgleich = Profilbegriffe(criteria["_profil"]).anzeigen_abgleich(
+            _desc, job.get("title") or "")
+        _belegt = profil_abgleich["belegt"]
+        _offen = profil_abgleich["nicht_gefunden"]
+        if _belegt:
+            factors[f"Kompetenzen-Match ({len(_belegt)} Begriffe im Profil belegt)"] = len(_belegt)
+        if len(_offen) > len(_belegt):
+            risks.append(
+                f"Wenige Begriffe der Anzeige in deinem Profil gefunden "
+                f"({len(_belegt)}/{len(_belegt) + len(_offen)})")
 
     # v1.7.35 (#972): Die automatische Hochschulabschluss-Pruefung ist
     # ERSATZLOS entfernt — Risiko-Hinweis, Malus und Feld.
@@ -4530,6 +4541,15 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
         # Zeichen; darunter behandeln wir den Score als nicht belastbar.
         "beschreibung_kurz": 50 <= len(desc.strip()) < 400,
     }
+    if profil_abgleich is not None:
+        # #1390: welche Begriffe der Anzeige im Profil stehen (Kompetenzen,
+        # Stationen samt Titel/Aufgaben/Erfolgen, Projekte, Abkuerzungen in
+        # beide Richtungen). "nicht_gefunden" heisst: im Profiltext nicht
+        # gefunden - nicht "kann der Mensch nicht".
+        _ergebnis["profil_abgleich"] = {
+            "im_profil_belegt": profil_abgleich["belegt"],
+            "im_profil_nicht_gefunden": profil_abgleich["nicht_gefunden"],
+        }
     if _kein_muss_tor:
         # Die Empfehlung muss der Zahl folgen — sonst steht ein
         # freundliches Urteil ueber einer Null. Das gilt in BEIDEN

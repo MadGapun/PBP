@@ -3105,8 +3105,8 @@ def api_fit_analyse(job_hash: str):
     # #305: Education + Skills für Hochschulabschluss-Erkennung
     profile = _db.get_profile()
     if profile:
-        skills = profile.get("skills", [])
-        criteria["_profile_skills"] = [s.get("name", "").lower() for s in skills if s.get("name")]
+        # #1390 (1.9.0-beta.3): das ganze Profil, wie der MCP-Weg.
+        criteria["_profil"] = profile
         criteria["_profile_education"] = profile.get("education", [])
     # v1.7.62 (#1008 Befund 3): Hochschulabschluss-Malus entfernt —
     # er wurde geschrieben und nirgends gelesen (#972, #993, #1000).
