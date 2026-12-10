@@ -5005,7 +5005,8 @@ def register(mcp, db, logger):
                 # Auto-aussortieren
                 if auto_aussortieren and health and health.should_dismiss:
                     try:
-                        db.dismiss_job(h, "veraltet_url")
+                        # #1288: wie die beiden anderen veraltet_url-Wege
+                        db.dismiss_job(h, "veraltet_url", herkunft="automatik")
                         aussortiert += 1
                         detail["aussortiert"] = True
                     except Exception as exc:

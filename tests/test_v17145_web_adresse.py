@@ -96,7 +96,7 @@ def test_snapshot_laedt_weiterhin_normale_adressen(umgebung, monkeypatch):
         def __exit__(self, *a):
             return False
 
-        def read(self):
+        def read(self, n=-1):
             return ("<html><body><article>" + "Aufgaben und Anforderungen. " * 12
                     + "</article></body></html>").encode("utf-8")
 

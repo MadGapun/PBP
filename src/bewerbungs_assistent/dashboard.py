@@ -2999,7 +2999,8 @@ async def api_dismiss_job(request: Request):
     for neu in pruefung["unbekannt"]:
         _db.add_dismiss_reason(neu)
     reasons = pruefung["gruende"] + pruefung["unbekannt"]
-    erg = _aus.aussortieren(_db, data["hash"], reasons)
+    # #1288: das Dashboard ist der Mensch selbst.
+    erg = _aus.aussortieren(_db, data["hash"], reasons, herkunft="ich")
     return {"status": "ok", "lerneffekt": erg["lerneffekt_text"],
             "hinweise": erg["hints"]}
 
@@ -3606,6 +3607,11 @@ async def api_update_event_date(app_id: str, event_id: int, request: Request):
     return result
 
 
+#: Groesste Seite, die "Beschreibung sichern" liest (#1346). Eine Stellenanzeige
+#: ist selten groesser als einige hundert KB; die Grenze schuetzt den Speicher.
+SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024
+
+
 @app.post("/api/applications/{app_id}/snapshot")
 async def api_snapshot_description(app_id: str, request: Request):
     """Fetch job description from URL and save as snapshot (#124).
@@ -3630,18 +3636,44 @@ async def api_snapshot_description(app_id: str, request: Request):
     import urllib.request
     import re
 
+    class _ZuGross(Exception):
+        pass
+
     def _laden() -> str:
         req = urllib.request.Request(url, headers={
             "User-Agent": "Mozilla/5.0 (compatible; PBP/1.0)",
             "Accept": "text/html,application/xhtml+xml",
         })
         with urllib.request.urlopen(req, timeout=15) as resp:
-            return resp.read().decode("utf-8", errors="replace")
+            # #1346: Groessengrenze wie bei den anderen Abrufen von aussen
+            # (services/auto_update/quelle.py, services/api_backend.py):
+            # angekuendigte Laenge pruefen, dann hoechstens Grenze + 1 Byte
+            # lesen. Ohne Grenze las eine riesige Seite alles in den Speicher.
+            kopf = getattr(resp, "headers", None)
+            roh_laenge = kopf.get("Content-Length") if kopf is not None else None
+            try:
+                angekuendigt = int(roh_laenge) if roh_laenge is not None else None
+            except (TypeError, ValueError):
+                angekuendigt = None
+            if angekuendigt is not None and angekuendigt > SNAPSHOT_MAX_BYTES:
+                raise _ZuGross()
+            roh = resp.read(SNAPSHOT_MAX_BYTES + 1)
+            if len(roh) > SNAPSHOT_MAX_BYTES:
+                raise _ZuGross()
+            return roh.decode("utf-8", errors="replace")
 
     try:
         # v1.7.147 (#1143): bis zu 15 s Warten auf eine fremde Seite gehoeren
         # nicht auf die Ereignisschleife.
         html = await run_in_threadpool(_laden)
+    except _ZuGross:
+        return JSONResponse(
+            {"error": (f"Die Seite ist größer als {SNAPSHOT_MAX_BYTES // (1024 * 1024)} MB und wurde "
+                       "nicht übernommen. Kopiere den Text der Stellenanzeige stattdessen von Hand "
+                       "in die Bewerbung."),
+             "grund": "zu_gross"},
+            status_code=413,
+        )
     except Exception as e:
         return JSONResponse(
             {"error": f"URL konnte nicht geladen werden: {str(e)}"},
