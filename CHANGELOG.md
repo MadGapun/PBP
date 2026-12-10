@@ -42,10 +42,10 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
-## [1.9.0-beta.3] - in Arbeit — Vorabversion
+## Kommt mit 1.9.0-beta.3 (in Arbeit, noch nicht veröffentlicht)
 
-> **Noch nicht veröffentlicht.** Dieser Abschnitt sammelt, was in Beta 3 kommt; Datum, Anwender-Block und Installationsanleitung
-> folgen mit dem Release.
+> Dieser Abschnitt sammelt, was in Beta 3 kommt. Mit dem Release wird er zum Eintrag `## [1.9.0-beta.3] - <Datum>` mit
+> Anwender-Block und Installationsanleitung (die Überschrift ohne eckige Klammern hält Release-Prüfung und Update-Hinweis bis dahin auf Beta 2).
 
 ### Added
 
