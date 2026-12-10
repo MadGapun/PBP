@@ -179,7 +179,18 @@ def test_karte_steht_vor_dem_datenschutz_und_zeigt_die_antwort(browser, server, 
         # Auf beide Ueberschriften warten, nicht auf Zeit: unter Last stand der Datenschutz-Block noch nicht da.
         expect(reiter.locator("h2, h3", has_text="Wie viel Claude sehen soll").first).to_be_visible(timeout=15000)
         expect(reiter.locator("h2, h3", has_text="Was Claude bearbeiten darf").first).to_be_visible(timeout=15000)
-        ueberschriften = reiter.locator("h2, h3").all_inner_texts()
+        # Reihenfolge im DOM lesen, bis beide Ueberschriften in derselben Lesung stehen:
+        # die Karte kann zwischen Sichtbarkeitspruefung und Lesen neu zeichnen (CI-Fund 10.12.2026).
+        ueberschriften = page.wait_for_function(
+            """() => {
+                const t = [...document.querySelectorAll('[data-reiter-claude] h2, [data-reiter-claude] h3')]
+                    .map(e => e.textContent || '');
+                const da = t.some(x => x.includes('Wie viel Claude sehen soll'))
+                    && t.some(x => x.includes('Was Claude bearbeiten darf'));
+                return da ? t : null;
+            }""",
+            timeout=15000,
+        ).json_value()
         i_umfang = next(i for i, t in enumerate(ueberschriften) if "Wie viel Claude sehen soll" in t)
         i_schutz = next(i for i, t in enumerate(ueberschriften) if "Was Claude bearbeiten darf" in t)
         assert i_umfang < i_schutz

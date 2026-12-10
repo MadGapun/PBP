@@ -2945,9 +2945,8 @@ def register(mcp, db, logger):
                 mit der Stelle verknüpft (Anker #766).
             kontakt_email: E-Mail des Ansprechpartners.
             kontakt_telefon: Telefonnummer des Ansprechpartners.
-            dokument_id: Abgelegte Anzeige (Dokument), aus der die Stelle
-                stammt — hängt danach als Anker an ihr; ohne beschreibung
-                gilt ihr Text. Unbekannt oder schon verknüpft: nichts angelegt.
+            dokument_id: Abgelegte Anzeige; hängt danach an der Stelle,
+                ohne beschreibung gilt ihr Text. Schon verknüpft: nichts angelegt.
         """
         dok = None
         if str(dokument_id or "").strip():
