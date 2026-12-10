@@ -46,9 +46,10 @@ def test_940_mehrwort_split_qualifiziert_nicht_mehr():
             "Data Governance und das Management der Reporting-Strecke.")
     stelle = _stelle("Senior Manager Data Analytics (w/m/d)", text)
 
-    # Der alte Matcher haelt es weiterhin fuer einen Treffer ...
-    assert _fuzzy_keyword_match("Engineering Data Management", text)
-    # ... das Tor nicht mehr.
+    # Seit #1325 haelt auch der PLUS-Matcher verstreute Woerter nicht mehr
+    # fuer einen Treffer (vorher: Mehrwort-Split) ...
+    assert not _fuzzy_keyword_match("Engineering Data Management", text)
+    # ... und das Tor ebenso nicht.
     assert not _muss_tor_match("Engineering Data Management", text)
     assert calculate_score(stelle, KRITERIEN) == 0
     assert stelle.get("_ko_kein_muss") is True

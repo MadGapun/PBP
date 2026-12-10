@@ -358,10 +358,10 @@ def _im_text(begriff: str, text: str) -> bool:
     das Scoring nie bestraft — oder umgekehrt (#963).
     """
     try:
-        from ..job_scraper import _strict_keyword_match
+        from ..job_scraper import _minus_keyword_match
     except ImportError:  # pragma: no cover
         return _umschrift(begriff) in _umschrift(text)
-    return bool(_strict_keyword_match(begriff, text or ""))
+    return bool(_minus_keyword_match(begriff, text or ""))
 
 
 def _verworfen(db) -> dict:
@@ -465,7 +465,7 @@ def abgleich(db, mindest_level: int = MIN_LEVEL_VORSCHLAG) -> dict:
     #     Begriffsgruppierung (#1012).
     # (b) Der MINUS-Begriff steht in einer Stelle, auf die sich der
     #     Mensch SELBST beworben hat — gemessen mit derselben Regel, die
-    #     ihn im Score bestraft (`_strict_keyword_match`, #755). Ein
+    #     ihn im Score bestraft (`_minus_keyword_match`, #755/#1325). Ein
     #     Begriff, den man abwertet und fuer den man sich bewirbt, ist
     #     ein Widerspruch, egal wie er zum Profil steht.
     #

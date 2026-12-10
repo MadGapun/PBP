@@ -37,7 +37,9 @@ logger = logging.getLogger(__name__)
 #: Stand der Bewertungslogik. Hochzaehlen bei jeder Aenderung, die gespeicherte
 #: Punkte veraendert (Treffer, Gewichte, Deckel, Abzuege). Verlauf:
 #:   1 - 1.9.0: erste Marke; enthaelt #1287 (Pflichtbegriffe nur zusammenhaengend).
-BEWERTUNG_STAND = 1
+#:   2 - 1.9.0-beta.3: #1325 - PLUS-Mehrwortbegriffe nur zusammenhaengend (Zusammenschreibung
+#:       und Beugung toleriert), MINUS-Begriffe treffen auch gebeugt.
+BEWERTUNG_STAND = 2
 
 SETTING = "bewertung_stand"
 JOB_TYP = "punkte_nachrechnen"
