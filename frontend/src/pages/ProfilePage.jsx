@@ -27,6 +27,7 @@ import MitClaude from "@/components/MitClaude";
 import StandortKarte from "@/components/StandortKarte";
 import FahrstreckeHaken from "@/components/FahrstreckeHaken";
 import ZuerstProfil from "@/components/ZuerstProfil";
+import VideoVerweis from "@/components/VideoVerweis";
 import { OffeneEinschaetzungenHinweis, StufeOffenMarke } from "@/components/SkillEinschaetzung";
 import { analyzeUploadedDocuments, createFileSignature, uploadDocumentFile } from "@/document-upload";
 import { extractDroppedFiles } from "@/file-drop";
@@ -1323,6 +1324,8 @@ export default function ProfilePage({ bereich = "profil" }) {
       {/* beta.35: h1 sr-only — Top-Bar zeigt Breadcrumb */}
       <h1 className="sr-only">{zeigeSuche ? "Suche & Bewertung" : "Profil"}</h1>
       <OnboardingHintBanner tab={zeigeSuche ? "suche" : "profil"} />
+      {/* #1418 Stufe 3 */}
+      <VideoVerweis thema={zeigeSuche ? "stellensuche" : "profil"} zeile className="mb-3" />
       {zeigeProfil && (
       <div className="mb-6 flex items-center justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={() => navigateTo("einstellungen", { tab: "datenschutz" })}>

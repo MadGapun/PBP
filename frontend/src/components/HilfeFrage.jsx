@@ -9,14 +9,16 @@
 //
 // Kopiert wird ueber `copyPrompt` (App-Kontext, G72), gesprungen ueber `onOeffnen` (navigateTo der App).
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2, Search } from "lucide-react";
+import { ExternalLink, Loader2, PlayCircle, Search } from "lucide-react";
 
 import { api, postJson } from "@/api";
 import MitClaude from "@/components/MitClaude";
+import VideoVerweis, { useErklaertexteSichtbar } from "@/components/VideoVerweis";
 import { SETTINGS_REITER } from "@/lib/einstellungenReiter";
 import {
   BEISPIELFRAGEN, aktionen, bereinigeFrage, claudeVorsatz, hatKarten, kannFragen, kiAnzeige, kiOffen, kopfzeile, satzFuerClaude, verlaufMit, vorigeFrage,
 } from "@/lib/hilfeFrage";
+import { videoZuKarte } from "@/lib/videos";
 import { sichereAdresse } from "@/lib/webAdresse";
 import { PAGE_IDS } from "@/utils";
 
@@ -26,12 +28,15 @@ const POLL_HOECHSTENS_MS = 150 * 1000;
 
 function Karte({ karte, kompakt, onOeffnen, copyPrompt }) {
   const wege = aktionen(karte, PAGE_IDS, REITER_IDS);
+  // #1418 Stufe 3: das Video zum Thema der Karte (nach ihrem Sprungziel) aus der einen Liste; folgt dem Schalter „Erklärtexte zeigen“.
+  const erklaertexte = useErklaertexteSichtbar();
+  const video = erklaertexte ? videoZuKarte(karte) : null;
   return (
     <div className={`glass-card rounded-lg ${kompakt ? "p-2" : "p-3"}`} data-hilfe-karte={karte.id}>
       <h4 className={`font-medium text-ink ${kompakt ? "text-xs" : "text-[13px]"}`}>{karte.titel}</h4>
       <p className={`mt-0.5 whitespace-pre-line text-muted ${kompakt ? "line-clamp-4 text-xs" : "text-[12.5px]"}`}>{karte.kurz}</p>
       <p className="mt-1 text-xs text-muted" data-hilfe-quelle>{karte.quelle}</p>
-      {wege.length > 0 && (
+      {(wege.length > 0 || video) && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {wege.map((w) => {
             if (w.art === "oeffnen") {
@@ -58,6 +63,13 @@ function Karte({ karte, kompakt, onOeffnen, copyPrompt }) {
               </button>
             );
           })}
+          {video && (
+            <a href={sichereAdresse(video.url)} target="_blank" rel="noopener noreferrer" title={video.hinweis} data-hilfe-aktion="video"
+              data-video-verweis={video.thema || ""} data-video-folge={video.folge ?? "playlist"}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/[0.05] px-2.5 py-1 text-[12px] text-sky transition-colors hover:bg-white/[0.09]">
+              <PlayCircle size={11} aria-hidden="true" /> {video.folge ? `Video: Folge ${video.folge}` : "Videos"}
+            </a>
+          )}
         </div>
       )}
     </div>
@@ -249,6 +261,7 @@ export default function HilfeFrage({ onOeffnen, copyPrompt, onToast }) {
           zeige dir, wo es steht.
         </p>
         <p className="mt-1 text-[12px]">Deine Frage wird nicht gespeichert.</p>
+        <VideoVerweis thema="helfer" className="mt-1" />
       </div>
       <HilfeEingabe hilfe={hilfe} />
       <HilfeVerlauf verlauf={hilfe.verlauf} onOeffnen={onOeffnen} copyPrompt={copyPrompt} />

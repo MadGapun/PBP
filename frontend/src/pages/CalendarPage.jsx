@@ -7,6 +7,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { api, apiUrl, deleteRequest, postJson, putJson } from "@/api";
 import { useApp } from "@/app-context";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
+import VideoVerweis from "@/components/VideoVerweis";
 import WegLeiste from "@/components/WegLeiste";
 import { terminLeiste } from "@/lib/wegleiste";
 import { ClaudeSymbol } from "@/components/MitClaude";
@@ -562,6 +563,8 @@ export default function CalendarPage() {
         ) : null}
       </p>
       <OnboardingHintBanner tab="kalender" />
+      {/* #1418 Stufe 3: Termine gehören zum Bewerbungsalltag */}
+      <VideoVerweis thema="alltag" zeile className="mb-3" />
       <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {/* Navigation arrows + label */}

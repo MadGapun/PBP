@@ -13,8 +13,9 @@ def _lesen(p: Path) -> str:
 
 def test_ein_ziel_und_es_ist_die_playlist():
     js = _lesen(FRONTEND / "lib" / "videos.js")
-    ziele = re.findall(r'VIDEOS_ZIEL = "([^"]+)"', js)
-    assert ziele == ["https://www.youtube.com/playlist?list=PLVHo3hIz-Rj4"]
+    # Stufe 3 (#1418, beta.3): das Ziel des Hilfe-Menues ist die Playlist der einen Zuordnungsliste
+    assert re.findall(r'PLAYLIST = "([^"]+)"', js) == ["https://www.youtube.com/playlist?list=PLVHo3hIz-Rj4"]
+    assert "export const VIDEOS_ZIEL = PLAYLIST;" in js
 
 
 def test_hilfe_menue_fuehrt_mit_einem_klick_zu_den_videos():
@@ -39,7 +40,8 @@ def test_jeder_video_verweis_stammt_aus_der_einen_liste_und_nichts_ruft_youtube_
             for p in wurzel.rglob(m):
                 if "node_modules" in p.parts or "static" in p.parts:
                     continue
-                if p == FRONTEND / "lib" / "videos.js":
+                # die Liste selbst und ihr Node-Test (Stufe 3, #1418)
+                if p in (FRONTEND / "lib" / "videos.js", FRONTEND / "lib" / "videos.test.mjs"):
                     continue
                 if re.search(r"youtube\.com|youtu\.be|ytimg|youtube-nocookie", _lesen(p), re.I):
                     treffer.append(str(p.relative_to(ROOT)))
@@ -54,7 +56,9 @@ def test_faq_nennt_die_videos():
     assert "Hilfe & Support › Videos" in js
 
 
-def test_videos_js_hat_genau_eine_youtube_adresse_und_ruft_nichts_ab():
+def test_videos_js_ruft_nichts_ab():
+    # Stufe 3 (#1418, beta.3): videos.js traegt jetzt die Playlist UND die Folgen; die Liste pruefen
+    # tests/test_v190_beta3_video_je_thema_1418.py und frontend/src/lib/videos.test.mjs.
     js = _lesen(FRONTEND / "lib" / "videos.js")
-    assert len(re.findall(r"youtube\.com|youtu\.be", js)) == 1
+    assert len(re.findall(r"youtube\.com", js)) == 1, "genau eine Playlist-Adresse"
     assert "fetch(" not in js and "<iframe" not in js

@@ -17,6 +17,7 @@ import { postJson } from "@/api";
 import { useApp } from "@/app-context";
 import { Badge, Button, Card, Field, LoadingPanel, SectionHeading, SelectInput, TextInput } from "@/components/ui";
 import ErklaerText from "@/components/ErklaerText";
+import VideoVerweis from "@/components/VideoVerweis";
 import MitClaude from "@/components/MitClaude";
 import {
   INSTALLER_AUFRAEUMEN, NEUSTART_SCHRITTE, STUFEN, VORAB_SCHRITTE, vorabErklaerung,
@@ -256,6 +257,8 @@ export default function UpdatesTab() {
               Nichts startet von selbst neu; die neue Version gilt nach dem nächsten Neustart.
             </span>
           </p>
+          {/* #1418 Stufe 3: Installation und Updates */}
+          <VideoVerweis thema="installation" immer zeile className="mt-2" />
         </ErklaerText>
       </Card>
 

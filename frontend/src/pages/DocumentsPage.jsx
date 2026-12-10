@@ -5,6 +5,7 @@ import { api, apiUrl, deleteRequest, postJson, putJson } from "@/api";
 import { useApp } from "@/app-context";
 import EmailListe from "@/components/EmailListe";
 import MitClaude, { ClaudeSymbol } from "@/components/MitClaude";
+import VideoVerweis from "@/components/VideoVerweis";
 import WegLeiste from "@/components/WegLeiste";
 import { analyzeUploadedDocuments, createFileSignature, uploadDocumentFile } from "@/document-upload";
 import { ocrHinweise } from "@/lib/uploadHinweis";
@@ -301,6 +302,8 @@ export default function DocumentsPage() {
       {/* beta.35: PageHeader entfaellt — Top-Bar zeigt Breadcrumb-Pfad */}
       <h1 className="sr-only">Dokumente</h1>
       <p className="text-xs text-muted mb-3">{data.total} Dokumente</p>
+      {/* #1418 Stufe 3: noch keine eigene Folge, der Verweis führt zur Playlist */}
+      <VideoVerweis thema="dokumente" zeile className="-mt-2 mb-3" />
 
       {/* Upload area */}
       <Card className="mb-4 rounded-xl">

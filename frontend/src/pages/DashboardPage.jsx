@@ -53,6 +53,7 @@ import { hinweisFuer } from "@/lib/hinweisZone";
 import { vorabNeu } from "@/lib/autoUpdate";
 import { neueLinieHinweis } from "@/lib/updateStand";
 import ErklaerText from "@/components/ErklaerText";
+import VideoVerweis from "@/components/VideoVerweis";
 import OffenBlock from "@/components/OffenBlock";
 import StellenZuPruefen from "@/components/StellenZuPruefen";
 import SchnellzugriffKarten from "@/components/SchnellzugriffKarten";
@@ -399,6 +400,8 @@ export default function DashboardPage() {
                     <li><strong className="text-ink">Claude Desktop</strong>: das Gespräch und die Texte — Profil erfassen, Anschreiben, Vorbereitung.</li>
                     <li><strong className="text-ink">Die Verbindung</strong>: Knöpfe mit „… mit Claude“ legen einen Text in die Zwischenablage. In Claude mit Strg+V einfügen und abschicken — auf den genauen Wortlaut kommt es nicht an.</li>
                   </ul>
+                  {/* #1418 Stufe 3: im Erklärtext, folgt also dessen Auf und Zu */}
+                  <VideoVerweis thema="einfuehrung" immer zeile className="mt-2" />
                 </ErklaerText>
                 {/* G18 (#749): Erster-Start-Verbindungscheck — der frisch
                     installierte User sieht SOFORT, ob Claude Desktop mit PBP

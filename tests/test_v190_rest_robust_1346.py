@@ -160,6 +160,21 @@ def _schreibende_routen(app):
     return routen
 
 
+def _hintergrund_sicherung_abwarten(grenze_s: float = 60.0) -> None:
+    """POST /api/sicherungen startet eine Sicherung im Hintergrund-Thread. Deren Transaktion ist
+    gewollt und kein Ueberbleibsel der Route; auf langsamen Runnern dauerte sie laenger als die
+    2 s der Sperrprobe (CI 10.12.2026: zwei falsche Befunde an /api/sicherungen). Erst nach ihrem
+    Ende pruefen; das verhindert auch ein db.close() bei laufendem Thread (Exit 139)."""
+    from bewerbungs_assistent.services import sicherung as _sicherung
+    ende = time.monotonic() + grenze_s
+    while time.monotonic() < ende:
+        if _sicherung._LAUF.acquire(blocking=False):
+            _sicherung._LAUF.release()
+            return
+        time.sleep(0.05)
+    raise AssertionError("Hintergrund-Sicherung nach 60 s nicht fertig")
+
+
 def probelauf(dashboard, db, ids):
     """Ruft jede schreibende Route mit kaputten Eingaben auf. Ergebnis: (Aufrufe, Liste der Befunde)."""
     from fastapi.testclient import TestClient
@@ -174,6 +189,7 @@ def probelauf(dashboard, db, ids):
                 aufrufe += 1
                 kopf = {"content-type": "application/json"} if roh is not None else {}
                 antwort = client.request(methode, url, content=roh, headers=kopf)
+                _hintergrund_sicherung_abwarten()
                 if antwort.status_code >= 500:
                     befunde.append(f"{methode} {path} {roh!r:.60} -> {antwort.status_code}")
                 elif not _schreib_sperre_frei(db.db_path, db):
