@@ -137,11 +137,11 @@ def test_verweise_stehen_an_ihren_stellen():
 def test_ein_verweis_ist_ein_gewoehnlicher_link():
     comp = _lesen(FRONTEND / "components" / "VideoVerweis.jsx")
     anker = comp.split("<a", 1)[1].split(">", 1)[0]
-    assert "href={video.url}" in anker and 'target="_blank"' in anker and 'rel="noopener noreferrer"' in anker
+    assert "href={sichereAdresse(video.url)}" in anker and 'target="_blank"' in anker and 'rel="noopener noreferrer"' in anker
     frag = _lesen(FRONTEND / "components" / "HilfeFrage.jsx")
     video_a = frag.split('data-hilfe-aktion="video"', 1)
     a = video_a[0].rsplit("<a", 1)[1] + video_a[1].split(">", 1)[0]
-    assert "href={video.url}" in a and 'target="_blank"' in a and 'rel="noopener noreferrer"' in a
+    assert "href={sichereAdresse(video.url)}" in a and 'target="_blank"' in a and 'rel="noopener noreferrer"' in a
     for p in (VIDEOS, FRONTEND / "components" / "VideoVerweis.jsx"):
         text = _lesen(p)
         assert "<iframe" not in text and "fetch(" not in text and "<img" not in text and "<video" not in text

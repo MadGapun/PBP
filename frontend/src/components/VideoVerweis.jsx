@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 
 import { EREIGNIS, leseAlle } from "@/lib/erklaertexte";
 import { videoFuer } from "@/lib/videos";
+import { sichereAdresse } from "@/lib/webAdresse";
 import { cn } from "@/utils";
 
 export function useErklaertexteSichtbar() {
@@ -28,7 +29,7 @@ export function VideoLink({ video, className }) {
   if (!video) return null;
   return (
     <a
-      href={video.url}
+      href={sichereAdresse(video.url)}
       target="_blank"
       rel="noopener noreferrer"
       title={video.hinweis}

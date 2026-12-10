@@ -64,7 +64,7 @@ function Karte({ karte, kompakt, onOeffnen, copyPrompt }) {
             );
           })}
           {video && (
-            <a href={video.url} target="_blank" rel="noopener noreferrer" title={video.hinweis} data-hilfe-aktion="video"
+            <a href={sichereAdresse(video.url)} target="_blank" rel="noopener noreferrer" title={video.hinweis} data-hilfe-aktion="video"
               data-video-verweis={video.thema || ""} data-video-folge={video.folge ?? "playlist"}
               className="inline-flex items-center gap-1 rounded-lg bg-white/[0.05] px-2.5 py-1 text-[12px] text-sky transition-colors hover:bg-white/[0.09]">
               <PlayCircle size={11} aria-hidden="true" /> {video.folge ? `Video: Folge ${video.folge}` : "Videos"}
