@@ -33,6 +33,7 @@ import { anschlussNachSichten } from "@/lib/schrittLeiste";
 import StellenHinweise from "@/components/StellenHinweise";
 import ZuerstProfil, { ZUERST_PROFIL_STATUS } from "@/components/ZuerstProfil";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
+import VideoVerweis from "@/components/VideoVerweis";
 import { buildAnnualSalaryMetrics, gehaltsKacheln, grundlagenText } from "@/lib/gehaltsKennzahl";
 import { stellenDaten } from "@/lib/stellenDaten";
 import { SCORE_BEDEUTUNG, punkteText, scoreText, scoreWert } from "@/lib/score";
@@ -1551,6 +1552,8 @@ export default function JobsPage() {
       {/* v1.7.0-beta.29 (#594 Stufe 4): Adaptive UI-Hints */}
       <OnboardingHintBanner tab="stellen" />
       <AdaptiveHintBanner page="stellen" />
+      {/* #1418 Stufe 3: lohnt sich die Stelle? */}
+      <VideoVerweis thema="bewertung" zeile className="mb-3" />
       {/* Progress bar during job search (#210, #400) */}
       {searchJob.running && (
         <div className="mb-4 rounded-lg border border-sky/20 bg-sky/5 p-4">
@@ -2470,6 +2473,8 @@ export default function JobsPage() {
                   <Button variant="ghost" onClick={() => copyPrompt("/jobsuche_workflow")} data-leer-claude>
                     <MitClaude>Jobsuche</MitClaude>
                   </Button>
+                  {/* #1418 Stufe 3: leere Stellenliste -> Stellen suchen */}
+                  <VideoVerweis thema="stellensuche" zeile className="basis-full text-center" />
                 </div>
               ) : (
                 // #1368 E5: auch die leere Ansicht "Aussortiert" fuehrt zurueck

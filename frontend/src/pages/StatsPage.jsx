@@ -21,6 +21,7 @@ import { grundText, quelleText } from "@/lib/anzeige";
 import { anteilText, farben, phasenImVerlauf, phasenSumme, prozent, rangliste, zahl } from "@/lib/diagramm";
 import KostenBlock from "@/components/KostenBlock";
 import MitClaude from "@/components/MitClaude";
+import VideoVerweis from "@/components/VideoVerweis";
 import StatistikKern from "@/components/StatistikKern";
 import {
   Badge,
@@ -539,6 +540,8 @@ export default function StatsPage() {
     >
       {/* beta.35: h1 sr-only — Top-Bar zeigt Breadcrumb */}
       <h1 className="sr-only">Statistiken</h1>
+      {/* #1418 Stufe 3: Nachweis fürs Amt, Kosten, Statistik */}
+      <VideoVerweis thema="nachweis" zeile className="mb-3" />
       <div className="mb-6 flex flex-wrap items-baseline justify-end gap-4">
         <div className="flex flex-wrap items-center gap-2">
           {/* Zeitraum (time range) */}

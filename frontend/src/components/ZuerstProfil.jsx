@@ -16,6 +16,7 @@
 import { Upload } from "lucide-react";
 
 import { Button, EmptyState } from "@/components/ui";
+import VideoVerweis from "@/components/VideoVerweis";
 import { useApp } from "@/app-context";
 import { STARTSATZ } from "@/lib/startsatz";
 
@@ -42,6 +43,8 @@ export default function ZuerstProfil({ bereich }) {
             <p className="max-w-sm text-xs text-muted">
               Ohne Lebenslauf geht es auch: in Claude „{STARTSATZ}“ sagen.
             </p>
+            {/* #1418 Stufe 3: erster Start, Profil einrichten */}
+            <VideoVerweis thema="profil" />
           </div>
         }
       />

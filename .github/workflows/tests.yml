@@ -302,6 +302,10 @@ jobs:
         # Projekt-Wiki, eine verworfene Kurzantwort zeigt nichts, die Eingabe der Seitenleiste nur bei laufender lokaler KI.
         run: node frontend/src/lib/hilfeFrage.test.mjs
 
+      - name: Videos je Thema - eine Liste, Folge oder Playlist (Node)
+        # v1.9 (#1418 Stufe 3): jedes Thema hat eine Folge oder den Rueckfall auf die Playlist; "Frag mich" ordnet Karten nach ihrem Ziel zu.
+        run: node frontend/src/lib/videos.test.mjs
+
       - name: Elwosa-Strom - was ist neu (Node)
         # v1.8 (#1256 F58): neu ist, was eine groessere Kennung traegt als die zuletzt gesehene - nicht, was die Liste laenger macht (die Seitenleiste
         # holt nur zehn Nachrichten). Ausgeblendete und aeltere, die ins Fenster ruecken, zaehlen nie; das erste Laden ist nichts Neues.

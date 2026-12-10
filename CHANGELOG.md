@@ -42,6 +42,23 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## [1.9.0-beta.3] - in Arbeit — Vorabversion
+
+> **Noch nicht veröffentlicht.** Dieser Abschnitt sammelt, was in Beta 3 kommt; Datum, Anwender-Block und Installationsanleitung
+> folgen mit dem Release.
+
+### Added
+
+- **Videos je Thema (#1418, Stufe 3):** Wo PBP etwas erklärt, steht jetzt ein dezenter Verweis auf die passende Folge der Videoserie: auf dem Willkommensbildschirm (Einführung), bei den Updates (Installation), im Profil und beim ersten Start ohne Profil (Profil einrichten), unter Suche & Bewertung und bei leerer Stellenliste (Stellen suchen), oben in der Stellenliste (Lohnt sich die Stelle?), bei den Bewerbungen (Die Bewerbung entsteht), bei Aufgaben und Kalender (Bewerbungsalltag), bei einem anstehenden Gespräch im Bewerbungs-Detail (Vorstellungsgespräch), in der Statistik (Nachweis und Auswertung) und in „Frag mich“ (Kleine Helfer). Gibt es zu einem Thema noch keine Folge (etwa Dokumente), führt der Verweis zur ganzen Playlist. Auch „Frag mich“ zeigt zu einem Treffer das Video seines Themas. Jeder Verweis ist ein gewöhnlicher Link, der erst auf Klick im Browser öffnet; PBP bettet nichts ein und lädt nichts von YouTube. Wer unter Einstellungen › Erscheinungsbild die Erklärtexte zuklappt, sieht auch die Video-Verweise nicht; der Eintrag „Videos“ im Hilfe-Menü bleibt.
+
+### Technik
+
+- **Eine Zuordnungsliste:** `frontend/src/lib/videos.js` (`FOLGEN`, `THEMEN`, `SEITE_THEMA`, `REITER_THEMA`, `videoFuer`, `videoZuKarte`) ist die einzige Stelle mit YouTube-Adressen; Komponente `components/VideoVerweis.jsx`. Tests: `tests/test_v190_beta3_video_je_thema_1418.py` (eine Liste, jedes Thema mit Folge oder Playlist, Verweise an ihren Stellen, Schalter, gebautes Bundle), Browser-Test `tests/test_v190_beta3_video_je_thema_browser.py`, Node-Test `frontend/src/lib/videos.test.mjs` (eigener CI-Schritt).
+
+*Schema v52 (unverändert), 285 MCP-Werkzeuge.*
+
+---
+
 ## [1.9.0-beta.2] - 2026-12-09 — Vorabversion: du bestimmst, wie viel Claude von PBP sieht
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.

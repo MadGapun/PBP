@@ -48,6 +48,7 @@ import MitClaude from "@/components/MitClaude";
 import { KONTAKTROLLEN, bewerbungsartText, kontaktrolleText, klartext, nachfassArt, quelleText } from "@/lib/anzeige";
 import { VORSCHAU_ZEILEN, alleAufgabenText } from "@/lib/arbeitsliste";
 import OnboardingHintBanner from "@/components/OnboardingHintBanner";
+import VideoVerweis from "@/components/VideoVerweis";
 import InlineJobDetailModal from "@/components/InlineJobDetailModal";
 import { SPRUNG_WORT, zuKontakt } from "@/lib/wege";
 import Sprungleiste from "@/components/Sprungleiste";
@@ -871,6 +872,8 @@ export default function ApplicationsPage() {
       {/* v1.7.0-beta.29 (#594 Stufe 4): Adaptive UI-Hints */}
       <OnboardingHintBanner tab="bewerbungen" />
       <AdaptiveHintBanner page="bewerbungen" />
+      {/* #1418 Stufe 3: die Bewerbung entsteht */}
+      <VideoVerweis thema="bewerbung" zeile className="mb-3" />
 
       {/* v1.7.0-beta.31 (#595): Inline-Stellen-Detail wenn aus Bewerbung verlinkt */}
       {jobDetail && (
@@ -1369,6 +1372,10 @@ export default function ApplicationsPage() {
                   >
                     <MitClaude size={14}>Interview-Vorbereitung</MitClaude>
                   </Button>
+                )}
+                {/* #1418 Stufe 3: Vorstellungsgespräch */}
+                {["interview", "zweitgespraech"].includes(timelineDialog.entry?.application?.status) && (
+                  <VideoVerweis thema="gespraech" className="self-center" />
                 )}
                 {["interview", "zweitgespraech"].includes(timelineDialog.entry?.application?.status) && (
                   <Button

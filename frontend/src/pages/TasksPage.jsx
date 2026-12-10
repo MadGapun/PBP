@@ -19,6 +19,7 @@ import { datumText, klartext } from "@/lib/anzeige";
 import { SPRUNG_WORT, zuBewerbung } from "@/lib/wege";
 import { aufgabeLeiste } from "@/lib/wegleiste";
 import WegLeiste from "@/components/WegLeiste";
+import VideoVerweis from "@/components/VideoVerweis";
 
 const GRUPPEN = [
   ["ueberfaellig", "Überfällig", "text-coral"],
@@ -331,6 +332,8 @@ ${e.claude_prompt}`
         <div className="flex items-center gap-2">
           <Clock3 size={18} className="text-teal" />
           <h2 className="text-lg font-semibold text-ink">Aufgaben</h2>
+          {/* #1418 Stufe 3: Nachfassen, Antworten, Termine */}
+          <VideoVerweis thema="alltag" className="ml-2" />
           {daten?.ueberfaellig_anzahl > 0 && (
             <span className="rounded-full bg-coral/15 px-2 py-px text-xs font-bold text-coral">
               {daten.ueberfaellig_anzahl} überfällig
