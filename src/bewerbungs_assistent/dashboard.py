@@ -4070,176 +4070,24 @@ def api_stats_extended():
 
 @app.get("/api/keyword-suggestions")
 def api_keyword_suggestions():
-    """Keyword-Vorschlaege fuer das Frontend (#458 / beta.35).
+    """Suchbegriff-Vorschlaege aus dem Stellenbestand fuer die Profilseite (#458, #1467).
 
-    War bis beta.34 eine alte Schwester-Implementierung mit kurzer
-    Stop-Word-Liste — User-Beobachtung "kunden, sowie, aufgaben usw.
-    werden noch vorgeschlagen". Jetzt eine duenne Wrapper, die den
-    schon ueberarbeiteten MCP-Tool-Algorithmus aus tools/analyse.py
-    aufruft, sodass beide Pfade dieselbe Logik nutzen.
+    Rechnet NICHT selbst: dieselbe Funktion wie das Werkzeug `keyword_vorschlaege`
+    (`services/suchbegriff_vorschlag.aus_bestand`, eine Frage, eine Funktion). Bis 1.9.0-beta.2 stand
+    hier eine eigene Stoppwortliste und Zaehlung, „synchron“ nur per Kommentar.
+
+    Eigen ist nur die Schwelle der Seite: unter 20 aktiven Stellen zeigt sie keine Vorschlaege
+    (``zu_wenig_jobs``), ohne Stellen ``keine_jobs``.
     """
-    import re as _re
-    from collections import Counter as _Counter
+    from .services import suchbegriff_vorschlag as _sv
 
-    criteria = _db.get_search_criteria()
-    muss = [kw.lower() for kw in criteria.get("keywords_muss", [])]
-    plus = [kw.lower() for kw in criteria.get("keywords_plus", [])]
-    ausschluss = [kw.lower() for kw in criteria.get("keywords_ausschluss", [])]
-    alle_keywords = set(muss + plus)
-
-    # Erweiterte Stop-Word-Liste (DACH-Stellenanzeigen-Floskeln) — synchron
-    # mit tools/analyse.py::keyword_vorschlaege.
-    _stopwords = {
-        "und", "oder", "der", "die", "das", "den", "dem", "des", "ein", "eine", "einer", "einem", "einen",
-        "ist", "sind", "war", "waren", "hat", "habe", "haben", "wird", "werden", "wurde", "wurden",
-        "mit", "ohne", "von", "vor", "nach", "fuer", "für", "als", "bei", "zur", "zum", "zu",
-        "auf", "aus", "nach", "ueber", "über", "unter", "durch", "an", "am", "im", "in", "ins",
-        "nicht", "auch", "sich", "wir", "sie", "uns", "ihr", "ihre", "ihren", "ihrer",
-        "unser", "unsere", "unseren", "unserer", "unserem", "unseres",
-        "deine", "dein", "dich", "dir", "du", "diese", "dieser", "diesem",
-        "team", "stelle", "stellen", "job", "jobs", "position", "rolle",
-        "aufgabe", "aufgaben", "taetigkeit", "taetigkeiten",
-        "anforderung", "anforderungen", "kenntnisse", "kenntnis", "erfahrung", "erfahrungen",
-        "kollege", "kollegen", "kolleginnen", "mitarbeiter", "mitarbeitern", "mitarbeiterinnen",
-        "kunde", "kunden", "kundinnen", "partner", "partnern",
-        "unternehmen", "firma", "gmbh", "ag", "co", "kg", "ohg", "sa",
-        "bereich", "bereiche", "abteilung", "abteilungen",
-        "projekt", "projekte", "projekten",
-        "arbeit", "arbeiten", "arbeitsplatz", "arbeitsplaetze",
-        "moeglichkeit", "moeglichkeiten",
-        "deutsch", "deutsche", "deutschen", "english", "englisch",
-        "bieten", "bietet", "suchen", "sucht", "gerne", "gern",
-        "sowie", "sowohl", "ebenso",
-        "erstellung", "erstellen", "umsetzung", "umsetzen", "durchfuehrung",
-        "verantwortung", "verantwortlich",
-        "qualifikation", "qualifikationen", "ausbildung",
-        "stunden", "tage", "tag", "wochen", "woche",
-        "montag", "dienstag", "mittwoch", "donnerstag", "freitag",
-        "monat", "monaten", "jahr", "jahre", "jahren",
-        "m/w/d", "m/w", "w/m/d", "w/m", "d/m/w",
-        "macht", "machen", "tun", "tuen", "geht", "gehen", "kommt", "kommen",
-        "gibt", "geben", "nehmen", "nimmt",
-        "kann", "koennen", "muss", "muessen", "soll", "sollen", "will", "wollen",
-    }
-
-    def _terms(text: str) -> list[str]:
-        # Min 5 Zeichen — eliminiert "team", "ihre", "sowie" wenn Stoppwort fehlt
-        words = _re.findall(r"[a-zA-ZäöüÄÖÜß]{5,}", text.lower())
-        return [w for w in words if w not in _stopwords]
-
-    # Datenquelle: Bewerbungen vs. aussortierte Stellen (User-Wunsch beta.29);
-    # Fallback Score-Vergleich wenn nicht genug Daten.
-    applications = _db.get_applications()
-    applied_hashes = {
-        a["job_hash"] for a in applications
-        if a.get("job_hash") and a.get("status") not in (
-            *_bewerbung_status.ARCHIV, "passt_nicht"
-        )
-    }
-    dismissed_jobs = _db.get_dismissed_jobs() if hasattr(_db, "get_dismissed_jobs") else []
-
-    all_jobs = _db.get_active_jobs(exclude_blacklisted=True)
-    if not all_jobs:
+    bestand = _sv.aus_bestand(_db)
+    anzahl = bestand["aktive_stellen"]
+    if not anzahl:
         return {"status": "keine_jobs", "aktive_stellen": 0}
-    if len(all_jobs) < 20:
-        return {"status": "zu_wenig_jobs", "aktive_stellen": len(all_jobs), "min_jobs": 20}
-
-    applied_job_objs = [j for j in all_jobs if j.get("hash") in applied_hashes]
-    if not applied_job_objs and applied_hashes and dismissed_jobs:
-        applied_job_objs = [j for j in dismissed_jobs if j.get("hash") in applied_hashes]
-
-    use_application_source = (
-        len(applied_job_objs) >= 3 and len(dismissed_jobs) >= 3
-    )
-
-    if use_application_source:
-        good_jobs = applied_job_objs
-        bad_jobs = [j for j in dismissed_jobs if j.get("hash") not in applied_hashes]
-        datenquelle = (
-            f"Vergleich: {len(good_jobs)} Stellen mit Bewerbung "
-            f"vs. {len(bad_jobs)} aussortierte Stellen"
-        )
-    else:
-        good_jobs = [j for j in all_jobs if j.get("score", 0) >= 3]
-        bad_jobs = [j for j in all_jobs if j.get("score", 0) <= 1]
-        datenquelle = (
-            f"Score-Vergleich (kein Bewerbungs-Vergleich möglich, "
-            f"Bewerbungen: {len(applied_job_objs)}, "
-            f"Aussortiert: {len(dismissed_jobs)})"
-        )
-
-    # Document Frequency fuer Spezifitaets-Filter
-    all_jobs_count = max(1, len(all_jobs))
-    doc_freq: _Counter[str] = _Counter()
-    for j in all_jobs:
-        text = f"{j.get('title', '')} {(j.get('description') or '')[:1500]}"
-        for term in set(_terms(text)):
-            doc_freq[term] += 1
-
-    good_words: _Counter[str] = _Counter()
-    bad_words: _Counter[str] = _Counter()
-    for j in good_jobs:
-        text = f"{j.get('title', '')} {(j.get('description') or '')[:1500]}"
-        for term in _terms(text):
-            good_words[term] += 1
-    for j in bad_jobs:
-        text = f"{j.get('title', '')} {(j.get('description') or '')[:1500]}"
-        for term in _terms(text):
-            bad_words[term] += 1
-
-    # Begriffe in >70% aller Stellen werden ausgefiltert (zu generisch)
-    TOO_GENERIC_THRESHOLD = 0.7
-    too_generic = {
-        term for term, count in doc_freq.items()
-        if count / all_jobs_count > TOO_GENERIC_THRESHOLD
-    }
-
-    vorschlaege_plus: list[dict] = []
-    min_freq = max(2, len(good_jobs) // 4) if good_jobs else 2
-    for term, count in good_words.most_common(80):
-        if term in alle_keywords or term in too_generic:
-            continue
-        if count < min_freq:
-            continue
-        ratio = count / max(1, bad_words.get(term, 0))
-        if ratio >= 2:
-            vorschlaege_plus.append({
-                "keyword": term,
-                "in_guten_stellen": count,
-                "in_schlechten_stellen": bad_words.get(term, 0),
-            })
-
-    # beta.35 / User-Feedback: "manager" wurde als Ausschluss empfohlen,
-    # obwohl User sich auf Manager-Stellen beworben hatte. Logik
-    # verschaerft: ein Term darf nur als Ausschluss vorgeschlagen werden,
-    # wenn er in KEINER Bewerbung vorkommt (good_words.get(term, 0) == 0).
-    # So vermeidet PBP, dass User echte Zielbegriffe ablehnen.
-    vorschlaege_ausschluss: list[dict] = []
-    min_bad_freq = max(2, len(bad_jobs) // 4) if bad_jobs else 2
-    for term, count in bad_words.most_common(50):
-        if term in alle_keywords or term in ausschluss or term in too_generic:
-            continue
-        if count < min_bad_freq:
-            continue
-        if good_words.get(term, 0) > 0:
-            # Term ist in mindestens einer Bewerbung des Users vorhanden
-            # -> kein Ausschluss-Kandidat.
-            continue
-        vorschlaege_ausschluss.append({
-            "keyword": term,
-            "in_schlechten_stellen": count,
-            "in_guten_stellen": 0,
-        })
-
-    return {
-        "status": "ok",
-        "aktive_stellen": len(all_jobs),
-        "gut_bewertet": len(good_jobs),
-        "schlecht_bewertet": len(bad_jobs),
-        "datenquelle": datenquelle,
-        "vorschlaege_plus": vorschlaege_plus[:10],
-        "vorschlaege_ausschluss": vorschlaege_ausschluss[:5],
-    }
+    if anzahl < 20:
+        return {"status": "zu_wenig_jobs", "aktive_stellen": anzahl, "min_jobs": 20}
+    return {"status": "ok", **{k: bestand[k] for k in _sv.OEFFENTLICHE_FELDER}}
 
 
 @app.get("/api/suchbegriffe/profil-vorschlag")
