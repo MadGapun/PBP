@@ -21,7 +21,8 @@ PRAXISFALL_TEXT = (
 class TestStrictMatch:
     def test_praxisfall_regression_product_manager_matcht_nicht(self):
         """DER Fall aus #755: fuzzy matchte, strikt darf nicht."""
-        assert _fuzzy_keyword_match("Product Manager", PRAXISFALL_TEXT) is True
+        # Seit #1325 zaehlt auch PLUS Mehrwortbegriffe nur zusammenhaengend.
+        assert _fuzzy_keyword_match("Product Manager", PRAXISFALL_TEXT) is False
         assert _strict_keyword_match("Product Manager", PRAXISFALL_TEXT) is False
         assert _strict_keyword_match("Product Management", PRAXISFALL_TEXT) is False
 

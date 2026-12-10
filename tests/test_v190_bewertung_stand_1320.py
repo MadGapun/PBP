@@ -32,6 +32,8 @@ BEWERTUNG_FUNKTIONEN = (
     "_muss_tor_match", "_fuzzy_keyword_match", "_strip_pbp_notes", "_keyword_gewichte",
     "_punkte_pro_treffer", "entfernungs_guete", "entfernungs_kompensationsgrad",
     "_teilscores_setzen", "_neigung_punkte", "harter_ausschluss", "calculate_score",
+    # #1325: PLUS-Mehrwort zusammenhaengend, MINUS mit Beugung
+    "_minus_keyword_match", "_mehrwort_teile", "_phrase_tolerant_match",
 )
 BEWERTUNG_MODULE = ("services/muss_tor.py",)
 
@@ -42,6 +44,7 @@ BEWERTUNG_MODULE = ("services/muss_tor.py",)
 #: Kommentar begruenden, warum die Punkte gleich bleiben.
 STAENDE = {
     1: "89efe75dc5305580",  # 1.9.0: erste Marke
+    2: "929fcb42088dc415",  # 1.9.0-beta.3: #1325 PLUS-Mehrwort zusammenhaengend, MINUS gebeugt
 }
 
 

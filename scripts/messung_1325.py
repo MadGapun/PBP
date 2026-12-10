@@ -1,6 +1,15 @@
 """Messung zu #1325: wie verschieben sich die Punkte, wenn PLUS-Mehrwortbegriffe
 streng zaehlen und MINUS Beugung kennt?
 
+HISTORISCHE MESSUNG (Stand 1.9.0-beta.2, Commit c56ae919). Variante c2 ist seit
+1.9.0-beta.3 Produktcode: ``job_scraper._fuzzy_keyword_match`` (PLUS-Mehrwort
+ueber ``_phrase_tolerant_match``) und ``job_scraper._minus_keyword_match``. Die
+Nachbauten unten sind NICHT die gueltige Regel und werden nicht gepflegt. Auf dem
+heutigen Code fehlt die alte Basis; das Skript bricht deshalb ab, statt eine
+falsche Messung zu liefern. Zum Nachmessen den Commit c56ae919 auschecken.
+Ergebnis (5.173 Stellen): c2 aendert ca. 909-955 Stellen, alle nach unten,
+Median -2, Spearman 0,95.
+
 NUR MESSEN. Der Produktcode wird nicht geaendert; die Varianten entstehen hier
 per Monkeypatch und gelten nur in diesem Prozess.
 
@@ -143,6 +152,10 @@ def main() -> int:
 
     import bewerbungs_assistent.job_scraper as js
     from bewerbungs_assistent.services import scoring_kriterien, schwellen_stufen
+
+    if hasattr(js, "_minus_keyword_match"):
+        raise SystemExit("Historische Messung (#1325): c2 ist schon Produktcode, die alte "
+                         "Basis fehlt. Zum Nachmessen Commit c56ae919 auschecken.")
 
     criteria = scoring_kriterien.fuer_scoring(db)
     plus = [str(k) for k in (criteria.get("keywords_plus") or [])]
