@@ -59,6 +59,13 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 ### Technik
 
 - **#1346:** `SNAPSHOT_MAX_BYTES` in `dashboard.py`, dieselbe Bauform wie `services/auto_update/quelle.py` und `services/api_backend.py` (angekündigte Länge prüfen, höchstens Grenze + 1 Byte lesen). **#1288:** alle Aufrufe von `dismiss_job` und `services.aussortieren.aussortieren` nennen `herkunft` ausdrücklich; Wächter (AST über `src/`) mit Gegenprobe und Tabelle der erwarteten Herkunft je Weg. Tests: `tests/test_v190_beta3_reste_1346_1288.py` (Testserver auf 127.0.0.1, kein Netz).
+### Changed
+
+- **Die Passungsanalyse kennt dein ganzes Profil (#1390):** Die Passungsanalyse einer Stelle prüft jetzt, welche Begriffe der Anzeige in deinem Profil stehen: in Kompetenzen, Stationen (Titel, Aufgaben, Erfolge) und Projekten, Abkürzungen in beide Richtungen („AV“ in der Anzeige, „Arbeitsvorbereitung“ im Profil und umgekehrt). Bisher zählten nur die Namen deiner Kompetenzen; was nur in einem Projekt oder im Titel einer Station stand, galt als nicht erwähnt. Die Antwort nennt die Begriffe unter „im Profil belegt“ und „im Profil nicht gefunden“. Punkte und Empfehlung ändern sich dadurch nicht.
+
+### Technik
+
+- **Ein Profil-Vokabular (#1390):** `fit_analyse` (Chat und Dashboard) bekommt das ganze Profil (`criteria["_profil"]` statt `_profile_skills`) und fragt `Profilbegriffe.anzeigen_abgleich` (`services/profil_begriffe.py`), dieselbe Prüfung wie `skill_gap_analyse` und `lebenslauf_bewerten`. Neues Feld `profil_abgleich`; der Faktor „Kompetenzen-Match“ bleibt Rahmen. Tests: `tests/test_v190_beta3_fit_begriffe_1390.py` (Projekt, Stationstitel, Abkürzung beide Richtungen, Werkzeug Ende zu Ende; Gegenprobe rot).
 - **Eine Zuordnungsliste:** `frontend/src/lib/videos.js` (`FOLGEN`, `THEMEN`, `SEITE_THEMA`, `REITER_THEMA`, `videoFuer`, `videoZuKarte`) ist die einzige Stelle mit YouTube-Adressen; Komponente `components/VideoVerweis.jsx`. Tests: `tests/test_v190_beta3_video_je_thema_1418.py` (eine Liste, jedes Thema mit Folge oder Playlist, Verweise an ihren Stellen, Schalter, gebautes Bundle), Browser-Test `tests/test_v190_beta3_video_je_thema_browser.py`, Node-Test `frontend/src/lib/videos.test.mjs` (eigener CI-Schritt).
 
 *Schema v52 (unverändert), 285 MCP-Werkzeuge.*
