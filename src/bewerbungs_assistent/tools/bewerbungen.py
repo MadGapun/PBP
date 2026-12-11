@@ -2799,7 +2799,8 @@ def register(mcp, db, logger):
             target_hash = h
 
         # Sofort ausmustern — samt Protokolltext (#956)
-        db.dismiss_job(target_hash, reason=grund, notiz=notiz_block)
+        # #1288: ein Werkzeug fuer Claude - Herkunft "claude", nicht "ich".
+        db.dismiss_job(target_hash, reason=grund, herkunft="claude", notiz=notiz_block)
 
         # Lerneffekt: dismiss_count fuer den Grund hochzaehlen damit
         # AblehnungsMuster-Statistik den Inbound-Pfad mitbekommt
@@ -2917,7 +2918,8 @@ def register(mcp, db, logger):
         # geloescht.
         def _archivieren(hash_):
             try:
-                return bool(db.dismiss_job(hash_, reason=grund, notiz=notiz_archiv))
+                return bool(db.dismiss_job(hash_, reason=grund, herkunft="claude",
+                                           notiz=notiz_archiv))
             except Exception as exc:
                 logger.warning("Archivieren der Stelle %s fehlgeschlagen: %s", hash_, exc)
                 return False

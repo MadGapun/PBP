@@ -2489,58 +2489,19 @@ def register(mcp, db, logger):
         v1.7.0 Local-LLM-Roadmap für den nächsten Schritt.
         """
         criteria = db.get_search_criteria()
-        muss = [kw.lower() for kw in criteria.get("keywords_muss", [])]
-        plus = [kw.lower() for kw in criteria.get("keywords_plus", [])]
-        ausschluss = [kw.lower() for kw in criteria.get("keywords_ausschluss", [])]
-        alle_keywords = set(muss + plus)
-
-        # v1.7.117 (#1052): Stoppwoerter und Begriffsextraktion wohnen
-        # im Dienst. Dieselbe Frage — welche Woerter eines
-        # Anzeigentextes tragen Inhalt — beantwortet auch das
-        # Neigungssignal; zwei Fassungen liefen beim ersten neuen
-        # Fuellwort auseinander (#963). Vor der Umstellung
-        # gegengeprueft: die wirksamen Teile beider Listen waren
-        # zeichengleich, 111 zu 111.
+        # #1467: die Rechnung aus dem Stellenbestand wohnt in `services/suchbegriff_vorschlag.aus_bestand`;
+        # `GET /api/keyword-suggestions` fragt dieselbe Funktion (eine Frage, eine Funktion). Die Stoppwoerter
+        # kommen dort aus `services/neigung.begriffe` (#1052).
+        from ..services import suchbegriff_vorschlag as _sv
         from ..services.neigung import begriffe as _extract_terms
-
-        # Versuch 1: Bewerbungen vs. abgelehnte Stellen (User-Wunsch)
-        from ..services import bewerbung_status as _status  # #1103
-        applications = db.get_applications()
-        applied_hashes = {
-            a["job_hash"] for a in applications
-            if a.get("job_hash") and a.get("status") not in (
-                *_status.ARCHIV, "passt_nicht"
-            )
-        }
-        dismissed_jobs = db.get_dismissed_jobs() if hasattr(db, "get_dismissed_jobs") else []
-
-        all_jobs = db.get_active_jobs(exclude_blacklisted=True)
-        applied_job_objs = [j for j in all_jobs if j.get("hash") in applied_hashes]
-        # Falls bereits-beworben Stellen aussortiert sind, in dismissed_jobs schauen
-        if not applied_job_objs and applied_hashes and dismissed_jobs:
-            applied_job_objs = [j for j in dismissed_jobs if j.get("hash") in applied_hashes]
-
-        # Datenquellen-Wahl: applied vs dismissed bevorzugt, sonst Score-Fallback
-        use_application_source = (
-            len(applied_job_objs) >= 3 and len(dismissed_jobs) >= 3
-        )
-
-        if use_application_source:
-            good_jobs = applied_job_objs
-            bad_jobs = [j for j in dismissed_jobs if j.get("hash") not in applied_hashes]
-            datenquelle = (
-                f"Vergleich: {len(good_jobs)} Stellen mit Bewerbung "
-                f"vs. {len(bad_jobs)} aussortierte Stellen"
-            )
-        else:
-            # Fallback: alte Score-basierte Logik (zirkulaer, aber besser als gar nichts)
-            good_jobs = [j for j in all_jobs if j.get("score", 0) >= 3]
-            bad_jobs = [j for j in all_jobs if j.get("score", 0) <= 1]
-            datenquelle = (
-                f"Score-Vergleich (kein Bewerbungs-Vergleich möglich, "
-                f"Bewerbungen: {len(applied_job_objs)}, "
-                f"Aussortiert: {len(dismissed_jobs)})"
-            )
+        bestand = _sv.aus_bestand(db)
+        _intern = bestand["_intern"]
+        muss, plus, ausschluss = _intern["muss"], _intern["plus"], _intern["ausschluss"]
+        alle_keywords = set(muss + plus)
+        all_jobs = _intern["alle_stellen"]
+        dismissed_jobs = _intern["aussortiert"]
+        good_words = _intern["good_words"]
+        too_generic = _intern["zu_allgemein"]
 
         if not all_jobs:
             # G17/F24 (#744/#745, v1.7.4): frueher eine Sackgasse ("starte
@@ -2550,68 +2511,8 @@ def register(mcp, db, logger):
             return _keyword_vorschlaege_aus_profil(muss, plus, ausschluss)
 
         from collections import Counter as _Counter
-        good_words = _Counter()
-        bad_words = _Counter()
-        # Document Frequency — fuer TF-IDF-Spezifitaets-Heuristik
-        all_jobs_count = max(1, len(all_jobs))
-        doc_freq = _Counter()
-
-        for j in all_jobs:
-            text = f"{j.get('title', '')} {(j.get('description') or '')[:1500]}"
-            unique_terms = set(_extract_terms(text))
-            for term in unique_terms:
-                doc_freq[term] += 1
-        for j in good_jobs:
-            text = f"{j.get('title', '')} {(j.get('description') or '')[:1500]}"
-            for term in _extract_terms(text):
-                good_words[term] += 1
-        for j in bad_jobs:
-            text = f"{j.get('title', '')} {(j.get('description') or '')[:1500]}"
-            for term in _extract_terms(text):
-                bad_words[term] += 1
-
-        # Spezifitaets-Filter: Begriffe die in mehr als 70% aller Stellen
-        # vorkommen sind nicht aussagekraeftig, auch wenn sie nicht in
-        # den Stoppwoertern sind.
-        TOO_GENERIC_THRESHOLD = 0.7
-        too_generic = {
-            term for term, count in doc_freq.items()
-            if count / all_jobs_count > TOO_GENERIC_THRESHOLD
-        }
-
-        vorschlaege_plus = []
-        vorschlaege_ausschluss = []
-
-        min_freq = max(2, len(good_jobs) // 4) if good_jobs else 2
-        for term, count in good_words.most_common(80):
-            if term in alle_keywords or term in too_generic:
-                continue
-            if count < min_freq:
-                continue
-            ratio = count / max(1, bad_words.get(term, 0))
-            if ratio >= 2:
-                vorschlaege_plus.append({
-                    "keyword": term,
-                    "in_guten_stellen": count,
-                    "in_schlechten_stellen": bad_words.get(term, 0),
-                })
-
-        # beta.35: Term darf nur Ausschluss sein, wenn er in KEINER
-        # User-Bewerbung vorkommt — sonst empfiehlt PBP echte Zielbegriffe
-        # zur Ablehnung (User-Beobachtung mit "manager"/"consultant").
-        min_bad_freq = max(2, len(bad_jobs) // 4) if bad_jobs else 2
-        for term, count in bad_words.most_common(50):
-            if term in alle_keywords or term in ausschluss or term in too_generic:
-                continue
-            if count < min_bad_freq:
-                continue
-            if good_words.get(term, 0) > 0:
-                continue
-            vorschlaege_ausschluss.append({
-                "keyword": term,
-                "in_schlechten_stellen": count,
-                "in_guten_stellen": 0,
-            })
+        vorschlaege_plus = bestand["vorschlaege_plus"]
+        vorschlaege_ausschluss = bestand["vorschlaege_ausschluss"]
 
         # Keywords die in keiner Stelle vorkommen (tote Keywords)
         from ..job_scraper import _fuzzy_keyword_match, _muss_tor_match
@@ -2671,10 +2572,10 @@ def register(mcp, db, logger):
                     break
 
         return {
-            "aktive_stellen": len(all_jobs),
-            "gut_bewertet": len(good_jobs),
-            "schlecht_bewertet": len(bad_jobs),
-            "datenquelle": datenquelle,  # neu: erklaert die Vorschlags-Basis
+            "aktive_stellen": bestand["aktive_stellen"],
+            "gut_bewertet": bestand["gut_bewertet"],
+            "schlecht_bewertet": bestand["schlecht_bewertet"],
+            "datenquelle": bestand["datenquelle"],  # erklaert die Vorschlags-Basis
             "aktuelle_keywords": {
                 "muss": muss,
                 "plus": plus,

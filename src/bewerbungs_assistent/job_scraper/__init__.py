@@ -3007,8 +3007,14 @@ def _word_boundary_match(keyword: str, text: str) -> bool:
 # "product lifecycles" ist nicht "Product Lifecycle" (#940), englische Plurale bleiben aussen vor.
 _BEUGUNG = r"(?:innen|in|en|e|n)?"
 
+# #1325 (Variante b): Endungen, mit denen ein MINUS-Begriff gebeugt im Text steht ("Schichtdienst" ->
+# "Schichtdiensten", "Callcenter" -> "Callcenters"). Nur am letzten Wort ab vier Buchstaben; das Wort
+# bleibt ganz: "Zeitarbeitsfirma" trifft "Zeitarbeit" nicht.
+_BEUGUNG_MINUS = r"(?:en|er|es|e|s|n)?"
 
-def _strict_keyword_match(keyword: str, text: str, beugung: bool = False) -> bool:
+
+def _strict_keyword_match(keyword: str, text: str, beugung: bool = False,
+                          endungen: str | None = None) -> bool:
     """v1.7.7 (#755, C25): Praezises Matching fuer MINUS-Keywords.
 
     MINUS-Keywords BESTRAFEN — anders als beim PLUS-Matching (Recall,
@@ -3021,10 +3027,15 @@ def _strict_keyword_match(keyword: str, text: str, beugung: bool = False) -> boo
     (Whitespace/Bindestrich/Slash zwischen den Woertern variabel),
     Einwort-Keywords nur an Wortgrenzen. Umlaut-Normalisierung bleibt,
     Synonym-Expansion bewusst NICHT.
+
+    `beugung=True` erlaubt die Endungen des Pflicht-Tors (#1287); `endungen`
+    setzt eine eigene Endungsgruppe (MINUS, #1325) und hat Vorrang.
     """
     kw_lower = keyword.lower().strip()
     if not kw_lower:
         return False
+    if endungen is None:
+        endungen = _BEUGUNG if beugung else ""
     for needle, haystack in (
         (kw_lower, text.lower()),
         (_normalize_for_matching(kw_lower), _normalize_for_matching(text.lower())),
@@ -3034,10 +3045,50 @@ def _strict_keyword_match(keyword: str, text: str, beugung: bool = False) -> boo
             continue
         endung = ""
         letztes = [w for w in re.split(r"[\s\-/]+", needle) if w][-1]
-        if beugung and len(letztes) >= 4 and letztes.isalpha():
-            endung = _BEUGUNG
+        if endungen and len(letztes) >= 4 and letztes.isalpha():
+            endung = endungen
         pattern = (r"(?<![\w])" + r"[\s\-/]+".join(parts) + endung + r"(?![\w])")
         if re.search(pattern, haystack):
+            return True
+    return False
+
+
+def _minus_keyword_match(keyword: str, text: str) -> bool:
+    """#1325 (Variante b): DIE Frage "bestraft dieser MINUS-Begriff diese Anzeige?".
+
+    Strikt wie seit #755 (zusammenhaengende Phrase, Wortgrenzen, keine
+    Synonyme), dazu die einfache Beugung am letzten Wort
+    (`_BEUGUNG_MINUS`): "Schichtdienst" trifft auch "Schichtdiensten".
+    Score, Fit-Analyse, IDF-Zaehlung und Suchbegriff-Abgleich fragen hier,
+    nirgends sonst.
+    """
+    return _strict_keyword_match(keyword, text, endungen=_BEUGUNG_MINUS)
+
+
+def _mehrwort_teile(keyword: str) -> list[str]:
+    """Die Woerter eines Begriffs, getrennt an Leerzeichen, Bindestrich und Schraegstrich."""
+    return [w for w in re.split(r"[\s\-/]+", keyword.lower().strip()) if w]
+
+
+def _phrase_tolerant_match(keyword: str, text: str) -> bool:
+    """#1325 (Variante a2): Mehrwortbegriff als ZUSAMMENHAENGENDE Phrase, tolerant.
+
+    Die Woerter stehen direkt hintereinander - getrennt durch Leerzeichen,
+    Bindestrich, Schraegstrich oder gar nicht ("Stakeholdermanagement" fuer
+    "Stakeholder Management"). Jedes Wort ab vier Buchstaben darf bis zu drei
+    Zeichen Endung tragen ("Programme Management"). Wortgrenzen aussen bleiben
+    Pflicht. Verstreute Einzelwoerter treffen NICHT.
+    """
+    for needle, hay in ((keyword.lower().strip(), text.lower()),
+                        (_normalize_for_matching(keyword.lower().strip()),
+                         _normalize_for_matching(text.lower()))):
+        teile = _mehrwort_teile(needle)
+        if not teile:
+            continue
+        stuecke = [re.escape(t) + (r"\w{0,3}" if len(t) >= 4 and t.isalpha() else "")
+                   for t in teile]
+        pat = r"(?<![\w])" + r"[\s\-/]*".join(stuecke) + r"(?![\w])"
+        if re.search(pat, hay):
             return True
     return False
 
@@ -3248,7 +3299,8 @@ def _fuzzy_keyword_match(keyword: str, text: str) -> bool:
     1. Keyword als Substring im Text (exakt) — bei Kurz-Keywords (<=4 Zeichen)
        mit Word-Boundary-Regex (#546).
     2. Normalisiertes Keyword im normalisierten Text (Umlaute)
-    3. Einzelne Wörter des Keywords matchen alle (Multi-Word Split)
+    3. Mehrwortbegriffe als zusammenhaengende Phrase, tolerant gegen
+       Zusammenschreibung und Beugung (#1325; frueher: Multi-Word Split)
     4. Ein Synonym des Keywords im Text vorkommt
     """
     kw_lower = keyword.lower().strip()
@@ -3276,18 +3328,16 @@ def _fuzzy_keyword_match(keyword: str, text: str) -> bool:
         if kw_norm in text_norm:
             return True
 
-    # 3. Multi-Word: Alle Einzelwörter müssen im Text vorkommen
-    #    z.B. "PLM Projektleiter" matcht "Projektleiter (m/w/d) im Bereich PLM"
-    words = re.split(r'[\s\-/]+', kw_lower)
-    if len(words) > 1:
-        def _word_in(w: str) -> bool:
-            if len(w) <= 1:
-                return True
-            if len(w) <= _SHORT_KW_BOUNDARY_THRESHOLD:
-                return (_word_boundary_match(w, text_lower) or
-                        _word_boundary_match(_normalize_for_matching(w), text_norm))
-            return w in text_lower or _normalize_for_matching(w) in text_norm
-        if all(_word_in(w) for w in words):
+    # 3. Mehrwortbegriff: nur ZUSAMMENHAENGEND (#1325, Variante a2).
+    #    Bis 1.9.0-beta.2 reichte es, wenn alle Einzelwoerter irgendwo im
+    #    Text standen ("Stakeholder Management" auf "Stakeholder" oben und
+    #    "Management" unten) - dieselbe Regel, die bei MUSS (#1287) und
+    #    MINUS (#755) schon gefallen ist. Toleriert werden Zusammenschreibung,
+    #    Bindestrich und Beugung (`_strict_keyword_match` mit Tor-Beugung,
+    #    `_phrase_tolerant_match`).
+    if len(_mehrwort_teile(kw_lower)) > 1:
+        if (_strict_keyword_match(kw_lower, text_lower, beugung=True)
+                or _phrase_tolerant_match(kw_lower, text_lower)):
             return True
 
     # 4. Synonym-Match (inkl. Genderform-Stems aus #545)
@@ -3823,7 +3873,7 @@ def calculate_score(job: dict, criteria: dict) -> int:
         # "Arbeitnehmerueberlassung" in einer Anzeige sind EIN Sachverhalt,
         # und auf der MINUS-Seite stehen die meisten Schreibweisen.
         minus_begriffe = sum(zaehlbare_punkte(
-            [kw for kw in minus if _strict_keyword_match(kw, text)],
+            [kw for kw in minus if _minus_keyword_match(kw, text)],
             lambda kw: _punkte_pro_treffer(kw, w["minus"], overrides, {})))
 
     # Distance bonus/malus (#60, #112, #166) — typ-abhaengige Entfernung
@@ -4140,7 +4190,7 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
     plus_hits = [kw for kw in plus_effektiv if _fuzzy_keyword_match(kw, text)]
     # #755 (C25): MINUS strikt (Wortgrenzen + Phrase) statt fuzzy —
     # PLUS belohnt (Recall ok), MINUS bestraft (Praezision Pflicht).
-    minus_hits = [kw for kw in minus if _strict_keyword_match(kw, text)]
+    minus_hits = [kw for kw in minus if _minus_keyword_match(kw, text)]
 
     factors = {}
     total = 0
@@ -4294,16 +4344,27 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
     if job.get("employment_type") == "freelance" and not job.get("salary_info"):
         risks.append("Freelance ohne Tagessatz-Angabe")
 
-    # Skill matching from profile
-    profile_skills = criteria.get("_profile_skills", [])
-    if profile_skills:
-        skill_hits = [s for s in profile_skills if s in text]
-        skill_miss = [s for s in profile_skills if s not in text and len(s) > 2]
-        if skill_hits:
-            factors[f"Kompetenzen-Match ({len(skill_hits)} Skills)"] = len(skill_hits)
-            total += len(skill_hits)
-        if len(skill_miss) > len(skill_hits) and skill_miss:
-            risks.append(f"Wenige deiner Kompetenzen erwähnt ({len(skill_hits)}/{len(skill_hits)+len(skill_miss)})")
+    # #1390 (1.9.0-beta.3, Entscheidung des Inhabers 09.12.2026): der
+    # Abgleich mit dem Profil laeuft ueber `Profilbegriffe`, dieselbe
+    # Pruefung wie `skill_gap_analyse` und `lebenslauf_bewerten`. Bis
+    # beta.2 standen hier nur die NAMEN der Kompetenzen als Teilstring im
+    # Anzeigentext - ein Begriff, der nur in einem Projekt oder im Titel
+    # einer Station stand, oder "AV" gegen "Arbeitsvorbereitung", galt
+    # als nicht vorhanden. Der Faktor ist Rahmen/Information (punkte.
+    # FACH_PRAEFIXE), er geht nicht in die Punkte und nicht in den Verdict.
+    profil_abgleich = None
+    if criteria.get("_profil"):
+        from ..services.profil_begriffe import Profilbegriffe
+        profil_abgleich = Profilbegriffe(criteria["_profil"]).anzeigen_abgleich(
+            _desc, job.get("title") or "")
+        _belegt = profil_abgleich["belegt"]
+        _offen = profil_abgleich["nicht_gefunden"]
+        if _belegt:
+            factors[f"Kompetenzen-Match ({len(_belegt)} Begriffe im Profil belegt)"] = len(_belegt)
+        if len(_offen) > len(_belegt):
+            risks.append(
+                f"Wenige Begriffe der Anzeige in deinem Profil gefunden "
+                f"({len(_belegt)}/{len(_belegt) + len(_offen)})")
 
     # v1.7.35 (#972): Die automatische Hochschulabschluss-Pruefung ist
     # ERSATZLOS entfernt — Risiko-Hinweis, Malus und Feld.
@@ -4530,6 +4591,15 @@ def fit_analyse(job: dict, criteria: dict) -> dict:
         # Zeichen; darunter behandeln wir den Score als nicht belastbar.
         "beschreibung_kurz": 50 <= len(desc.strip()) < 400,
     }
+    if profil_abgleich is not None:
+        # #1390: welche Begriffe der Anzeige im Profil stehen (Kompetenzen,
+        # Stationen samt Titel/Aufgaben/Erfolgen, Projekte, Abkuerzungen in
+        # beide Richtungen). "nicht_gefunden" heisst: im Profiltext nicht
+        # gefunden - nicht "kann der Mensch nicht".
+        _ergebnis["profil_abgleich"] = {
+            "im_profil_belegt": profil_abgleich["belegt"],
+            "im_profil_nicht_gefunden": profil_abgleich["nicht_gefunden"],
+        }
     if _kein_muss_tor:
         # Die Empfehlung muss der Zahl folgen — sonst steht ein
         # freundliches Urteil ueber einer Null. Das gilt in BEIDEN

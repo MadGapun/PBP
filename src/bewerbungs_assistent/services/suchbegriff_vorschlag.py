@@ -6,6 +6,10 @@ Bis 1.9.0-beta.1 stand die Antwort als innere Hilfsfunktion im Werkzeug `keyword
 seine Suchbegriffe ohne Vorschlag tippen. Jetzt fragen BEIDE Wege hier: das Werkzeug (Feld
 `profil_vorschlaege`) und `GET /api/suchbegriffe/profil-vorschlag` für die Seite „Suche & Bewertung“.
 
+Seit 1.9.0-beta.3 (#1467) wohnt hier auch die zweite Frage: *Welche Begriffe unterscheiden im
+Stellenbestand die guten von den schlechten Stellen?* (`aus_bestand`). Das Werkzeug und
+`GET /api/keyword-suggestions` rechneten sie bis dahin jedes für sich.
+
 Regeln:
 
 * Lokale KI bevorzugt (EXTRACT_KEYWORDS, nur mit eingeschalteter Funktion „stellenanalyse“),
@@ -112,3 +116,116 @@ def aktuelle_listen(db: Any) -> tuple[list, list, list]:
         [kw.lower() for kw in criteria.get("keywords_plus", [])],
         [kw.lower() for kw in criteria.get("keywords_ausschluss", [])],
     )
+
+
+# ---------------------------------------------------------------------------
+# Vorschlaege aus dem Stellenbestand (#1467)
+# ---------------------------------------------------------------------------
+
+#: Ein Begriff, der in mehr als diesem Anteil ALLER Stellen steht, unterscheidet nichts.
+ZU_ALLGEMEIN = 0.7
+#: Wie viele Zeichen des Anzeigentextes gelesen werden (Titel plus Anfang des Textes).
+TEXT_ZEICHEN = 1500
+
+
+def _text(job: dict) -> str:
+    return f"{job.get('title', '')} {(job.get('description') or '')[:TEXT_ZEICHEN]}"
+
+
+def aus_bestand(db: Any) -> dict:
+    """Suchbegriff-Vorschlaege aus dem Stellenbestand — die EINE Rechnung fuer Werkzeug und Dashboard (#1467).
+
+    Bis 1.9.0-beta.2 stand diese Rechnung zweimal im Code: im Werkzeug `keyword_vorschlaege` und in
+    `GET /api/keyword-suggestions` (mit eigener Stoppwortliste und Zaehlung, „synchron mit“ per Kommentar).
+
+    Datenquelle, in dieser Reihenfolge: Stellen mit Bewerbung gegen aussortierte Stellen (ab je drei), sonst gut
+    gegen schlecht bewertete aktive Stellen (Punkte >= 3 gegen <= 1). Begriffe aus `neigung.begriffe` (dieselben
+    Stoppwoerter wie das Neigungssignal, #1052); was in mehr als 70 % aller Stellen steht, faellt weg. Ein Begriff
+    wird nur dann als Ausschluss vorgeschlagen, wenn er in KEINER guten Stelle vorkommt (beta.35).
+
+    Rueckgabe: die oeffentlichen Felder (``aktive_stellen``, ``gut_bewertet``, ``schlecht_bewertet``,
+    ``datenquelle``, ``vorschlaege_plus`` (hoechstens 10), ``vorschlaege_ausschluss`` (hoechstens 5)) und unter
+    ``_intern`` die Zwischenstaende, die das Werkzeug fuer tote Begriffe und MINUS-Kandidaten weiterliest. Ohne
+    aktive Stellen ist ``aktive_stellen`` 0 und die Listen sind leer.
+    """
+    from collections import Counter
+    from .bewerbung_status import ARCHIV
+    from .neigung import begriffe
+
+    muss, plus, ausschluss = aktuelle_listen(db)
+    alle_keywords = set(muss + plus)
+
+    applied_hashes = {
+        a["job_hash"] for a in db.get_applications()
+        if a.get("job_hash") and a.get("status") not in (*ARCHIV, "passt_nicht")
+    }
+    dismissed_jobs = db.get_dismissed_jobs() if hasattr(db, "get_dismissed_jobs") else []
+    all_jobs = db.get_active_jobs(exclude_blacklisted=True)
+
+    applied_job_objs = [j for j in all_jobs if j.get("hash") in applied_hashes]
+    # Sind beworbene Stellen schon aussortiert, stehen sie bei den aussortierten.
+    if not applied_job_objs and applied_hashes and dismissed_jobs:
+        applied_job_objs = [j for j in dismissed_jobs if j.get("hash") in applied_hashes]
+
+    if len(applied_job_objs) >= 3 and len(dismissed_jobs) >= 3:
+        good_jobs = applied_job_objs
+        bad_jobs = [j for j in dismissed_jobs if j.get("hash") not in applied_hashes]
+        datenquelle = f"Vergleich: {len(good_jobs)} Stellen mit Bewerbung vs. {len(bad_jobs)} aussortierte Stellen"
+    else:
+        good_jobs = [j for j in all_jobs if j.get("score", 0) >= 3]
+        bad_jobs = [j for j in all_jobs if j.get("score", 0) <= 1]
+        datenquelle = (f"Score-Vergleich (kein Bewerbungs-Vergleich möglich, Bewerbungen: {len(applied_job_objs)}, "
+                       f"Aussortiert: {len(dismissed_jobs)})")
+
+    doc_freq: Counter = Counter()
+    good_words: Counter = Counter()
+    bad_words: Counter = Counter()
+    for j in all_jobs:
+        for term in set(begriffe(_text(j))):
+            doc_freq[term] += 1
+    for j in good_jobs:
+        for term in begriffe(_text(j)):
+            good_words[term] += 1
+    for j in bad_jobs:
+        for term in begriffe(_text(j)):
+            bad_words[term] += 1
+
+    anzahl = max(1, len(all_jobs))
+    too_generic = {t for t, c in doc_freq.items() if c / anzahl > ZU_ALLGEMEIN}
+
+    vorschlaege_plus: list = []
+    min_freq = max(2, len(good_jobs) // 4) if good_jobs else 2
+    for term, count in good_words.most_common(80):
+        if term in alle_keywords or term in too_generic or count < min_freq:
+            continue
+        if count / max(1, bad_words.get(term, 0)) >= 2:
+            vorschlaege_plus.append({"keyword": term, "in_guten_stellen": count,
+                                     "in_schlechten_stellen": bad_words.get(term, 0)})
+
+    vorschlaege_ausschluss: list = []
+    min_bad_freq = max(2, len(bad_jobs) // 4) if bad_jobs else 2
+    for term, count in bad_words.most_common(50):
+        if term in alle_keywords or term in ausschluss or term in too_generic or count < min_bad_freq:
+            continue
+        if good_words.get(term, 0) > 0:      # in einer guten Stelle: kein Ausschluss-Kandidat
+            continue
+        vorschlaege_ausschluss.append({"keyword": term, "in_schlechten_stellen": count, "in_guten_stellen": 0})
+
+    return {
+        "aktive_stellen": len(all_jobs),
+        "gut_bewertet": len(good_jobs),
+        "schlecht_bewertet": len(bad_jobs),
+        "datenquelle": datenquelle,
+        "vorschlaege_plus": vorschlaege_plus[:10],
+        "vorschlaege_ausschluss": vorschlaege_ausschluss[:5],
+        "_intern": {
+            "muss": muss, "plus": plus, "ausschluss": ausschluss,
+            "alle_stellen": all_jobs, "aussortiert": dismissed_jobs,
+            "good_words": good_words, "zu_allgemein": too_generic,
+        },
+    }
+
+
+#: Die Felder von `aus_bestand`, die Werkzeug und Dashboard gleich ausgeben.
+OEFFENTLICHE_FELDER = ("aktive_stellen", "gut_bewertet", "schlecht_bewertet", "datenquelle",
+                       "vorschlaege_plus", "vorschlaege_ausschluss")

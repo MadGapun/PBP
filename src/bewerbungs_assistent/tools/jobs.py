@@ -2903,6 +2903,7 @@ def register(mcp, db, logger):
         kontakt_name: str = "",
         kontakt_email: str = "",
         kontakt_telefon: str = "",
+        dokument_id: str = "",
     ) -> dict:
         """Legt eine Stelle manuell an (z.B. von LinkedIn/XING via Claude-in-Chrome) (#160).
 
@@ -2944,12 +2945,27 @@ def register(mcp, db, logger):
                 mit der Stelle verknüpft (Anker #766).
             kontakt_email: E-Mail des Ansprechpartners.
             kontakt_telefon: Telefonnummer des Ansprechpartners.
+            dokument_id: Abgelegte Anzeige; hängt danach an der Stelle,
+                ohne beschreibung gilt ihr Text. Schon verknüpft: nichts angelegt.
         """
-        return _stelle_uebernehmen(
+        dok = None
+        if str(dokument_id or "").strip():
+            # #1466: derselbe Weg wie im Dashboard (#1459) — Pruefung vorher, Verknuepfung danach.
+            from ..services import stelle_aus_dokument as _sad
+            pruefung = _sad.dokument_fuer_anlage(db, dokument_id)
+            if pruefung["status"] != "ok":
+                return {**pruefung, "fehler": pruefung["nachricht"]}
+            dok = pruefung["dokument"]
+            if not (beschreibung or "").strip():
+                beschreibung = dok.get("extracted_text") or ""
+        ergebnis = _stelle_uebernehmen(
             titel=titel, firma=firma, url=url, ort=ort,
             beschreibung=beschreibung, quelle=quelle, remote=remote,
             stellenart=stellenart, force=force, kontakt_name=kontakt_name,
             kontakt_email=kontakt_email, kontakt_telefon=kontakt_telefon)
+        if dok is not None:
+            ergebnis = _sad.nach_anlage_verknuepfen(db, dok, ergebnis)
+        return ergebnis
 
     def _stelle_uebernehmen(
         titel: str,
@@ -5005,7 +5021,8 @@ def register(mcp, db, logger):
                 # Auto-aussortieren
                 if auto_aussortieren and health and health.should_dismiss:
                     try:
-                        db.dismiss_job(h, "veraltet_url")
+                        # #1288: wie die beiden anderen veraltet_url-Wege
+                        db.dismiss_job(h, "veraltet_url", herkunft="automatik")
                         aussortiert += 1
                         detail["aussortiert"] = True
                     except Exception as exc:
@@ -5423,8 +5440,9 @@ def register(mcp, db, logger):
         # Enrich criteria with profile skills and salary preferences for better fit analysis
         profile = db.get_profile()
         if profile:
-            skills = profile.get("skills", [])
-            criteria["_profile_skills"] = [s.get("name", "").lower() for s in skills if s.get("name")]
+            # #1390 (1.9.0-beta.3): das ganze Profil, abgeglichen ueber
+            # `Profilbegriffe` (Stationen, Projekte, Abkuerzungen).
+            criteria["_profil"] = profile
             # #305: Education für Hochschulabschluss-Erkennung
             criteria["_profile_education"] = profile.get("education", [])
             # v1.7.118 (#1055): hier stand eine UEBERSCHREIBUNG. Die

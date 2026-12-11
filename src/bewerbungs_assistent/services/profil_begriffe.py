@@ -20,8 +20,11 @@ ob ein Begriff im PROFIL belegt ist. `lebenslauf_bewerten` (#1385) nutzt
 dieselbe Prüfung für die fehlenden Begriffe - keine zweite Begriffslogik.
 
 Messung zu #1390 ("aus derselben Quelle wie fit_analyse"): `fit_analyse`
-selbst kennt nur die Namen der Kompetenzen (`_profile_skills`); es gab keine
-gemeinsame Quelle, die man hätte wiederverwenden können. Sie entsteht hier.
+kannte bis 1.9.0-beta.2 nur die Namen der Kompetenzen (`_profile_skills`,
+Teilstring im Anzeigentext); es gab keine gemeinsame Quelle. Seit
+1.9.0-beta.3 (Entscheidung des Inhabers 09.12.2026) nutzt auch
+`fit_analyse` diese Klasse: `anzeigen_abgleich` zieht die Begriffe der
+Anzeige und fragt je Begriff `ist_belegt` - eine Frage, eine Funktion.
 """
 from __future__ import annotations
 
@@ -97,6 +100,7 @@ class Profilbegriffe:
     """Der Profiltext, einmal aufbereitet, für viele Abfragen."""
 
     def __init__(self, profil: dict | None):
+        self.profil = profil or {}
         self.woerter = _woerter(normieren(profil_text(profil)))
         self.staemme = {_stamm(w) for w in self.woerter if len(w) > 2}
         # Namen der Kompetenzen und Stationstitel als Phrasen (Gegenrichtung)
@@ -147,3 +151,54 @@ class Profilbegriffe:
                 if _folge_in(bw, ph):
                     return True
         return False
+
+    def anzeigen_abgleich(self, anzeigentext: str, titel: str = "") -> dict:
+        """Welche Begriffe der Anzeige sind im Profil belegt, welche nicht?
+
+        #1390 (1.9.0-beta.3): die Frage, die `fit_analyse` stellt. Die
+        Begriffe der Anzeige kommen aus `stellen_skills.extrahiere_skills`
+        (Vokabular: kuratiert plus Profil), dazu die Abkürzungen und
+        Ausschreibungen aus `ABKUERZUNGEN`, die als ganzes Wort in der
+        Anzeige stehen - "AV" hat nur zwei Buchstaben und fiele sonst durch
+        die Mindestlänge. Ob ein Begriff belegt ist, sagt `ist_belegt`.
+
+        Ein Wort des eigenen Stellentitels ("Teamleiter") zählt als belegt,
+        wenn es im Profil steht, aber nie als fehlend: der Titel nennt die
+        Rolle, keine Kompetenz (#1417 T5, wie `skill_gap_analyse`).
+
+        Rückgabe: ``{"belegt": [...], "nicht_gefunden": [...]}`` in der
+        Reihenfolge des Auftretens, je Wortstamm ein Begriff.
+        """
+        from .stellen_skills import (
+            _WORT, anzeigenteil, extrahiere_skills, grundform,
+            ist_stellentitel_wort, vokabular,
+        )
+        text = f"{titel or ''}\n{anzeigentext or ''}"
+        # Vokabular: kuratiert, Profil (Kompetenzen, Titel, Technologien)
+        # UND die Fachwörter aus Aufgaben, Erfolgen und Projekten - sonst
+        # fände die Anzeige "Feinplanung" nie, wenn es nur im Projekt steht.
+        vok = vokabular(profil=self.profil)
+        vok |= {w.lower() for w in _WORT.findall(profil_text(self.profil))}
+        kandidaten = list(extrahiere_skills(text, vok))
+        woerter = _woerter(normieren(anzeigenteil(text)))
+        for kurz, langformen in ABKUERZUNGEN.items():
+            if _folge_in(woerter, [kurz]):
+                kandidaten.append(kurz)
+            for lang in langformen:
+                if _folge_in(woerter, lang.split()):
+                    kandidaten.append(lang)
+        belegt: list[str] = []
+        fehlt: list[str] = []
+        gesehen: set[str] = set()
+        for begriff in kandidaten:
+            if not self.ist_brauchbar(begriff):
+                continue
+            schluessel = grundform(self._norm(begriff))
+            if not schluessel or schluessel in gesehen:
+                continue
+            gesehen.add(schluessel)
+            if self.ist_belegt(begriff):
+                belegt.append(begriff)
+            elif not ist_stellentitel_wort(begriff, titel or ""):
+                fehlt.append(begriff)
+        return {"belegt": belegt, "nicht_gefunden": fehlt}

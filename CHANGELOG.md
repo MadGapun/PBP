@@ -42,20 +42,102 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
-## Kommt mit 1.9.0-beta.3 (in Arbeit, noch nicht veröffentlicht)
+## [1.9.0-beta.3] - 2026-12-10 — Vorabversion: ehrlichere Punkte, und die Passungsanalyse kennt dein ganzes Profil
 
-> Dieser Abschnitt sammelt, was in Beta 3 kommt. Mit dem Release wird er zum Eintrag `## [1.9.0-beta.3] - <Datum>` mit
-> Anwender-Block und Installationsanleitung (die Überschrift ohne eckige Klammern hält Release-Prüfung und Update-Hinweis bis dahin auf Beta 2).
+> **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
+> Beta 3 ist die dritte Welle der Linie 1.9 (Epic #1463).
+
+<!-- anwender -->
+Die Punkte einer Stelle sind ehrlicher: Ein Wunschbegriff aus mehreren Wörtern zählt nur noch, wenn er zusammenhängend in der Anzeige steht, und Ausschlussbegriffe erkennen auch gebeugte Formen. PBP rechnet deine Stellen nach dem Update einmal von selbst neu.
+Die Passungsanalyse prüft die Anzeige gegen dein ganzes Profil, auch gegen Projekte, Stationen und Abkürzungen.
+Dazu: Videos je Thema an den passenden Stellen, eine Stelle aus einer abgelegten Anzeige auch im Chat, und PBP merkt sich bei jedem Aussortieren, wer es war.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts, wenn du bei der stabilen Version bleibst. Zum Ausprobieren die Vorabversion drüberinstallieren (Anleitung unten); deine Daten bleiben erhalten.
+- Nach dem Update rechnet PBP die Punkte deiner Stellen einmal im Hintergrund neu. Bei Begriffen aus mehreren Wörtern können einzelne Stellen ein paar Punkte verlieren; die Reihenfolge deiner besten Treffer bleibt fast gleich.
+
+**Was sich für dich ändert**
+
+- Ehrlichere Punkte (#1325), Passungsanalyse mit dem ganzen Profil (#1390), Videos je Thema (#1418), ein Weg für die Stelle aus einer Anzeige und für Suchbegriff-Vorschläge (#1466, #1467), Größengrenze beim Sichern einer Anzeige (#1346), Herkunft bei jedem Aussortieren (#1288).
 
 ### Added
 
 - **Videos je Thema (#1418, Stufe 3):** Wo PBP etwas erklärt, steht jetzt ein dezenter Verweis auf die passende Folge der Videoserie: auf dem Willkommensbildschirm (Einführung), bei den Updates (Installation), im Profil und beim ersten Start ohne Profil (Profil einrichten), unter Suche & Bewertung und bei leerer Stellenliste (Stellen suchen), oben in der Stellenliste (Lohnt sich die Stelle?), bei den Bewerbungen (Die Bewerbung entsteht), bei Aufgaben und Kalender (Bewerbungsalltag), bei einem anstehenden Gespräch im Bewerbungs-Detail (Vorstellungsgespräch), in der Statistik (Nachweis und Auswertung) und in „Frag mich“ (Kleine Helfer). Gibt es zu einem Thema noch keine Folge (etwa Dokumente), führt der Verweis zur ganzen Playlist. Auch „Frag mich“ zeigt zu einem Treffer das Video seines Themas. Jeder Verweis ist ein gewöhnlicher Link, der erst auf Klick im Browser öffnet; PBP bettet nichts ein und lädt nichts von YouTube. Wer unter Einstellungen › Erscheinungsbild die Erklärtexte zuklappt, sieht auch die Video-Verweise nicht; der Eintrag „Videos“ im Hilfe-Menü bleibt.
 
+### Changed
+
+- **Die Passungsanalyse kennt dein ganzes Profil (#1390):** Die Passungsanalyse einer Stelle prüft jetzt, welche Begriffe der Anzeige in deinem Profil stehen: in Kompetenzen, Stationen (Titel, Aufgaben, Erfolge) und Projekten, Abkürzungen in beide Richtungen („AV“ in der Anzeige, „Arbeitsvorbereitung“ im Profil und umgekehrt). Bisher zählten nur die Namen deiner Kompetenzen; was nur in einem Projekt oder im Titel einer Station stand, galt als nicht erwähnt. Die Antwort nennt die Begriffe unter „im Profil belegt“ und „im Profil nicht gefunden“. Punkte und Empfehlung ändern sich dadurch nicht.
+- **Stelle aus einer Anzeige auch im Chat (#1466):** Bittest du Claude, aus einer abgelegten Stellenanzeige eine Stelle anzulegen, hängt die Anzeige danach als Beleg an der Stelle — genau wie beim Knopf „Stelle anlegen“ im Dashboard. Ist das Dokument unbekannt, gehört es zu einem anderen Profil oder gibt es aus ihm schon eine Stelle, legt PBP nichts an und sagt warum.
+- **Suchbegriff-Vorschläge aus dem Stellenbestand (#1467):** Profilseite und Claude schlagen für denselben Bestand jetzt dieselben Begriffe in derselben Reihenfolge vor.
+- **Ehrlichere Punkte bei Begriffen aus mehreren Wörtern (#1325):** Ein Wunschbegriff wie „Stakeholder Management“ zählt nur noch, wenn er in der Anzeige auch zusammen steht. Zusammengeschrieben („Stakeholdermanagement“), mit Bindestrich oder gebeugt („technischen Dokumentation“) zählt er weiter. Stehen die Wörter nur verstreut im Text, gibt es keinen Punkt mehr. Begriffe, die Punkte abziehen, treffen jetzt auch gebeugt („Schichtdienst“ auch bei „Schichtdiensten“). Gemessen an einem Bestand von 5.173 Stellen ändern sich rund 900 bis 950, alle nach unten, meist um 2 Punkte; die Reihenfolge der Liste bleibt fast gleich (Rangkorrelation 0,95). Nach dem Update rechnet PBP die Punkte deiner Stellen einmal von selbst neu und sagt dir, wie viele sich geändert haben.
+
+### Fixed
+
+- **Beschreibung sichern mit Größengrenze (#1346, Rest):** „Beschreibung sichern“ an einer Bewerbung (`POST /api/applications/{id}/snapshot`) liest eine fremde Seite höchstens bis 5 MB. Eine größere Seite wird nicht übernommen; PBP sagt das und schlägt vor, den Anzeigentext von Hand einzufügen (Antwort 413, kein Serverfehler, nichts gespeichert).
+- **Herkunft beim Aussortieren (#1288, Rest):** Jeder Weg, der eine Stelle aussortiert, hält fest, wer es war. „Recruiter-Anfrage ablehnen“ und „Bewerbung in Anfrage umwandeln“ (Werkzeuge für Claude) zählten bisher als „von dir“, jetzt als „von Claude“; die Qualitätsprüfung sortiert veraltete Adressen wie die anderen Prüfwege als „Automatik“ aus. Ältere Einträge behalten ihre Herkunft.
+
 ### Technik
+
+- **#1346:** `SNAPSHOT_MAX_BYTES` in `dashboard.py`, dieselbe Bauform wie `services/auto_update/quelle.py` und `services/api_backend.py` (angekündigte Länge prüfen, höchstens Grenze + 1 Byte lesen). **#1288:** alle Aufrufe von `dismiss_job` und `services.aussortieren.aussortieren` nennen `herkunft` ausdrücklich; Wächter (AST über `src/`) mit Gegenprobe und Tabelle der erwarteten Herkunft je Weg. Tests: `tests/test_v190_beta3_reste_1346_1288.py` (Testserver auf 127.0.0.1, kein Netz).
+- **Ein Profil-Vokabular (#1390):** `fit_analyse` (Chat und Dashboard) bekommt das ganze Profil (`criteria["_profil"]` statt `_profile_skills`) und fragt `Profilbegriffe.anzeigen_abgleich` (`services/profil_begriffe.py`), dieselbe Prüfung wie `skill_gap_analyse` und `lebenslauf_bewerten`. Neues Feld `profil_abgleich`; der Faktor „Kompetenzen-Match“ bleibt Rahmen. Tests: `tests/test_v190_beta3_fit_begriffe_1390.py` (Projekt, Stationstitel, Abkürzung beide Richtungen, Werkzeug Ende zu Ende; Gegenprobe rot).
+- **#1466:** `stelle_manuell_anlegen` hat den Parameter `dokument_id`. Prüfung (`stelle_aus_dokument.dokument_fuer_anlage`) und Verknüpfung (`nach_anlage_verknuepfen`) stehen einmal im Dienst; das Dashboard (`POST /api/document/{id}/stelle-anlegen`) reicht das Dokument an das Werkzeug weiter, statt selbst zu verknüpfen. Ohne `beschreibung` gilt der Text der Anzeige.
+- **#1467:** Die Rechnung steht in `services/suchbegriff_vorschlag.aus_bestand`; `GET /api/keyword-suggestions` hat keine eigene Stoppwortliste und Zählung mehr (sie war gegenüber `neigung.STOPPWOERTER` nur um Wörter unter fünf Buchstaben und `m/w/d`-Formen länger, die der Wortfilter ohnehin nie liefert). Die Schwellen der Seite (`keine_jobs`, `zu_wenig_jobs` unter 20) bleiben in der Route.
+- Tests: `tests/test_v190_beta3_ein_weg_1466_1467.py` (dieselbe Anzeige über Werkzeug und REST, unbekanntes und fremdes Dokument, Dublette; Route und Werkzeug mit gleichem Bestand in beiden Datenquellen; Wächter). Gegenprobe: Verknüpfung im Werkzeug abgekoppelt, ein Weg der Vorschläge verändert — jeweils rot.
+- **#1325 (Variante c2):** `job_scraper._fuzzy_keyword_match` zählt Mehrwortbegriffe nur noch als Phrase (`_strict_keyword_match(..., beugung=True)` oder `_phrase_tolerant_match`), der Mehrwort-Split ist weg. MINUS fragt überall `_minus_keyword_match` (Score, Fit-Analyse, IDF-Zählung, Suchbegriff-Abgleich). `BEWERTUNG_STAND` 1 → 2 löst die einmalige Neuberechnung aus (#1320). `scripts/messung_1325.py` ist als historische Messung markiert und bricht auf dem neuen Code ab. Tests: `tests/test_v190_punkte_1325.py` (beide Richtungen, Wortgrenzen, eine Funktion je Frage); Gegenprobe ohne die neue Regel: 10 bzw. 7 Fälle rot.
 
 - **Eine Zuordnungsliste:** `frontend/src/lib/videos.js` (`FOLGEN`, `THEMEN`, `SEITE_THEMA`, `REITER_THEMA`, `videoFuer`, `videoZuKarte`) ist die einzige Stelle mit YouTube-Adressen; Komponente `components/VideoVerweis.jsx`. Tests: `tests/test_v190_beta3_video_je_thema_1418.py` (eine Liste, jedes Thema mit Folge oder Playlist, Verweise an ihren Stellen, Schalter, gebautes Bundle), Browser-Test `tests/test_v190_beta3_video_je_thema_browser.py`, Node-Test `frontend/src/lib/videos.test.mjs` (eigener CI-Schritt).
 
-*Schema v52 (unverändert), 285 MCP-Werkzeuge.*
+*Schema v52 (unverändert), 285 MCP-Werkzeuge, 11995 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.9.0-beta.3.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.9.0-beta.3.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.9.0-beta.3 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.9.0-beta.3` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
 
 ---
 

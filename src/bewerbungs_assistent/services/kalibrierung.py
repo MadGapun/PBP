@@ -88,8 +88,8 @@ def berechne_idf_faktoren(db: Any, criteria: dict) -> dict:
     Matcher gezaehlt, der auch scored: MUSS mit dem Tor (#1287,
     `_muss_tor_match`), PLUS unscharf, MINUS strikt.
     """
-    from ..job_scraper import (_fuzzy_keyword_match, _muss_tor_match,
-                               _strict_keyword_match)
+    from ..job_scraper import (_fuzzy_keyword_match, _minus_keyword_match,
+                               _muss_tor_match)
     _syn = criteria.get("_muss_synonyme") or {}
 
     def _muss_matcher(kw, t):
@@ -120,7 +120,7 @@ def berechne_idf_faktoren(db: Any, criteria: dict) -> dict:
         (kw, _fuzzy_keyword_match)
         for kw in (criteria.get("keywords_plus") or [])
     ] + [
-        (kw, _strict_keyword_match)
+        (kw, _minus_keyword_match)
         for kw in (criteria.get("keywords_minus") or [])
     ]
     for kw, matcher in kandidaten:
