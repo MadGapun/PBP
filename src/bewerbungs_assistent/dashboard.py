@@ -5320,9 +5320,8 @@ def api_refetch_description(job_hash: str):
         antwort.update(befund.als_dict())
         if befund.soll_aussortiert_werden:
             try:
-                _db.dismiss_job(job_hash, reason="veraltet_url",
-                                herkunft="automatik", notiz=befund.klartext())
-                antwort["aussortiert"] = "veraltet_url"
+                # #1473: eine schon aussortierte Stelle behaelt ihren Grund.
+                antwort.update(nachladen.als_weg_aussortieren(_db, job_hash, befund))
             except Exception as exc:      # pragma: no cover
                 antwort["aussortieren_fehlgeschlagen"] = str(exc)[:200]
         else:
@@ -5332,6 +5331,14 @@ def api_refetch_description(job_hash: str):
     # Stelle — der Knopf schrieb bisher nur den Text.
     nachgezogen = nachladen.text_uebernehmen(_db, job_hash, text,
                                              kopf=befund.kopf)
+    if not nachgezogen.get("uebernommen", True):
+        # #1472: der alte Text bleibt; die Seite lieferte keinen brauchbaren Anzeigentext.
+        _bump_refetch_failure(job_hash)
+        return JSONResponse(
+            {"error": f"{nachgezogen['grund']} Die bisherige Beschreibung bleibt.", "url": url,
+             "befund": nachladen.LEBT_UNLESBAR, "beschreibung_bleibt": True,
+             "alt_zeichen": nachgezogen["alt_zeichen"], "neu_zeichen": nachgezogen["neu_zeichen"]},
+            status_code=422)
     _reset_refetch_failure(job_hash)
     return {
         "status": "ok",

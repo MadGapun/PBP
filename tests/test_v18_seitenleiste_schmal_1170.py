@@ -107,7 +107,10 @@ def test_im_schmalen_fenster_ist_die_leiste_ohne_wahl_eingeklappt(browser, umgeb
     ctx, page = _oeffnen(browser, umgebung["url"], SCHMAL)
     try:
         assert _warte(lambda: _leiste(page) == ("eingeklappt", 60)), _leiste(page)
-        inhalt = page.locator("#page-dashboard").bounding_box()["width"]
+        # Auf den Inhalt warten, nicht auf Zeit: unter Last stand #page-dashboard noch nicht (CI-Fund 13.12.2026).
+        dashboard = page.locator("#page-dashboard")
+        dashboard.wait_for(state="visible", timeout=20000)
+        inhalt = dashboard.bounding_box()["width"]
         assert inhalt > 560, f"der Inhalt bekommt {inhalt} px - zuvor rund 380"
     finally:
         ctx.close()

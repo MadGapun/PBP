@@ -990,7 +990,7 @@ def register(mcp, db, logger):
         Args:
             zeitfenster: 'heute', '7tage' (Standard), '30tage' oder 'alle'.
             limit: höchstens so viele Zeilen (Standard 50).
-            herkunft: '' für beide, 'ich' oder 'automatik'.
+            herkunft: '', 'ich', 'automatik' oder 'claude'.
             nur_ohne_begruendung: nur „sonstiges“ ohne Begründung (zum Nachtragen).
 
         Stellen aus der Zeit vor v1.7.64 tragen keinen Zeitpunkt. Sie
@@ -4509,12 +4509,10 @@ def register(mcp, db, logger):
                 # Stelle, deren Anzeige der Server ausdruecklich als
                 # entfernt meldet, bleibt sonst aktiv ohne Beschreibung
                 # stehen und erzeugt eine Aufgabe, die niemand
-                # abarbeiten kann.
+                # abarbeiten kann. #1473: eine schon aussortierte Stelle
+                # behaelt ihren Grund.
                 try:
-                    db.dismiss_job(h, reason="veraltet_url",
-                                   herkunft="automatik",
-                                   notiz=befund.klartext())
-                    antwort["aussortiert"] = "veraltet_url"
+                    antwort.update(nachladen.als_weg_aussortieren(db, h, befund))
                 except Exception as exc:      # pragma: no cover
                     antwort["aussortieren_fehlgeschlagen"] = str(exc)[:200]
             return antwort
@@ -4527,6 +4525,13 @@ def register(mcp, db, logger):
         # #952: Das ist der VOLLE Text — vorher wurde ein gekappter Text
         # als unveraenderlicher Snapshot festgeschrieben.
         nachgezogen = nachladen.text_uebernehmen(db, h, text, kopf=befund.kopf)
+        if not nachgezogen.get("uebernommen", True):
+            # #1472: der alte Text bleibt; ein Platzhalter oder ein Seitenkopf ersetzt keine Anzeige.
+            return {"status": "fehler", "befund": nachladen.LEBT_UNLESBAR,
+                    "grund": nachgezogen["grund"], "beschreibung_bleibt": True,
+                    "alt_zeichen": nachgezogen["alt_zeichen"],
+                    "neu_zeichen": nachgezogen["neu_zeichen"], "url": url,
+                    "erklaerung": nachladen.KLARTEXT[nachladen.LEBT_UNLESBAR]}
         antwort = {"status": "ok", "chars": len(text), "preview": text[:200],
                    "neu_ausgewertet": nachgezogen}
         # #952: Der Fehler war stumm — "status: ok" bei halbem Text.
@@ -4779,7 +4784,13 @@ def register(mcp, db, logger):
                 # berechnen — der Score blieb bis dahin der aus dem
                 # abgeschnittenen Text.
                 nachgezogen = nachladen.text_uebernehmen(
-                    db, job.get("hash"), text, kopf=befund.kopf)
+                    db, job.get("hash"), text, kopf=befund.kopf,
+                    erzwingen=(gewaehlt == "linkedin_kasten"))
+                if not nachgezogen.get("uebernommen", True):
+                    # #1472: Platzhalter oder Seitenkopf — der alte Text bleibt.
+                    bilanz[befund.status] = bilanz.get(befund.status, 1) - 1
+                    bilanz[nachladen.LEBT_UNLESBAR] = bilanz.get(nachladen.LEBT_UNLESBAR, 0) + 1
+                    continue
                 if nachgezogen.get("kopf"):
                     kopf_ergaenzt.append({
                         "hash": (job.get("hash") or "")[-8:],

@@ -42,6 +42,87 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## [1.9.0-beta.4] - 2026-12-13 — Vorabversion: gelöschte Anzeigen erkennen, gute Beschreibungen behalten
+
+> **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
+> Beta 4 behebt zwei Meldungen aus der Praxis (#1472, #1473).
+
+<!-- anwender -->
+PBP erkennt gelöschte Anzeigen jetzt auch dann, wenn das Portal statt eines Fehlers eine Hinweisseite zeigt („Schade… die Stellenanzeige wurde deaktiviert“), und sortiert die Stelle als veraltet aus.
+Liefert eine Seite beim Nachladen nur einen Cookie-Hinweis oder ihren Kopf, bleibt deine vorhandene Beschreibung stehen.
+Im Aussortier-Protokoll sind ältere Sammelaktionen als „Herkunft unsicher“ markiert, und das Nachladen ändert den Grund einer schon aussortierten Stelle nicht mehr.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts, wenn du bei der stabilen Version bleibst. Zum Ausprobieren die Vorabversion drüberinstallieren (Anleitung unten); deine Daten bleiben erhalten.
+- Wurde eine Beschreibung früher schon durch einen Platzhalter ersetzt, repariert das Update sie nicht rückwirkend: Lass Claude den Text aus der gesicherten Fassung zurückholen oder lade die Anzeige neu.
+
+### Fixed
+
+- **Gelöschte Anzeigen werden erkannt, auch wenn die Seite „normal“ antwortet (#1472):** Manche Portale zeigen für eine gelöschte Anzeige eine Hinweisseite statt eines Fehlers, etwa „Schade… die Stellenanzeige wurde deaktiviert“, „Diese Stelle ist nicht mehr verfügbar“ oder „This job is not available anymore“. PBP hielt das für eine lebende Anzeige und speicherte den Hinweis als Beschreibung. Jetzt erkennt PBP solche Seiten und sortiert die Stelle als veraltet aus, wie bei einer Seite, die es nicht mehr gibt.
+- **Eine gute Beschreibung wird nicht mehr durch Seitenmüll ersetzt (#1472):** Lieferte eine Seite beim Nachladen nur einen Cookie- oder Einwilligungs-Platzhalter oder nur ihren Kopf, ersetzte PBP damit den vollständigen Anzeigentext, und die Punkte sanken. Jetzt bleibt der alte Text stehen, und PBP sagt, dass die Seite nichts Brauchbares geliefert hat.
+- **Das Nachladen ändert den Grund einer schon aussortierten Stelle nicht mehr (#1473):** Vorher wurde zum Beispiel aus „sonstiges“ (von dir) „veraltet_url“ (Automatik), und dein Grund war verloren.
+- **Herkunft im Aussortier-Protokoll (#1473):** Bis 1.8 standen Aussortierungen durch Claude als „ich“ im Protokoll. Seit 1.9 schreibt Claude „claude“. Ältere Einträge, die in Sammelaktionen entstanden sind (viele in wenigen Sekunden), tragen jetzt den Vermerk „Herkunft unsicher“. PBP schreibt sie nicht um, weil es auch ein Mehrfach-Klick im Dashboard gewesen sein kann.
+
+### Technik
+
+- **#1472:** `services/nachladen.hinweisseite` (Zieladresse nach Weiterleitung, Seitentitel, kurzer Seitentext gegen `url_health.EXPIRED_MARKERS`, um vier Muster erweitert) macht aus einer 200er-Hinweisseite den Befund `weg`. `ersatz_pruefen` und `text_uebernehmen(erzwingen=False)` lassen einen vorhandenen Text nur durch einen plausiblen ersetzen; erzwungen nur beim LinkedIn-Kasten (#1085) und bei der Dublette. Werkzeug, Knopf (422) und Nachzug melden `lebt_unlesbar`.
+- **#1473:** `nachladen.als_weg_aussortieren` als einziger Weg für eine entfernte Anzeige; `aussortier_protokoll.sammelaktionen` (≥ 5 „ich“-Einträge in 10 Sekunden) setzt `herkunft_unsicher`, die gespeicherte Herkunft bleibt.
+- Tests: `tests/test_v190_melder_1472_1473.py` (20, Gegenprobe je Schutz rot); Wächter #1288 um den neuen Weg ergänzt.
+
+*Schema v52 (unverändert), 285 MCP-Werkzeuge, 12015 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.9.0-beta.4.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.9.0-beta.4.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.9.0-beta.4 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.9.0-beta.4` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
+
 ## [1.9.0-beta.3] - 2026-12-10 — Vorabversion: ehrlichere Punkte, und die Passungsanalyse kennt dein ganzes Profil
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
