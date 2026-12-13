@@ -6526,7 +6526,8 @@ class Database:
                     # kopf=None: eine SICHERE Dublette hat dieselbe Firma,
                     # und der Ort wird nicht aus einer fremden Zeile geraten.
                     _nachladen.text_uebernehmen(self, _orig, _text,
-                                                herkunft="dublette", kopf=None)
+                                                herkunft="dublette", kopf=None,
+                                                erzwingen=True)
                     texte_uebergeben += 1
                 except Exception as _exc:  # pragma: no cover - nie den Lauf stoppen
                     logger.warning("Text der Dublette nicht uebernommen (%s): %s",

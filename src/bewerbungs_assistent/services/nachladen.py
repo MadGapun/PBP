@@ -63,6 +63,7 @@ Es sind vier, wenn man das Lesen selbst mitzaehlt:
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
@@ -120,6 +121,9 @@ class Befund:
     # Detailseite. Die Seite war schon geholt — beides lag vor und wurde
     # weggeworfen, waehrend die Stelle "Unbekannt" ohne Ort blieb.
     kopf: dict = field(default_factory=dict)
+    # #1472: die Seite antwortete mit 200, sagt aber selbst, dass die Anzeige weg ist (jobware „Schade…“,
+    # join, workable, softgarden, StepStone). Hier steht, woran PBP das erkannt hat.
+    hinweisseite: str = ""
 
     @property
     def erfolg(self) -> bool:
@@ -136,6 +140,9 @@ class Befund:
         return self.status == WEG
 
     def klartext(self) -> str:
+        if self.status == WEG and self.hinweisseite:
+            return ("Die Anzeigenseite sagt selbst, dass die Stelle nicht mehr ausgeschrieben ist "
+                    f"(„{self.hinweisseite}“). Die Stelle wird aussortiert.")
         satz = KLARTEXT.get(self.status, KLARTEXT[FEHLER])
         if self.http_status:
             satz += f" (HTTP {self.http_status})"
@@ -232,11 +239,107 @@ def beschreibung_holen(url: str, client, *, timeout: float = 15,
     # wird aber ausgewertet (kopf_ergaenzen) — auch wenn es sonst nichts gab.
     if extras.get("gehalt_text"):
         kopf["gehalt_text"] = extras["gehalt_text"]
+    # #1472: HTTP 200 heisst nicht, dass die Anzeige lebt.
+    marker = hinweisseite(roh, text, str(getattr(antwort, "url", "") or url))
+    if marker:
+        return Befund(status=WEG, http_status=200, quelle="html", hinweisseite=marker,
+                      hinweise=[f"Hinweisseite erkannt: {marker}"])
     if text.strip():
         return Befund(status=GELESEN, text=text, http_status=200, quelle="html",
                       kopf=kopf)
     return Befund(status=LEBT_UNLESBAR, http_status=200, quelle="html",
                   kopf=kopf)
+
+
+# #1472: woran eine Hinweisseite zu erkennen ist, die mit HTTP 200 kommt.
+# Die Saetze selbst stehen in EINER Liste: `url_health.EXPIRED_MARKERS` (derselbe Alterungs-Check).
+# Im Text gelten sie nur, wenn die Seite kurz ist: eine echte Anzeige hat mehr als ein paar Saetze,
+# und ein Satz wie "Position available" in einer lebenden Anzeige darf sie nicht aussortieren.
+HINWEIS_TEXT_MAX = 1500
+HINWEIS_PFAD = re.compile(r"/(jobposting/)?unavailable(/|$)", re.I)
+HINWEIS_TITEL = (
+    re.compile(r"no\s+longer\s+available", re.I),
+    re.compile(r"not\s+available\s+anymore", re.I),
+    re.compile(r"nicht\s+mehr\s+verf[uü]gbar", re.I),
+)
+_TITEL = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
+
+
+def hinweisseite(roh_html: str, text: str, endadresse: str = "") -> str:
+    """Sagt die Seite selbst, dass die Anzeige weg ist? Liefert den Fundsatz oder "".
+
+    Drei Belege, jeder fuer sich genug: die Zieladresse nach Weiterleitungen (softgarden
+    `/jobposting/unavailable/<id>`), der Seitentitel ("This job is not available anymore",
+    "… - No Longer Available") und ein KURZER Seitentext mit einem Satz aus der Ablaufliste.
+    """
+    from .url_health import EXPIRED_MARKERS
+    try:
+        pfad = urlparse(endadresse or "").path
+    except Exception:
+        pfad = ""
+    if pfad and HINWEIS_PFAD.search(pfad):
+        return "Weiterleitung auf eine Seite „nicht verfügbar“"
+    m = _TITEL.search(roh_html or "")
+    if m:
+        import html as _html
+        titel = " ".join(_html.unescape(m.group(1)).split())
+        for muster in HINWEIS_TITEL + tuple(EXPIRED_MARKERS):
+            if muster.search(titel):
+                return titel[:120]
+    rein = " ".join((text or "").split())
+    if rein and len(rein) <= HINWEIS_TEXT_MAX:
+        for muster in EXPIRED_MARKERS:
+            treffer = muster.search(rein)
+            if treffer:
+                return treffer.group(0)[:120]
+    return ""
+
+
+# #1472: Was keinen Anzeigentext ersetzen darf. Ein Platzhalter einer Einwilligungs-Abfrage oder eines
+# Skript-Hinweises ist kein Anzeigentext, und ein Text, der auf einen Bruchteil schrumpft, ist meist nur
+# der Kopf der Seite.
+PLATZHALTER = tuple(re.compile(p, re.I) for p in (
+    r"platzhalterinhalt",
+    r"sie\s+sehen\s+gerade\s+einen\s+platzhalter",
+    r"javascript\s+(aktivieren|einschalten|ist\s+deaktiviert)",
+    r"(enable|activate)\s+javascript",
+    r"wir\s+(verwenden|nutzen)\s+cookies",
+    r"we\s+use\s+cookies",
+    r"cookie[- ]?(einstellungen|einwilligung|consent|banner|settings)",
+))
+ERSATZ_ALT_MIN = 1000      # erst ab einem richtigen Text schuetzen
+ERSATZ_MIN_ANTEIL = 0.4    # darunter hat der neue Text den Inhalt verloren
+PLATZHALTER_KURZ = 600     # so kurz und mit Platzhalter: nie ein Anzeigentext
+
+
+def ersatz_pruefen(alt: str, neu: str) -> str:
+    """Darf `neu` den Text `alt` ersetzen? Liefert "" oder den Grund dagegen (#1472)."""
+    a = len((alt or "").strip())
+    n = len((neu or "").strip())
+    if any(p.search(neu or "") for p in PLATZHALTER) and (n < PLATZHALTER_KURZ or n < a):
+        return ("Die Seite lieferte nur einen Platzhalter (Hinweis auf Cookies, Einwilligung oder "
+                "JavaScript), keinen Anzeigentext.")
+    if a >= ERSATZ_ALT_MIN and n < a * ERSATZ_MIN_ANTEIL:
+        return (f"Der neu geladene Text hat nur {n} statt {a} Zeichen — vermutlich nur ein Teil "
+                "der Seite, nicht die Anzeige.")
+    return ""
+
+
+def als_weg_aussortieren(db, job_hash: str, befund: "Befund") -> dict:
+    """Eine Anzeige, die nicht mehr existiert, wird aussortiert — aber nur einmal (#1473).
+
+    Eine schon aussortierte Stelle behaelt ihren Grund und ihre Herkunft: vorher ersetzte das
+    Nachladen etwa „sonstiges“ (vom Menschen) durch „veraltet_url“ (Automatik), und der
+    eigentliche Grund war verloren.
+    """
+    job = db.get_job(job_hash) or {}
+    if job and not job.get("is_active", 1):
+        return {"bereits_aussortiert": True,
+                "grund_bleibt": job.get("dismiss_reason") or None,
+                "hinweis": ("Die Stelle war schon aussortiert; ihr Grund und wer sie aussortiert "
+                            "hat, bleiben stehen.")}
+    db.dismiss_job(job_hash, reason="veraltet_url", herkunft="automatik", notiz=befund.klartext())
+    return {"aussortiert": "veraltet_url"}
 
 
 def _sauber(wert) -> str:
@@ -467,7 +570,8 @@ def kopfdaten_bewahren(alt: str, neu: str) -> str:
 
 
 def text_uebernehmen(db, job_hash: str, text: str,
-                     herkunft: str = "nachladen", kopf: dict | None = None) -> dict:
+                     herkunft: str = "nachladen", kopf: dict | None = None,
+                     erzwingen: bool = False) -> dict:
     """Schreibt einen nachgeladenen Anzeigentext — und was an ihm haengt.
 
     v1.7.109 (#1048): Bis hierher schrieben vier Aufrufer den Text selbst
@@ -486,6 +590,14 @@ def text_uebernehmen(db, job_hash: str, text: str,
     traegt, bleiben erhalten — siehe `kopfdaten_bewahren`.
     """
     _alt = (db.get_job(job_hash) or {}).get("description") or ""
+    # #1472: ein vorhandener Text wird nur durch einen plausiblen ersetzt. Sonst bleibt er, und der
+    # Befund lautet „lebt, aber unlesbar“. `erzwingen` nur dort, wo ein kuerzerer Text gewollt ist
+    # (LinkedIn-Kasten, #1085; Text einer sicheren Dublette).
+    if not erzwingen:
+        grund = ersatz_pruefen(_alt, text)
+        if grund:
+            return {"uebernommen": False, "befund": LEBT_UNLESBAR, "grund": grund,
+                    "alt_zeichen": len(_alt.strip()), "neu_zeichen": len((text or "").strip())}
     text = kopfdaten_bewahren(_alt, text)
     db.update_job(job_hash, {"description": text})
     # C23 (#687): erster brauchbarer Volltext -> unveraenderlicher
@@ -499,6 +611,7 @@ def text_uebernehmen(db, job_hash: str, text: str,
     ergaenzt = kopf_ergaenzen(db, job_hash, kopf)
     ergebnis = neu_auswerten(db, job_hash)
     ergebnis["kopf"] = ergaenzt
+    ergebnis["uebernommen"] = True
     return ergebnis
 
 
