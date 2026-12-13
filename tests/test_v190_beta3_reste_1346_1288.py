@@ -330,7 +330,6 @@ def test_1288_feste_herkunft_ist_ein_bekannter_wert():
 # Die Herkunft je Weg. Neue Wege fallen hier auf und muessen eingeordnet werden.
 _ERWARTET = {
     ("dashboard.py", "api_dismiss_job"): "ich",
-    ("dashboard.py", "api_refetch_description"): "automatik",
     ("dashboard.py", "_run_url_aging_check"): "automatik",
     ("services/auto_aussortierung.py", "aussortieren"): "automatik",
     ("services/bewerbung_lebenszyklus.py", "_stelle_aussortieren"): "automatik",
@@ -338,12 +337,13 @@ _ERWARTET = {
     ("services/browser_uebernahme.py", "einordnen_nach_anlage"): "claude",
     ("services/gespeicherte_filter.py", "_aussortieren"): "HERKUNFT",
     ("services/aussortieren.py", "aussortieren"): "herkunft",
+    # #1472/#1473: Einzelweg (Werkzeug) und Knopf im Dashboard sortieren eine entfernte Anzeige hierueber aus.
+    ("services/nachladen.py", "als_weg_aussortieren"): "automatik",
     ("services/stellen_aufraeumen.py", "anwenden"): "herkunft",
     ("tools/bewerbungen.py", "recruiter_anfrage_ablehnen"): "claude",
     ("tools/bewerbungen.py", "_archivieren"): "claude",
     ("tools/jobs.py", "_apply_dismiss_with_lifecycle"): "claude",
     ("tools/jobs.py", "stelle_wiedergaenger_pruefen"): "automatik",
-    ("tools/jobs.py", "stellenbeschreibung_nachladen"): "automatik",
     ("tools/jobs.py", "beschreibungen_nachladen_bestand"): "automatik",
     ("tools/jobs.py", "stellen_qualitaet_pruefen"): "automatik",
 }

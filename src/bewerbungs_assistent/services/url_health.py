@@ -85,8 +85,12 @@ EXPIRED_MARKERS = [
     re.compile(r"diese\s+stelle\s+(wurde|ist)\s+(geschlossen|nicht\s+mehr\s+verf[uü]gbar)", re.I),
     re.compile(r"the\s+job\s+you\s+are\s+looking\s+for\s+is\s+not\s+available", re.I),
     re.compile(r"this\s+job\s+is\s+no\s+longer\s+accepting\s+applications", re.I),
-    re.compile(r"die\s+stellenanzeige\s+ist\s+nicht\s+mehr\s+verf[uü]gbar", re.I),
+    re.compile(r"(die|diese)\s+stellenanzeige\s+ist\s+nicht\s+mehr\s+verf[uü]gbar", re.I),  # #1472: StepStone "Diese …"
     re.compile(r"keine\s+stellenanzeige\s+gefunden", re.I),
+    # #1472 (Melder-Bericht 11.12.2026): Hinweisseiten, die mit HTTP 200 kommen.
+    re.compile(r"(stellen)?anzeige\s+wurde\s+(vom\s+ausschreibenden\s+unternehmen\s+)?(bereits\s+)?deaktiviert", re.I),
+    re.compile(r"stelle\s+wurde\s+archiviert", re.I),
+    re.compile(r"job\s+is\s+not\s+available\s+anymore", re.I),
 ]
 
 # Bot-Detection-Marker (separater Status, kein "expired")

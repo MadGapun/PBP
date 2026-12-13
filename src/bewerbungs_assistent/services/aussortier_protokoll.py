@@ -208,6 +208,41 @@ def _grenze(zeitfenster: str):
     return datetime.now(timezone.utc) - timedelta(days=tage)
 
 
+#: #1473: so viele „ich“-Aussortierungen in so wenigen Sekunden sind eine Sammelaktion.
+SAMMEL_MIN = 5
+SAMMEL_SEKUNDEN = 10
+
+SAMMEL_HINWEIS = (
+    "Herkunft unsicher: Teil einer Sammelaktion (viele Aussortierungen innerhalb weniger Sekunden). "
+    "Das kann ein Mehrfach-Klick im Dashboard gewesen sein, oder - vor PBP 1.9 - eine Aussortierung "
+    "durch Claude: bis 1.8 schrieben Claudes Werkzeuge „ich“.")
+
+
+def sammelaktionen(jobs: list) -> set:
+    """Die Hashes der „ich“-Eintraege, die zu einer Sammelaktion gehoeren (#1473).
+
+    Gespeichert bleibt, was gespeichert ist: PBP schreibt die Herkunft nicht um und raet sie nicht.
+    Bis 1.8 standen Claudes Sammellaeufe mit „ich“ im Protokoll (72 Eintraege in 7 Sekunden), und
+    Auswertungen schrieben sie dem Menschen zu. Der Vermerk sagt, wo das sein kann.
+    """
+    zeiten = []
+    for job in jobs:
+        if herkunft(job) != "ich":
+            continue
+        stand = zeitpunkt_lesen(job.get("dismissed_at"))
+        if stand is not None:
+            zeiten.append((stand, job.get("hash", "")))
+    zeiten.sort()
+    treffer: set = set()
+    links = 0
+    for rechts in range(len(zeiten)):
+        while (zeiten[rechts][0] - zeiten[links][0]).total_seconds() > SAMMEL_SEKUNDEN:
+            links += 1
+        if rechts - links + 1 >= SAMMEL_MIN:
+            treffer.update(h for _, h in zeiten[links:rechts + 1])
+    return treffer
+
+
 def eintraege(db, zeitfenster: str = "7tage", limit: int = 50,
               herkunft_filter: str = "", nur_ohne_begruendung: bool = False) -> dict:
     """Das Protokoll — beide Herkuenfte in EINER Liste.
@@ -235,6 +270,9 @@ def eintraege(db, zeitfenster: str = "7tage", limit: int = 50,
     zeilen, ohne_datum, ausserhalb = [], 0, 0
     # #1362 P5: ueber den GANZEN Bestand gezaehlt, nicht nur im Fenster.
     nachtragen = sum(1 for j in alle if ohne_begruendung(j))
+    # #1473: ebenfalls ueber den ganzen Bestand, damit eine Sammelaktion am Fensterrand nicht zerfaellt.
+    sammel = sammelaktionen(alle)
+    sammel_im_fenster = 0
     for job in alle:
         if nur_ohne_begruendung and not ohne_begruendung(job):
             continue
@@ -265,6 +303,9 @@ def eintraege(db, zeitfenster: str = "7tage", limit: int = 50,
             zeilen[-1]["zeitpunkt_hinweis"] = OHNE_ZEITPUNKT
         if ohne_begruendung(job):
             zeilen[-1]["ohne_begruendung"] = True
+        if job.get("hash", "") in sammel:
+            zeilen[-1]["herkunft_unsicher"] = True
+            sammel_im_fenster += 1
         _w = widerspruch(job)
         if _w:
             zeilen[-1]["widerspruch"] = _w["text"]
@@ -292,6 +333,11 @@ def eintraege(db, zeitfenster: str = "7tage", limit: int = 50,
             "stehen sie mit dabei.")
     if ausserhalb:
         befund["ausserhalb_des_fensters"] = ausserhalb
+    if sammel_im_fenster:
+        befund["herkunft_unsicher"] = sammel_im_fenster
+        befund["hinweis_herkunft"] = (
+            f"{sammel_im_fenster} Eintrag/Einträge mit Herkunft „ich“ sind markiert (herkunft_unsicher). "
+            + SAMMEL_HINWEIS + " Werte sie nicht als Entscheidungen des Menschen aus, ohne nachzufragen.")
     if nachtragen:
         befund["sonstiges_ohne_begruendung"] = nachtragen
         befund["hinweis_begruendung"] = (

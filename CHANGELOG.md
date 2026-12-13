@@ -42,6 +42,26 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## Kommt mit 1.9.0-beta.4 (in Arbeit, noch nicht veröffentlicht)
+
+> Dieser Abschnitt sammelt, was in Beta 4 kommt. Mit dem Release wird er zum Eintrag `## [1.9.0-beta.4] - <Datum>` mit
+> Anwender-Block und Installationsanleitung (die Überschrift ohne eckige Klammern hält Release-Prüfung und Update-Hinweis bis dahin auf Beta 3).
+
+### Fixed
+
+- **Gelöschte Anzeigen werden erkannt, auch wenn die Seite „normal“ antwortet (#1472):** Manche Portale zeigen für eine gelöschte Anzeige eine Hinweisseite statt eines Fehlers, etwa „Schade… die Stellenanzeige wurde deaktiviert“, „Diese Stelle ist nicht mehr verfügbar“ oder „This job is not available anymore“. PBP hielt das für eine lebende Anzeige und speicherte den Hinweis als Beschreibung. Jetzt erkennt PBP solche Seiten und sortiert die Stelle als veraltet aus, wie bei einer Seite, die es nicht mehr gibt.
+- **Eine gute Beschreibung wird nicht mehr durch Seitenmüll ersetzt (#1472):** Lieferte eine Seite beim Nachladen nur einen Cookie- oder Einwilligungs-Platzhalter oder nur ihren Kopf, ersetzte PBP damit den vollständigen Anzeigentext, und die Punkte sanken. Jetzt bleibt der alte Text stehen, und PBP sagt, dass die Seite nichts Brauchbares geliefert hat.
+- **Das Nachladen ändert den Grund einer schon aussortierten Stelle nicht mehr (#1473):** Vorher wurde zum Beispiel aus „sonstiges“ (von dir) „veraltet_url“ (Automatik), und dein Grund war verloren.
+- **Herkunft im Aussortier-Protokoll (#1473):** Bis 1.8 standen Aussortierungen durch Claude als „ich“ im Protokoll. Seit 1.9 schreibt Claude „claude“. Ältere Einträge, die in Sammelaktionen entstanden sind (viele in wenigen Sekunden), tragen jetzt den Vermerk „Herkunft unsicher“. PBP schreibt sie nicht um, weil es auch ein Mehrfach-Klick im Dashboard gewesen sein kann.
+
+### Technik
+
+- **#1472:** `services/nachladen.hinweisseite` (Zieladresse nach Weiterleitung, Seitentitel, kurzer Seitentext gegen `url_health.EXPIRED_MARKERS`, um vier Muster erweitert) macht aus einer 200er-Hinweisseite den Befund `weg`. `ersatz_pruefen` und `text_uebernehmen(erzwingen=False)` lassen einen vorhandenen Text nur durch einen plausiblen ersetzen; erzwungen nur beim LinkedIn-Kasten (#1085) und bei der Dublette. Werkzeug, Knopf (422) und Nachzug melden `lebt_unlesbar`.
+- **#1473:** `nachladen.als_weg_aussortieren` als einziger Weg für eine entfernte Anzeige; `aussortier_protokoll.sammelaktionen` (≥ 5 „ich“-Einträge in 10 Sekunden) setzt `herkunft_unsicher`, die gespeicherte Herkunft bleibt.
+- Tests: `tests/test_v190_melder_1472_1473.py` (20, Gegenprobe je Schutz rot); Wächter #1288 um den neuen Weg ergänzt.
+
+---
+
 ## [1.9.0-beta.3] - 2026-12-10 — Vorabversion: ehrlichere Punkte, und die Passungsanalyse kennt dein ganzes Profil
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.

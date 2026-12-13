@@ -234,11 +234,12 @@ def holen(db, hashes, *, max_jobs: int, client=None, pause: float = 0.0) -> dict
             verfallenen_zaehler_loeschen(db, z["hash"])
             versuch_vermerken(db, z["hash"])
             if text and len(text.strip()) >= MIN_BESCHREIBUNG:
-                nachladen.text_uebernehmen(db, z["hash"], text, kopf=kopf)
-                fehlversuche_loeschen(db, z["hash"])
-                geholt += 1
-                in_folge = 0
-                continue
+                # #1472: ein Platzhalter wird kein Anzeigentext; dann zaehlt es wie ein Fehlversuch.
+                if nachladen.text_uebernehmen(db, z["hash"], text, kopf=kopf).get("uebernommen", True):
+                    fehlversuche_loeschen(db, z["hash"])
+                    geholt += 1
+                    in_folge = 0
+                    continue
             # (ein Befund ohne Status - etwa ein Ersatz im Test - zaehlt wie bisher als Fehlversuch)
             status = getattr(befund, "status", "") if befund is not None else nachladen.FEHLER
             http = getattr(befund, "http_status", None) if befund is not None else None
