@@ -79,6 +79,8 @@ WIKI_SEITEN: dict[str, dict | None] = {
     "Speicher-und-Downloads": {"art": "einstellung", "id": "speicher"},
     "Updates": {"art": "einstellung", "id": "updates"},
     "Wege-durch-PBP": None,
+    # 1.9.0-beta.2 (#1418): Uebersicht der Videoserie, Links fuehren auf YouTube
+    "Videos": None,
 }
 
 #: Entwickler-, Plan- und Pflegeseiten: kein Wissen fuer Anwender.
