@@ -42,6 +42,21 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## Kommt mit 1.9.0-beta.5 (in Arbeit, noch nicht veröffentlicht)
+
+> Dieser Abschnitt sammelt, was in Beta 5 kommt. Mit dem Release wird er zum Eintrag `## [1.9.0-beta.5] - <Datum>` mit
+> Anwender-Block und Installationsanleitung (die Überschrift ohne eckige Klammern hält Release-Prüfung und Update-Hinweis bis dahin auf Beta 4).
+
+### Changed
+
+- **An „Stellen“ steht wieder die Anzahl aktiver Stellen (#1476, Nutzerwunsch):** Seit Beta 1 zählte die Zahl in der Seitenleiste nur Stellen, die du noch nicht angesehen hattest, und verschwand, sobald alles angesehen war. Jetzt steht dort wieder, wie viele Stellen aktiv sind. Das Wort daneben sagt, wie viele davon neu sind („3 neu“), sonst „aktiv“.
+
+### Technik
+
+- `workspace_service`: `navigation.jobs_badge` zählt die aktiven Stellen; `_badge_kurz` liefert „N neu“ oder „aktiv“, `_badge_titel` nennt aktive und wartende Stellen. Tests #1366, #1170 und G61 auf die neue Regel angepasst; Gegenprobe (Zahl wieder aus „ungesichtet“) macht `test_1366_sichten` rot.
+
+---
+
 ## [1.9.0-beta.4] - 2026-12-13 — Vorabversion: gelöschte Anzeigen erkennen, gute Beschreibungen behalten
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.

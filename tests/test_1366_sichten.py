@@ -91,8 +91,10 @@ def test_die_zahl_im_satz_ist_die_der_liste_mit_filter_ungeprueft(u):
         "schwelle_ausblenden": "false", "beworbene_ausblenden": "true"}).json()
     assert f["fakten"]["ungesichtet"] == liste["treffer"] == 3
     nav = u.client.get("/api/workspace-summary").json()["navigation"]
-    assert nav["jobs_badge"] == "3"
-    assert nav["kurz"]["stellen"] == "neu"
+    # Nutzerwunsch 14.12.2026: die Zahl sind wieder ALLE aktiven Stellen, die ungesichteten nennt das Wort.
+    aktiv = sum(1 for _ in u.db.get_active_jobs())
+    assert nav["jobs_badge"] == str(aktiv) and aktiv > 3
+    assert nav["kurz"]["stellen"] == "3 neu"
 
 
 def test_bewerben_gilt_auch_nach_der_ersten_bewerbung(u):

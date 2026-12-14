@@ -492,16 +492,16 @@ def _badge_titel(stellen: int, faellig: int, quellen: dict, suche: dict,
     """Was die Zahl in der Seitenleiste bedeutet (G61, #1087 B6)."""
     titel = {}
     if stellen:
-        # #1366 (E4): die Zahl sind die noch nicht angesehenen Stellen.
-        offen = stellen if ungesichtet is None else ungesichtet
-        if offen:
-            titel["stellen"] = (f"{offen} Stelle wartet" if offen == 1
-                                else f"{offen} Stellen warten") + " auf deine Entscheidung"
-            if offen < stellen:
-                titel["stellen"] += f", {stellen} aktiv insgesamt"
-        else:
-            titel["stellen"] = (f"{stellen} aktive Stelle" if stellen == 1
-                                else f"{stellen} aktive Stellen") + ", alle angesehen"
+        # Die Zahl sind die aktiven Stellen (wieder wie bis 1.8); der Titel nennt, wie viele davon ungesehen sind.
+        titel["stellen"] = f"{stellen} aktive Stelle" if stellen == 1 else f"{stellen} aktive Stellen"
+        if ungesichtet and ungesichtet >= stellen:
+            titel["stellen"] += (", sie wartet auf deine Entscheidung" if stellen == 1
+                                 else ", alle warten auf deine Entscheidung")
+        elif ungesichtet:
+            titel["stellen"] += (", davon wartet 1 auf deine Entscheidung" if ungesichtet == 1
+                                 else f", davon warten {ungesichtet} auf deine Entscheidung")
+        elif ungesichtet is not None:
+            titel["stellen"] += ", alle angesehen"
     if browser_offen:
         titel["stellen"] = (titel.get("stellen", "") + ("; " if titel.get("stellen") else "")
                             + _n(len(browser_offen), "Browser-Quelle", "Browser-Quellen")
@@ -537,11 +537,10 @@ def _badge_kurz(stellen: int, faellig: int, einstellungen: int, luecken: int,
     kurz: dict = {}
     if luecken:
         kurz["profil"] = "Lücke" if luecken == 1 else "Lücken"
-    if ungesichtet is not None:
-        if ungesichtet:
-            kurz["stellen"] = "neu"
-    elif stellen:
-        kurz["stellen"] = "aktiv"
+    # Nutzerwunsch 14.12.2026: die ZAHL ist wieder die Anzahl aktiver Stellen (wie bis 1.8); was davon noch nicht
+    # angesehen ist, sagt das Wort daneben ("3 neu"), sonst "aktiv".
+    if stellen:
+        kurz["stellen"] = f"{ungesichtet} neu" if ungesichtet else "aktiv"
     if browser_offen:
         kurz["stellen"] = ((kurz.get("stellen", "") + " · ") if kurz.get("stellen") else "") \
             + f"+{len(browser_offen)} Browser"
@@ -689,9 +688,10 @@ def build_workspace_summary(
         # braucht etwas Aufmerksamkeit", und ihr Titel sagt was. Bis
         # v1.7.135 zaehlte die Bewerbungen-Zahl alle laufenden
         # Bewerbungen — eine Zahl, bei der nichts zu tun ist.
-        # #1366 (E4): die Zahl an "Stellen" sind die ungesichteten Stellen.
+        # #1366 (E4) zaehlte hier die ungesichteten Stellen; seit 14.12.2026 wieder alle aktiven (Nutzerwunsch),
+        # die ungesichteten nennt das Wort daneben (`_badge_kurz`).
         "navigation": {
-            "jobs_badge": format_nav_badge(stand["ungesichtet"]),
+            "jobs_badge": format_nav_badge(len(jobs)),
             "applications_badge": format_nav_badge(follow_up_summary["due"]),
             "settings_badge": format_nav_badge(einstellungen_zahl),
             "profile_badge": format_nav_badge(len(missing_areas)),

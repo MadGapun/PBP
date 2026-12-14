@@ -61,7 +61,7 @@ def test_g61_seitenleiste_zaehlt_nur_was_aufmerksamkeit_braucht():
     # Drei laufende Bewerbungen, eine faellige Nachfassung: die Zahl ist 1.
     assert nav["applications_badge"] == "1"
     assert nav["titel"]["bewerbungen"] == "1 Nachfassung ist fällig"
-    assert nav["titel"]["stellen"] == "2 Stellen warten auf deine Entscheidung"
+    assert nav["titel"]["stellen"] == "2 aktive Stellen, alle warten auf deine Entscheidung"
     assert nav["titel"]["einstellungen"] == "Keine Jobbörse ausgewählt"
     assert nav["titel"]["profil"].startswith("Im Profil fehlt noch:")
 
