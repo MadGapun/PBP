@@ -2072,7 +2072,7 @@ M_BROWSERUEBERNAHME = [
     ("bu20", "Ein Lauf ohne Rohtreffer gilt als ok", BU_DB,
      '"ok" if int(rohtreffer or 0) > 0 else "silent"', '"ok"', T_BU),
     ("bu21", "Die angelegten Stellen des Laufs werden nicht mitgeschrieben", BU_DB,
-     '                 int(neu or 0), 0.0, "", ("Browserlauf: "', '                 0, 0.0, "", ("Browserlauf: "', T_BU),
+     '                 int(neu or 0) if not _sperre else 0, 0.0,', '                 0, 0.0,', T_BU),
     ("bu23", "Die Datenbank kennt die Herkunft claude nicht", BU_DB,
      '        wer = herkunft if herkunft in ("automatik", "claude") else "ich"\n',
      '        wer = herkunft if herkunft in ("automatik",) else "ich"\n', T_BU),

@@ -114,18 +114,17 @@ def test_abgekuendigte_und_nicht_eingerichtete_quellen_werden_nicht_gezaehlt(db,
     from bewerbungs_assistent.job_scraper import arbeitnow, run_search
     monkeypatch.setattr(arbeitnow, "search_arbeitnow", lambda p: (rohtreffer.melde("arbeitnow", 5), [])[1])
     job_id = db.create_background_job("jobsuche", {})
-    run_search(db, job_id, {"quellen": ["arbeitnow", "solcom", "kimeta", "adzuna"], "keywords": ["einkauf"]})
+    run_search(db, job_id, {"quellen": ["arbeitnow", "kimeta", "adzuna"], "keywords": ["einkauf"]})
     status = (db.get_background_job(job_id)["result"] or {}).get("quellen_status") or {}
-    assert status["solcom"]["detail"].startswith("nur im Browser"), status["solcom"]
     assert status["kimeta"]["detail"].startswith("nur im Browser"), status["kimeta"]
     assert status["adzuna"]["detail"].startswith("nicht eingerichtet"), status["adzuna"]
     gebucht = {h["scraper_name"] for h in db.get_scraper_health()}
-    assert not gebucht & {"solcom", "kimeta", "adzuna"}, gebucht
+    assert not gebucht & {"kimeta", "adzuna"}, gebucht
 
 
 def test_abgekuendigte_quellen_laufen_nicht():
-    """robots.txt (kimeta) und Bot-Schutz (solcom): nie automatisch abrufen."""
-    for q in ("solcom", "kimeta"):
+    """robots.txt (kimeta): nie automatisch abrufen. solcom laeuft seit #1478 wieder (Liste liefert, robots erlaubt)."""
+    for q in ("kimeta",):
         assert SOURCE_REGISTRY[q].get("deprecated"), q
         assert SOURCE_REGISTRY[q].get("handoff_verfuegbar"), q
 

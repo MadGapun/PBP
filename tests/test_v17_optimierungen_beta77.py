@@ -62,12 +62,13 @@ def test_b12_monster_ist_keine_arbeitende_quelle():
     assert eintrag["seit_issue"] == "#653"
 
 
-def test_b12_solcom_als_deprecated_markiert():
-    """#653: solcom ist deprecated (Bot-Schutz dauerhaft, #1435 erneut gemessen)."""
+def test_b12_solcom_wieder_automatisch_1478():
+    """#653 machte solcom abgekuendigt (Bot-Schutz); #1478 (15.12.2026 gemessen): die Projektliste liefert wieder."""
     from bewerbungs_assistent.job_scraper import SOURCE_REGISTRY
     entry = SOURCE_REGISTRY["solcom"]
-    assert entry.get("deprecated") is True
-    assert "bot-schutz" in entry["deprecated_grund"].lower()
+    assert not entry.get("deprecated")
+    assert entry.get("repariert_am") == "2026-12-15"
+    assert entry.get("handoff_verfuegbar"), "der Browser bleibt zweiter Weg"
 
 
 def test_b12_ingenieur_de_scraper_url_im_code_aktualisiert():
