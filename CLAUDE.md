@@ -12,7 +12,7 @@ Nur dieser Abschnitt wird bei einem Release aktualisiert.
 
 - **Stable:** v1.8.16 (`--latest`, 2026-12-15), Linie 1.8; Hotfix-Branches
   `hotfix/v1.8.N` vom letzten 1.8-Tag. Die Linie 1.7 endet mit v1.7.159.
-- **Beta:** 1.9.0-beta.6 (Epic #1463; MUSS-Tor #1481, Gehalt #1479, Bewerbungs-Zahl #1480), GitHub-Prereleases. Plugins
+- **Beta:** 1.9.0-beta.6 (Epic #1463; #1479–#1481), GitHub-Prereleases. Plugins
   sind externe Prozesse gegen die versionierte Ingest-API, Komponenten sind
   keine Plugins, Pairing statt Discovery (D1–D5 in Plan-Roadmap-v18).
 - **Roadmap (Nutzer-Wort 02.10.2026):** 1.8 ist das **Auto-Update-Release**
