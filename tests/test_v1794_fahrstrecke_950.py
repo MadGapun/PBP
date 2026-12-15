@@ -392,7 +392,7 @@ def test_der_suchlauf_rechnet_den_score_erst_nach_der_anreicherung():
     lauf = code[code.index("Cross-Source Duplikate entfernt"):]
     lauf = lauf[:lauf.index("save_stats = db.save_jobs(unique)")]
     score = lauf.index('job["score"] = calculate_score(job, criteria)')
-    for vorher in ("extract_salary_from_text(text)",
+    for vorher in ("_gx.extrahieren(text)",  # #1479: vorher extract_salary_from_text
                    'job["employment_type"] = "freelance"',
                    'job["distance_km"] = dist'):
         assert lauf.index(vorher) < score, f"{vorher} steht nach dem Score"
@@ -417,7 +417,7 @@ def test_die_manuelle_anlage_rechnet_den_score_nach_gehalt_und_entfernung():
     anlage = code[code.index("def stelle_manuell_anlegen("):]
     anlage = anlage[:anlage.index("@mcp.tool()")]
     score = anlage.index('job["score"] = calculate_score(job, criteria)')
-    assert anlage.index("extract_salary_from_text(text)") < score
+    assert anlage.index("_gx.extrahieren(text)") < score  # #1479: vorher extract_salary_from_text
     assert anlage.index('job["distance_km"] = dist') < score
     assert score < anlage.index("db.save_jobs([job])")
 
