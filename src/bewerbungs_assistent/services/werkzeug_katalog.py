@@ -383,12 +383,12 @@ KURZ = {
         "hat, nicht doppelt."),
     "browser_treffer_uebernehmen": (
         "Übernimmt die Ernte eines Browserlaufs (StepStone, XING, Indeed, "
-        "Google Jobs, Heise, eigene Quellen) in einem Zug nach PBP, mit "
+        "Google Jobs, Heise, eigene Quellen) nach PBP, mit "
         "den Prüfungen von stelle_manuell_anlegen. Im Zweifel eintragen, "
-        "auch ohne Volltext. Erst dry_run=True, dann "
-        "dry_run=False: legt an und verbucht den Lauf, auch ohne Anlage. "
-        "rohtreffer immer mitgeben; sperrt die Seite: blockiert. Danach "
-        "wartet die Ernte unter Stellen zu prüfen."),
+        "auch ohne Volltext. Erst mit dry_run=True die Vorschau, dann "
+        "dry_run=False: legt an und verbucht den Lauf, auch wenn nichts "
+        "angelegt wird. rohtreffer mitgeben; bei Sperre "
+        "blockiert. Danach wartet sie unter Stellen zu prüfen."),
     "profil_erstellen": (
         "Legt das Profil an oder ergänzt es (Name, Kontakt, Kurzprofil, "
         "Praeferenzen). Teil der Ersterfassung. Die Antwort nennt Dokumente, "

@@ -6206,7 +6206,7 @@ def register(mcp, db, logger):
 
         from ..services import quellen_lage as _lage
         from ..job_scraper import ENTFERNTE_QUELLEN as _entfernt
-        # #1478: eine entfernte Quelle (Monster, #1066) hat in der Diagnose nichts mehr zu suchen - ihre alte Zeile
+        # #1478: eine entfernte Quelle (#1066) hat in der Diagnose nichts mehr zu suchen - ihre alte Zeile
         # stand dort mit aktiv=true und "timeout" vom April.
         health = [h for h in db.get_scraper_health() if h["scraper_name"] not in _entfernt]
         # #1478: Browserlaeufe aus derselben Rechnung wie die Langzeitauswertung (Lauf-Protokoll scraper_runs).

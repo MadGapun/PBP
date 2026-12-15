@@ -1114,7 +1114,7 @@ class Database:
         except Exception as e:
             logger.warning("Scraper-Health-Safety-Net (#906): %s", e)
 
-        # #1478: eine ENTFERNTE Quelle (Monster, #1066) behielt ihre Zeile in scraper_health - mit aktiv=1 und dem
+        # #1478: eine ENTFERNTE Quelle (#1066) behielt ihre Zeile in scraper_health - mit aktiv=1 und dem
         # Fehler vom April stand sie Monate spaeter noch in der Diagnose. Der Zustand gehoert mit der Quelle weg; das
         # Lauf-Protokoll (scraper_runs) bleibt als Geschichte stehen.
         try:
