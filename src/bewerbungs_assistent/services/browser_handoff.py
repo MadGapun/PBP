@@ -67,7 +67,16 @@ HARTE_GRENZEN = (
     "- Vertragsform nicht in den Stellentypen (z. B. Zeitarbeit, befristet)\n"
     "  -> der passende Grund (zeitarbeit, befristet)\n"
     "- Gehalt oder Tagessatz BELEGT unter dem Minimum -> gehalt_zu_niedrig.\n"
-    "  Geschätzte Werte sind kein Grund.")
+    "  Geschätzte Werte sind kein Grund. Bei einer Spanne zählt, ob dein\n"
+    "  Minimum erreichbar ist (68.000 bis 111.000 EUR bei 75.000: kein Grund).")
+
+#: #1479: wie ein Gehalt in die Uebernahme kommt. Nicht in die Beschreibung (dort entscheidet die Texterkennung, und ein
+#: notierter Schaetzwert wurde zum Beleg), sondern als Felder mit seiner Guete.
+GEHALT_FELDER = (
+    "Ein Gehalt aus der Anzeige gibst du als gehalt_min, gehalt_max, gehalt_art (jaehrlich, monatlich, taeglich, "
+    "stuendlich) und gehalt_geschaetzt mit, nicht in der Beschreibung. Ein Wert, den das Portal selbst schätzt "
+    "(„geschätzt“, „Schätzung“, „von XING geschätzt“), bekommt gehalt_geschaetzt: true; nur eine Angabe des "
+    "Unternehmens ist false.")
 
 #: Die Regel fuer jeden Browserlauf (#1187): EINE Fassung, die alle Anleitungen einsetzen. Der Mensch entscheidet in PBP,
 #: was taugt - nicht Claude im Chat. Die Werkzeugnamen prueft `test_v18_browser_im_zweifel_1187`.
@@ -82,6 +91,7 @@ REGEL_IM_ZWEIFEL = (
     "Hinweis „nicht mehr verfügbar“ oder „keine Bewerbungen mehr“, fehlender Bewerben-Knopf. Ist die Stelle in PBP schon "
     "als aussortiert bekannt und passt nach dem Lesen fachlich, hole sie mit stelle_reaktivieren zurück, statt sie nur im "
     "Chat zu erwähnen. Harte Grenzen gelten schon beim Anlegen, dieselben wie im Abgleich:\n" + HARTE_GRENZEN + "\n"
+    + GEHALT_FELDER + "\n"
     "Eine solche Stelle legst du trotzdem an: browser_treffer_uebernehmen sortiert sie mit dem Grund aus, und passt sie "
     "fachlich (EMPFOHLEN oder BEDINGT), steht sie als Grenzfall im Dashboard, wo der Mensch sie zurückholt. Eine Stelle mit "
     "deiner Bewertung NICHT_EMPFOHLEN bleibt nicht aktiv: gib ihr einen Grund aus der Liste mit (aussortieren_grund). "

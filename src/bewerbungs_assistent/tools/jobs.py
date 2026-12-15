@@ -3575,12 +3575,15 @@ def register(mcp, db, logger):
 
         # Extract/estimate salary
         text = f"{beschreibung} {titel}"
-        s_min, s_max, s_type = extract_salary_from_text(text)
+        from ..services import gehalt_extraktion as _gx
+        _g = _gx.extrahieren(text)
+        s_min, s_max, s_type = _g["min"], _g["max"], _g["art"]
         if s_min:
             job["salary_min"] = s_min
             job["salary_max"] = s_max
             job["salary_type"] = s_type
-            job["salary_estimated"] = 0
+            # #1479: "StepStone-Schätzung 50.000 bis 79.000 EUR" in der Beschreibung ist kein Beleg
+            job["salary_estimated"] = 1 if _g["geschaetzt"] else 0
         else:
             s_min, s_max, s_type = estimate_salary(titel, stellenart, ort)
             job["salary_min"] = s_min
@@ -3907,7 +3910,8 @@ def register(mcp, db, logger):
         Erwartet je Eintrag mindestens `job_id`, `titel`, `firma` und
         `beschreibung` (Volltext). Optional `ort`, `remote`,
         `anstellungsart` — und seit v1.7.67 (#1011) `kontakt_name`,
-        `kontakt_email`, `kontakt_telefon`. Steht in der Anzeige eine
+        `kontakt_email`, `kontakt_telefon`; Gehalt als `gehalt_min`/`_max`/`_art`/`_geschaetzt`
+        (ohne Angabe gilt es als geschätzt, #1479). Steht in der Anzeige eine
         Ansprechpartnerin namentlich, gehört sie hier hinein: bisher
         hing es am Anlageweg, ob ein Kontakt entsteht.
 
@@ -4064,6 +4068,7 @@ def register(mcp, db, logger):
                         _eintrag[_schl] = res[_feld]
                         trichter[_schl] = trichter.get(_schl, 0) + 1
                 if not dry_run:
+                    _eintrag.update(_bu_m.gehalt_aus_treffer(db, res["hash"], e))  # #1479: vor den Grenzen
                     # #1288: dieselben harten Grenzen wie in browser_treffer_uebernehmen und im Abgleich.
                     if not _krit_li:
                         from ..services import scoring_kriterien as _sk_li
@@ -4147,7 +4152,8 @@ def register(mcp, db, logger):
         `beschreibung` (Volltext). Optional: `ort`, `remote` (remote | hybrid | vor_ort | unbekannt; true/false
         werden verstanden), `anstellungsart` (festanstellung | freelance | zeitarbeit | praktikum | werkstudent |
         ausbildung; ohne Angabe erkennt PBP sie aus Portal und Titel), `kontakt_name`,
-        `kontakt_email`, `kontakt_telefon`, `urteil` (EMPFOHLEN | BEDINGT | NICHT_EMPFOHLEN) mit
+        `kontakt_email`, `kontakt_telefon`, Gehalt als `gehalt_min`/`_max`/`_art`/`_geschaetzt` (ohne Angabe
+        gilt es als geschätzt, #1479), `urteil` (EMPFOHLEN | BEDINGT | NICHT_EMPFOHLEN) mit
         `urteil_begruendung` — ohne gelesenen Volltext wird keine Bewertung gespeichert;
         NICHT_EMPFOHLEN sortiert aus — und `aussortieren_grund` (ein Wert aus der Liste der
         Ablehnungsgründe): nach dem Lesen offensichtlich fachfremd oder geschlossen. Die Stelle wird
@@ -4317,6 +4323,7 @@ def register(mcp, db, logger):
                             eintrag["urteil_nicht_gespeichert"] = str(exc)[:120]
                 grund_roh = str(e.get("aussortieren_grund") or "").strip()
                 if not dry_run:
+                    eintrag.update(_bu.gehalt_aus_treffer(db, res["hash"], e))  # #1479: vor den harten Grenzen
                     # #1288: dieselbe Regel wie der Abgleich - ein Grund von Claude, sonst eine harte Grenze, sonst
                     # eine gelesene Bewertung NICHT_EMPFOHLEN. Aktiv bleibt nur, was keine davon trifft.
                     _einordnung = _bu.einordnen_nach_anlage(
@@ -7375,7 +7382,8 @@ def register(mcp, db, logger):
                 continue
             gleich = (alt_typ == neu["art"]
                       and (alt_min or 0) == (neu["min"] or 0)
-                      and (alt_max or 0) == (neu["max"] or 0))
+                      and (alt_max or 0) == (neu["max"] or 0)
+                      and bool(alt_est) == bool(neu.get("geschaetzt")))  # #1479: auch die Guete
             if gleich:
                 unveraendert += 1
                 continue
@@ -7399,7 +7407,7 @@ def register(mcp, db, logger):
                 # stattgefunden hat (#994/#997).
                 if not db.save_salary_data(
                         h, neu["min"], neu["max"], neu["art"],
-                        salary_estimated=0):
+                        salary_estimated=1 if neu.get("geschaetzt") else 0):  # #1479
                     von_hand += 1
                     if not neu["art"]:
                         geloescht -= 1

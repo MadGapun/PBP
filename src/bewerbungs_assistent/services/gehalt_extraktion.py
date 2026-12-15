@@ -297,6 +297,16 @@ def _ist_arbeitszeit(art: str, text: str, ende: int) -> bool:
     return bool(_ARBEITSZEIT.search(text[ende:ende + _NACHLAUF]))
 
 
+# #1479: Portale kennzeichnen eigene Schaetzungen ("geschätzt für Vollzeit", "von XING geschätzt", "Schätzung eines
+# Portals", "Gehaltsprognose"). Steht so ein Vermerk im UMFELD der Fundstelle, ist der Betrag keine Angabe der Anzeige.
+# Nur das Umfeld: "geschätzte Reisezeit" weiter unten kippt eine echte Angabe nicht (dieselbe Klasse wie "ki" in "Kita").
+SCHAETZ_VERMERK = re.compile(
+    r"gesch(?:ä|ae)tzt|sch(?:ä|ae)tzung|estimated|\bestimate\b|gehaltsprognose|gehaltssch(?:ä|ae)tzung"
+    r"|durchschnitts-?gehalt\s+f(?:ü|ue)r\s+vergleichbare", re.IGNORECASE)
+_VERMERK_VORNE = 60
+_VERMERK_HINTEN = 40
+
+
 def _kandidat(art: str, text: str, treffer, gerechnet: bool) -> dict | None:
     werte = [g for g in treffer.groups() if g]
     if not werte:
@@ -350,6 +360,8 @@ def _kandidat(art: str, text: str, treffer, gerechnet: bool) -> dict | None:
         "max": s_max,
         "gerechnete_spanne": gerechnet,
         "fundstelle": " ".join(treffer.group(0).split())[:80],
+        "geschaetzt": bool(SCHAETZ_VERMERK.search(
+            text[max(0, treffer.start() - _VERMERK_VORNE):treffer.end() + _VERMERK_HINTEN])),
     }
 
 
@@ -366,7 +378,7 @@ def extrahieren(text: str) -> dict:
         grund       Klartext, wenn nichts gefunden wurde
     """
     leer = {"min": None, "max": None, "art": None, "monat_erkannt": False,
-            "gerechnete_spanne": False, "fundstelle": "", "grund": ""}
+            "gerechnete_spanne": False, "fundstelle": "", "grund": "", "geschaetzt": False}
     if not text:
         leer["grund"] = "Kein Text."
         return leer
@@ -434,6 +446,8 @@ def extrahieren(text: str) -> dict:
         "gerechnete_spanne": beste["gerechnete_spanne"],
         "fundstelle": beste["fundstelle"],
         "grund": "",
+        # #1479: Portal-Schaetzung im Umfeld -> der Aufrufer speichert `salary_estimated = 1`.
+        "geschaetzt": beste["geschaetzt"],
     }
 
 

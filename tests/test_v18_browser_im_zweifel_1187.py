@@ -114,7 +114,9 @@ def test_1187_die_regel_nennt_nur_vorhandene_werkzeuge(env):
     gruende = genannt & set(STANDARD_GRUENDE)
     assert {"zu_weit_entfernt", "gehalt_zu_niedrig"} <= gruende
     assert "zeitarbeit" in bh.REGEL_IM_ZWEIFEL and "befristet" in bh.REGEL_IM_ZWEIFEL
-    fehlt = genannt - _tool_namen(mcp) - gruende - {"aussortieren_grund"}
+    # #1479: die Gehaltsfelder je Treffer sind Felder von browser_treffer_uebernehmen, keine Werkzeuge.
+    from bewerbungs_assistent.services.browser_uebernahme import GEHALT_FELDNAMEN
+    fehlt = genannt - _tool_namen(mcp) - gruende - {"aussortieren_grund"} - set(GEHALT_FELDNAMEN)
     assert not fehlt, fehlt
 
 

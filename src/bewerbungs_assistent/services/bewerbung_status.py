@@ -37,6 +37,19 @@ ARCHIV = ("abgelehnt", "zurueckgezogen", "abgelaufen", "arbeitgeber_ausgefallen"
 #: Vorbei, erfolgreich oder nicht.
 ABGESCHLOSSEN = ARCHIV + ("angenommen",)
 
+#: #1480 (Entscheidung 15.12.2026): eine Bewerbung LAEUFT erst, wenn sie raus ist - "in_vorbereitung" zaehlt nicht.
+NOCH_NICHT_RAUS = ("in_vorbereitung",)
+
+
+def unterwegs(status) -> bool:
+    """#1480: Ist die Bewerbung RAUS und laeuft noch? Nicht abgeschlossen und nicht mehr in Vorbereitung.
+
+    Die Zahl an "Bewerbungen" in der Seitenleiste. Abgrenzung zu `laeuft` (unten): `laeuft` fragt nur "noch nicht
+    abgeschlossen" und zaehlt eine Bewerbung in Vorbereitung mit (Duplikat-Warnungen, Bericht, Hinweise brauchen das).
+    """
+    s = (status or "").strip().lower()
+    return bool(s) and s not in ABGESCHLOSSEN and s not in NOCH_NICHT_RAUS
+
 #: Ein Statuswechsel, der vom Arbeitgeber kommt (#1432). Abgelaufen, der eigene
 #: Rueckzug und Dokumente sind keine Antwort der Firma.
 ANTWORT_DER_FIRMA = (
@@ -46,7 +59,7 @@ ANTWORT_DER_FIRMA = (
 
 
 def laeuft(status) -> bool:
-    """Laeuft der Vorgang noch?"""
+    """Laeuft der Vorgang noch? (auch in Vorbereitung; die Seitenleiste fragt `unterwegs`, #1480)"""
     return (status or "") not in ABGESCHLOSSEN
 
 

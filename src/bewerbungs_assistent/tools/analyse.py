@@ -84,8 +84,10 @@ def register(mcp, db, logger):
         text = (job["description"] or "") + " " + (job["salary_info"] or "") + " " + (job["title"] or "")
 
         # Try extraction first
-        salary_min, salary_max, salary_type = extract_salary_from_text(text)
-        is_estimated = False
+        from ..services import gehalt_extraktion as _gx
+        _g = _gx.extrahieren(text)
+        salary_min, salary_max, salary_type = _g["min"], _g["max"], _g["art"]
+        is_estimated = bool(_g["geschaetzt"])  # #1479: Portal-Schaetzung im Umfeld
 
         # Fallback: estimate if not found
         if salary_min is None:
@@ -111,7 +113,8 @@ def register(mcp, db, logger):
         # Abweisung vorbei doch noch schreiben — also genau der
         # DB-Bypass, gegen den #514 gebaut ist.
         geschrieben = db.save_salary_data(
-            job_hash, salary_min, salary_max, salary_type)
+            job_hash, salary_min, salary_max, salary_type,
+            salary_estimated=1 if is_estimated else 0)  # #1479
         if not geschrieben:
             return {
                 "status": "von_hand_gesetzt",

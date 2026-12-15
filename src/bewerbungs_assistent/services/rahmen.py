@@ -220,10 +220,25 @@ def _gehalts_befund(job: dict, criteria: dict) -> dict:
         return {"stufe": MITTEL, "belegt": False,
                 "grund": "Die Anzeige nennt keinen Jahreswert — nicht "
                          "vergleichbar mit deinem Mindestgehalt."}
+    # #1479: bei einer Spanne zaehlt, ob dein Minimum ERREICHBAR ist. 68.000 bis 111.000 EUR belegen nicht, dass das
+    # Gehalt unter 75.000 liegt - ein Ausschluss nur, wenn auch die Obergrenze darunter bleibt.
+    # Ein EINZELNER Betrag bekommt in der Erkennung eine gerechnete Obergrenze von +10 % (`gehalt_extraktion`,
+    # Bundesagentur), die in der Datenbank nicht als gerechnet markiert ist. Als echte Spanne zaehlt deshalb nur, was
+    # breiter ist - sonst waere "70.000 EUR" bei 75.000 Minimum ploetzlich "erreichbar".
+    oben = _zahl(job.get("salary_max"))
+    if not (oben and oben > round(betrag * 1.1, 2) + 1):
+        oben = None
+    if betrag < minimum and oben and oben >= minimum:
+        return {"stufe": MITTEL, "belegt": True,
+                "grund": f"Die Spanne {int(betrag)} bis {int(oben)} EUR reicht an dein Minimum von "
+                         f"{int(minimum)} EUR heran.",
+                "gehalt": betrag}
     if betrag < minimum:
         return {"stufe": RUNTER, "belegt": True,
-                "grund": f"{int(betrag)} EUR liegt unter deinem Minimum von "
-                         f"{int(minimum)} EUR.",
+                "grund": (f"{int(betrag)} EUR liegt unter deinem Minimum von {int(minimum)} EUR."
+                          if not oben else
+                          f"Die Spanne {int(betrag)} bis {int(oben)} EUR bleibt unter deinem Minimum von "
+                          f"{int(minimum)} EUR."),
                 "ausschluss": "gehalt", "gehalt": betrag}
     if wunsch and betrag < wunsch:
         return {"stufe": MITTEL, "belegt": True,
