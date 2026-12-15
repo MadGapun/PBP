@@ -42,27 +42,37 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
-## Kommt mit 1.9.0-beta.7 (in Arbeit, noch nicht veröffentlicht)
+## [1.9.0-beta.7] - 2026-12-15 — Vorabversion: Grenzfälle als eigener Bereich, Statistik mit Gesprächen, Quellen-Durchsicht
+
+> **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
+
+<!-- anwender -->
+Grenzfälle haben auf dem Dashboard einen eigenen Bereich: einklappbar, abschaltbar, mit „Stimmt so“ je Stelle und „Alle bestätigen“.
+Die Statistik zeigt Bewerbungen, Gespräche und neue Stellen auf zwei Achsen; was vor deinem PBP-Start liegt, ist grau hinterlegt.
+Die Quellen-Diagnose zählt deine Browserläufe mit, SOLCOM und ingenieur.de liefern wieder.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts, wenn du bei der stabilen Version bleibst. Zum Ausprobieren die Vorabversion drüberinstallieren (Anleitung unten); deine Daten bleiben erhalten.
+- Wer die Reihenfolge seines Dashboards angepasst hat, findet „Grenzfälle“ direkt unter „Offen“; in „Dashboard anpassen“ lässt sich der Bereich verschieben oder abschalten.
 
 ### Added
 
 - **Grenzfälle als eigener Bereich auf dem Dashboard (#1483, Nutzerwunsch):** Die Stellen, die Claude an einer harten Grenze aussortiert hat, obwohl sie fachlich passen, standen bisher fest unter „Offen“ und ließen sich weder einklappen noch ausblenden. Jetzt sind sie ein eigener Bereich „Grenzfälle“: in „Dashboard anpassen“ ein- und ausschaltbar und verschiebbar, auf dem Dashboard einklappbar (der Zustand bleibt gemerkt). Eingeklappt steht nur die Zahl da, zum Beispiel „13 Grenzfälle“. Wer seine Reihenfolge schon angepasst hat, findet den Bereich direkt unter „Offen“.
 - **„Stimmt so“ und „Alle bestätigen“ (#1483):** Neben „Zurückholen“ steht je Zeile „Stimmt so“, über der Liste „Alle bestätigen“. Eine bestätigte Stelle bleibt aussortiert (mit demselben Grund) und verlässt die Liste; zurückholen lässt sie sich weiter unter Stellen › Aussortiert. Die Bestätigung zählt als deine Entscheidung: Herkunft „ich“ mit dem Vermerk „Von Claude aussortiert, von dir bestätigt.“, sie fließt in die Aussortier-Statistik und in das, was die lokale KI lernt. „Zurückholen“ lernt wie bisher umgekehrt.
-
-### Changed
-
 - **Grenzfall heißt jetzt wirklich harte Grenze (#1483):** Ein Grenzfall ist nur noch eine Stelle, bei der jeder Aussortier-Grund eine harte Grenze ist (Entfernung, Zeitarbeit, befristet, Gehalt, unpassende Vertragsform). Stellen mit „Falsches System“ oder „Falsches Fachgebiet“ stehen unter „Claude hat nach dem Lesen aussortiert“. Die Kopfzeile beschreibt damit, was wirklich drinsteht. Es stehen alle Grenzfälle da, nicht nur die neuesten 20.
 - **Sagst du Claude „ja, raus“, ist das deine Entscheidung (#1483):** Claude kann beim Aussortieren angeben, dass du es ausdrücklich gesagt hast. Die Stelle zählt dann als von dir aussortiert und taucht nicht als offene Frage wieder auf.
 
-### Technik
+### Changed
 
-- `browser_uebernahme.ist_grenzfall(urteil, dismissed_by, is_active, gruende)`: neuer Pflichtparameter, `HARTE_GRUENDE` = Werte aus `GRENZE_GRUND` plus `zeitarbeit`, `befristet`. `einordnen_nach_anlage` fragt dieselbe Funktion.
-- `services/grenzfaelle`: `bestaetigen(db, hashes)` und `als_entscheidung_des_menschen` (ein Schreibweg über `dismiss_job`, Herkunft `ich`, ohne zweite Zählung in `dismiss_counts`); `POST /api/stellen/grenzfaelle/bestaetigen`.
-- `stelle_einordnen(..., auf_ansage=False)`: `True` schreibt Herkunft `ich`; an Claudes Aussortierung mit denselben Gründen eine Bestätigung. Werkzeuglisten-Budget um 200 Zeichen angehoben (neue Angabe; die Kurzbeschreibung eines Kernwegs braucht mindestens 300 Zeichen).
-- `dashboard_bereiche`: Bereich `grenzfaelle`, Katalogfeld `nach` reiht neue Bereiche bei Bestandsnutzern hinter ihren Nachbarn. `Grenzfaelle.jsx`; die Seite lädt `/api/stellen/zu-pruefen` einmal für Karte und Bereich.
-- Wächter `_ERWARTET` (#1288) kennt den neuen Weg; Gegenprobe-Katalog `grenzfaelle` (`scripts/mutationstest_auto_update.py --katalog grenzfaelle`). Tests `test_v190_grenzfaelle_bereich_1483.py` und `..._browser.py`.
+- **Statistik: Bewerbungen, Gespräche und neue Stellen im Zeitverlauf (#1482, Nutzerwunsch):** Neben mehreren hundert neuen Stellen im Monat war die Linie der Bewerbungen eine flache Linie am Boden. Jetzt haben die neuen Stellen ihre eigene Achse rechts; links stehen Bewerbungen und, neu, die **Gespräche** (als Balken). Als Gespräch zählt ein Termin an einer Bewerbung, der tatsächlich stattgefunden hat (vorbei, nicht abgesagt oder verschoben), im Monat des Termins.
+- **Der PBP-Start ist im Verlauf zu sehen:** Der Bereich davor ist grau hinterlegt, am Start steht eine Linie „PBP-Start“. Was davor liegt, ist nachträglich erfasst und unvollständig; das Hinweisfeld sagt es. Gespräche zählen erst ab dem PBP-Start, davor steht kein Wert statt einer falschen 0.
+- **Leere Monate fehlen nicht mehr:** Die Zeitachse ist lückenlos, ein Monat ohne Einträge steht mit 0 da (vor dem PBP-Start als Strich), statt die Zeit zu stauchen. Die Kurven sind nicht mehr geglättet, Zwischenwerte, die es nicht gibt, werden nicht mehr angedeutet.
 
-### Für dich als Anwender
+### Fixed
 
 - **Die Diagnose der Quellen zeigt jetzt auch, was deine Browserläufe gebracht haben.** LinkedIn, StepStone, XING, Indeed und Google Jobs standen dort mit „letzter Lauf April, 0 % Erfolg“, obwohl sie über die Claude-Erweiterung jede Woche die meisten neuen Stellen lieferten. Jetzt stehen Läufe, letzter Erfolg, Treffer, neue Stellen und Sperren daneben, gerechnet aus denselben Läufen wie die Langzeitauswertung.
 - **Eine Sperre der Seite lässt sich verbuchen.** Zeigt eine Seite im Browser eine Sicherheitsabfrage, zählt der Lauf als „blockiert“ und nicht als „nichts gefunden“.
@@ -72,36 +82,76 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 - **Der Auftrag für den Browserlauf** nennt den Workday-Sammelweg nicht mehr (auch im Browser nur eine Fehlerseite), StudentJob nur noch bei Profilen, die Werkstudenten- oder Praktikumsstellen suchen. Kimeta öffnet im Browser die Seite zu Suchbegriff und Ort.
 - **Langzeitauswertung:** eine Remote-Börse mit weltweitem Angebot, die über den Zeitraum nichts Neues bringt, bekommt die Empfehlung „abschalten erwägen“; bei Personio und Greenhouse steht „Firmenliste leer“, wenn nur Beispielfirmen abgefragt werden.
 
-### Added
+### Technik
+
+- `browser_uebernahme.ist_grenzfall(urteil, dismissed_by, is_active, gruende)`: neuer Pflichtparameter, `HARTE_GRUENDE` = Werte aus `GRENZE_GRUND` plus `zeitarbeit`, `befristet`. `einordnen_nach_anlage` fragt dieselbe Funktion.
+- `services/grenzfaelle`: `bestaetigen(db, hashes)` und `als_entscheidung_des_menschen` (ein Schreibweg über `dismiss_job`, Herkunft `ich`, ohne zweite Zählung in `dismiss_counts`); `POST /api/stellen/grenzfaelle/bestaetigen`.
+- `stelle_einordnen(..., auf_ansage=False)`: `True` schreibt Herkunft `ich`; an Claudes Aussortierung mit denselben Gründen eine Bestätigung. Werkzeuglisten-Budget um 200 Zeichen angehoben (neue Angabe; die Kurzbeschreibung eines Kernwegs braucht mindestens 300 Zeichen).
+- `dashboard_bereiche`: Bereich `grenzfaelle`, Katalogfeld `nach` reiht neue Bereiche bei Bestandsnutzern hinter ihren Nachbarn. `Grenzfaelle.jsx`; die Seite lädt `/api/stellen/zu-pruefen` einmal für Karte und Bereich.
+- Wächter `_ERWARTET` (#1288) kennt den neuen Weg; Gegenprobe-Katalog `grenzfaelle` (`scripts/mutationstest_auto_update.py --katalog grenzfaelle`). Tests `test_v190_grenzfaelle_bereich_1483.py` und `..._browser.py`.
 - `services/quellen_lage.py` (#1478): `browser_bilanz` (Läufe, letzter Erfolg, Treffer, neu, Fehlerserie aus `scraper_runs`) und `registry_lage` (nur_im_browser, defekt, entfernt, zugang_fehlt, zugang_eingerichtet). `scraper_diagnose` hängt je Quelle `browser`, `lage`, `zuletzt_gelaufen`, `zuletzt_erfolgreich` und `probe_im_health_check` an, führt reine Browser-Quellen ohne `scraper_health`-Zeile auf und listet Quellen ohne Lauf unter `ohne_lauf`.
 - `browser_treffer_uebernehmen(..., blockiert="<Grund>")` und `Database.record_browser_run(blockiert=)`: Zustand `fail`, Fehlerklasse `blockiert`, keine Treffer. `scraper_health` bleibt unberührt (#1187).
 - Registry-Feld `repariert_am` mit `_nach_reparatur_proben`: eine von der Automatik abgeschaltete Quelle, deren letzter Lauf vor der Reparatur liegt, bekommt einen Probelauf (`quellen_einteilen`).
 - SOLCOM-Probe im `quellen_health_check`, gezählt mit dem Leser des Scrapers (`projekte_aus_liste`).
-
-### Changed
 - `job_scraper/solcom.py` neu: ein Abruf von `/fuer-freelancer/projektliste` (gemessen 15.12.2026: HTTP 200, 270 Karten, robots.txt erlaubt den Pfad), Stichwort-Abgleich aus #1394, Projektnummer im Hash. `deprecated` entfällt; der Handoff öffnet die ganze Liste ohne den untauglichen Filter `aufgaben=`.
 - `job_scraper/ingenieur_de.py`: `make_session` (PBP-Kennsatz) statt vorgetäuschtem Chrome-Kennsatz (403 gegen 200, gemessen 15.12.2026); nach drei abgewiesenen Abrufen in Folge endet der Lauf.
 - Kimeta bleibt nur im Browser (robots.txt `User-agent: *` → `Disallow: /`, erneut gelesen 15.12.2026); der Handoff nutzt mit Ort die Seite `/jobs-<begriff>-in-<ort>`.
 - Browser-Auftrag (`browser_handoff`): Registry-Felder `im_browser: False` (workday_dax) und `nur_fuer_formen` (studentjob, gegen die Formen aus `profile_classifier`; nicht einzuordnen heißt: nennen).
 - `quellen_langzeit_auswertung`: Empfehlung „abschalten erwägen“ bei `regionen_fokus: global` ohne neue Stellen, Feld `hinweis` bei leerer ATS-Firmenliste.
-
-### Fixed
 - `quellen_health_check` schreibt jede Probe einzeln zurück (vorher kippte eine Ausnahme den Vermerk für alle) und meldet `probe_vermerkt`.
 - Zeilen entfernter Quellen (`ENTFERNTE_QUELLEN`, Monster) werden beim Start aus `scraper_health` genommen; die Diagnose blendet sie aus.
-
-> Dieser Abschnitt sammelt, was in Beta 6 kommt. Mit dem Release wird er zum Eintrag `## [1.9.0-beta.6] - <Datum>` mit
-> Anwender-Block und Installationsanleitung (die Überschrift ohne eckige Klammern hält Release-Prüfung und Update-Hinweis bis dahin auf Beta 5).
-
-### Changed
-
-- **Statistik: Bewerbungen, Gespräche und neue Stellen im Zeitverlauf (#1482, Nutzerwunsch):** Neben mehreren hundert neuen Stellen im Monat war die Linie der Bewerbungen eine flache Linie am Boden. Jetzt haben die neuen Stellen ihre eigene Achse rechts; links stehen Bewerbungen und, neu, die **Gespräche** (als Balken). Als Gespräch zählt ein Termin an einer Bewerbung, der tatsächlich stattgefunden hat (vorbei, nicht abgesagt oder verschoben), im Monat des Termins.
-- **Der PBP-Start ist im Verlauf zu sehen:** Der Bereich davor ist grau hinterlegt, am Start steht eine Linie „PBP-Start“. Was davor liegt, ist nachträglich erfasst und unvollständig; das Hinweisfeld sagt es. Gespräche zählen erst ab dem PBP-Start, davor steht kein Wert statt einer falschen 0.
-- **Leere Monate fehlen nicht mehr:** Die Zeitachse ist lückenlos, ein Monat ohne Einträge steht mit 0 da (vor dem PBP-Start als Strich), statt die Zeit zu stauchen. Die Kurven sind nicht mehr geglättet, Zwischenwerte, die es nicht gibt, werden nicht mehr angedeutet.
-
-### Technik
-
 - `/api/stats/timeline` (`Database.get_timeline_stats`) liefert zusätzlich `interviews` (je Zeitraum, `null` vor dem PBP-Start), `pbp_start_datum`, `pbp_start_periode` und `vor_pbp_start`; die Achse wird über `services/zeitverlauf_achse.py` lückenlos gefüllt (vom gewählten Beginn oder ersten Eintrag bis zum gewählten Ende oder heute). Was als Gespräch zählt, entscheidet eine Funktion für Nachweis und Statistik: `nachweis_daten.zaehlt_als_gespraech`.
 - Frontend: `verlaufsDaten`, `verlaufsStart`, `verlaufsTabelle` in `lib/diagramm.js` (Node-Test), Karte als `ComposedChart` mit zwei Y-Achsen, `ReferenceArea` und `ReferenceLine`. Tests: `tests/test_zeitverlauf_1482.py` (isolierte Datenbank, API, Browser gegen das gebaute Bundle).
+
+*Schema v52 (unverändert), 285 MCP-Werkzeuge, 12099 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.9.0-beta.7.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.9.0-beta.7.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.9.0-beta.7 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.9.0-beta.7` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
 
 ## [1.9.0-beta.6] - 2026-12-15 — Vorabversion: MUSS-Tor ohne Lücke, geschätzte Gehälter, laufende Bewerbungen in der Seitenleiste
 
