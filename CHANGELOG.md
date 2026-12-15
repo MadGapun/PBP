@@ -42,6 +42,18 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## Kommt mit 1.9.0-beta.8 (in Arbeit, noch nicht veröffentlicht)
+
+### Fixed
+
+- **Kein „Widerspruch“ mehr nach deiner Entscheidung an einer harten Grenze (#1483):** Hast du einen Grenzfall mit „Stimmt so“ bestätigt (oder selbst aussortiert) und ist jeder Grund eine harte Grenze (Entfernung, Vertragsform, Zeitarbeit, befristet, Gehalt), meldeten Fit-Analyse, Aussortier-Protokoll und Dashboard weiter „Widerspruch: aussortiert, aber die Bewertung sagt bedingt“. Die Stelle passt fachlich und scheitert an einer Grenze; das ist kein Widerspruch. Ein fachlicher Grund neben einer guten Bewertung bleibt einer, auch wenn du ihn gesetzt hast; solange Claude allein entschieden hat, bleibt der Hinweis ebenfalls.
+- **Der Widerspruchs-Hinweis sieht alle Gründe:** Bei mehreren Aussortier-Gründen las er nur den ersten.
+
+### Technik
+
+- `aussortier_protokoll.widerspruch`: liest `dismiss_reasons` (alle Gründe), Ausnahme bei Herkunft „ich“ und ausschließlich `browser_uebernahme.HARTE_GRUENDE`. Entschieden (#1483, Frage 1): `unpassendes_arbeitsmodell` bleibt eine harte Grenze; gemessen an einer Kopie des Bestands waren alle so aussortierten Grenzfall-Kandidaten Vertragsform-Ausschlüsse.
+- Tests in `tests/test_v190_grenzfaelle_bereich_1483.py` (fünf neue Fälle, Gegenprobe: ohne die Regel drei rot).
+
 ## [1.9.0-beta.7] - 2026-12-15 — Vorabversion: Grenzfälle als eigener Bereich, Statistik mit Gesprächen, Quellen-Durchsicht
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.

@@ -253,3 +253,55 @@ def test_abschalten_und_einklappen_bleiben_gespeichert(umgebung):
     assert tc.put("/api/dashboard/bereiche", json={"bereiche": neu}).status_code == 200
     gelesen = {e["id"]: e for e in tc.get("/api/dashboard/bereiche").json()["bereiche"]}
     assert gelesen["grenzfaelle"]["sichtbar"] is False and gelesen["grenzfaelle"]["offen"] is False
+
+
+# ══ Nachtrag: kein "Widerspruch" nach der Entscheidung des Menschen (#1483, Frage 2) ══
+
+def _widerspruch(db, h):
+    from bewerbungs_assistent.services.aussortier_protokoll import widerspruch
+    job = db.get_job(h)
+    assert job is not None
+    return widerspruch(job)
+
+
+def test_bestaetigter_grenzfall_ist_kein_widerspruch_mehr(umgebung):
+    tc, db = umgebung
+    h = _stelle(db, 60)
+    assert _widerspruch(db, h) is not None, "vor der Bestaetigung zeigt PBP den Widerspruch (Gegenrichtung)"
+    assert tc.post("/api/stellen/grenzfaelle/bestaetigen", json={"hashes": [h]}).status_code == 200
+    assert _widerspruch(db, h) is None, "passt fachlich, scheitert an einer Grenze - vom Menschen bestaetigt"
+
+
+def test_mensch_mit_fachlichem_grund_bleibt_ein_widerspruch(umgebung):
+    _, db = umgebung
+    h = _stelle(db, 61, grund="falsches_system", herkunft="ich", notiz="Anderes System.")
+    w = _widerspruch(db, h)
+    assert w is not None and "falsches_system" in w["grund"], "ein fachlicher Grund neben BEDINGT bleibt ein Widerspruch"
+
+
+def test_mensch_mit_hartem_und_fachlichem_grund_bleibt_ein_widerspruch(umgebung):
+    _, db = umgebung
+    h = _stelle(db, 62, grund=["zeitarbeit", "falsches_fachgebiet"], herkunft="ich")
+    assert _widerspruch(db, h) is not None, "nur wenn JEDER Grund eine harte Grenze ist"
+
+
+def test_claude_an_der_grenze_bleibt_ein_widerspruch_bis_der_mensch_entscheidet(umgebung):
+    _, db = umgebung
+    for nr, grund in enumerate(sorted(__import__(
+            "bewerbungs_assistent.services.browser_uebernahme", fromlist=["x"]).HARTE_GRUENDE), start=63):
+        h = _stelle(db, nr, grund=grund)
+        assert _widerspruch(db, h) is not None, grund
+        h2 = _stelle(db, nr + 20, grund=grund, herkunft="ich")
+        assert _widerspruch(db, h2) is None, grund
+
+
+def test_fit_analyse_und_protokoll_lesen_dieselbe_regel(umgebung):
+    tc, db = umgebung
+    h = _stelle(db, 90)
+    tc.post("/api/stellen/grenzfaelle/bestaetigen", json={"hashes": [h]})
+    from bewerbungs_assistent.services import aussortier_protokoll as ap
+    zeilen = [z for z in ap.eintraege(db, zeitfenster="alle")["eintraege"] if z["hash"] == h]
+    assert zeilen, "die Stelle steht im Protokoll"
+    assert all("widerspruch" not in z for z in zeilen)
+    erg = _call(_mcp(db), "fit_analyse", {"job_hash": h})
+    assert "widerspruch_aussortiert" not in erg, erg.get("widerspruch_aussortiert")
