@@ -3,11 +3,14 @@ import { lokalesDatum } from "@/lib/lokaleZeit";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
+  Line,
+  ReferenceArea,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -18,7 +21,7 @@ import { api, apiUrl, optionalApi } from "@/api";
 import { useApp } from "@/app-context";
 import LearningInsightsCard from "@/components/LearningInsightsCard";
 import { grundText, quelleText } from "@/lib/anzeige";
-import { anteilText, farben, phasenImVerlauf, phasenSumme, prozent, rangliste, zahl } from "@/lib/diagramm";
+import { anteilText, farben, phasenImVerlauf, phasenSumme, prozent, rangliste, verlaufsDaten, verlaufsStart, verlaufsTabelle, zahl } from "@/lib/diagramm";
 import KostenBlock from "@/components/KostenBlock";
 import MitClaude from "@/components/MitClaude";
 import VideoVerweis from "@/components/VideoVerweis";
@@ -77,12 +80,14 @@ function useOhneBewegung() {
 }
 
 // Hinweisfeld der Diagramme: Text in Textfarbe, die Reihe traegt ein Farbfeld.
-function DiagrammHinweis({ active, payload, label, titel, einheit }) {
+function DiagrammHinweis({ active, payload, label, titel, einheit, zusatz }) {
   if (!active || !payload?.length) return null;
   const zeilen = payload.filter((p) => Number(p.value) > 0);
+  const hinweis = zusatz ? zusatz(payload[0]?.payload) : "";
   return (
     <div style={TOOLTIP_STYLE}>
       <p className="mb-1 font-semibold text-ink">{titel ? titel(label) : label}</p>
+      {hinweis ? <p className="mb-1 text-muted">{hinweis}</p> : null}
       {zeilen.length === 0 ? <p className="text-muted">Keine Einträge</p> : null}
       {zeilen.map((p) => (
         <p key={p.dataKey} className="flex items-center gap-2 text-ink">
@@ -222,8 +227,8 @@ function DiagrammTabelle({ kopf, zeilen }) {
             </tr>
           </thead>
           <tbody className="text-ink">
-            {zeilen.map((zeile) => (
-              <tr key={zeile[0]} className="border-t border-white/5">
+            {zeilen.map((zeile, nr) => (
+              <tr key={`${nr}-${zeile[0]}`} className="border-t border-white/5">
                 {zeile.map((wert, i) => (
                   <td key={kopf[i]} className={`py-1 pr-3 ${i ? "text-right tabular-nums" : ""}`}>{i ? zahl(wert) : wert}</td>
                 ))}
@@ -478,11 +483,10 @@ export default function StatsPage() {
     return period;
   }
 
-  const timelineChartData = timelinePeriods.map((period) => ({
-    name: formatPeriodLabel(period),
-    Bewerbungen: timeline?.applications?.[period] || 0,
-    "Neue Stellen": timeline?.jobs_found?.[period] || 0,
-  }));
+  // #1482: Bewerbungen und Gespräche links, neue Stellen auf eigener Achse
+  // rechts; vor dem PBP-Start grau (nachträglich erfasst).
+  const timelineChartData = verlaufsDaten(timeline, formatPeriodLabel);
+  const verlaufStart = verlaufsStart(timelineChartData, timeline?.pbp_start_periode);
 
   // --- Stand der Bewerbungen je Zeitraum, gefaltet in Phasen ---
   const statusJeZeitraum = timelinePeriods.map((period) => timeline?.by_status?.[period] || {});
@@ -666,23 +670,42 @@ export default function StatsPage() {
           </div>
           {/* Row 1: Timeline + Status */}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <ChartCard title="Bewerbungen und neue Stellen im Zeitverlauf" bezug={zeitraumText}>
+            <ChartCard
+              title="Bewerbungen, Gespräche und neue Stellen im Zeitverlauf"
+              bezug={`${zeitraumText}${timeline?.pbp_start_datum ? `, PBP-Start: ${formatDate(timeline.pbp_start_datum)}` : ""}`}
+            >
               {timelineChartData.length > 0 ? (
+                <div data-testid="verlauf-diagramm">
                 <ResponsiveContainer width="100%" height={280}>
-                  <AreaChart data={timelineChartData}>
+                  <ComposedChart data={timelineChartData}>
                     <CartesianGrid vertical={false} stroke={f.raster} />
-                    <XAxis dataKey="name" tick={achse} axisLine={{ stroke: f.raster }} tickLine={false} />
-                    <YAxis tick={achse} allowDecimals={false} axisLine={false} tickLine={false} width={36} tickFormatter={zahl} />
-                    <Tooltip content={<DiagrammHinweis />} cursor={{ stroke: f.text, strokeWidth: 1 }} />
-                    <Legend itemSorter={null} iconType="plainline" wrapperStyle={{ fontSize: 12 }} formatter={legendenText} />
-                    <Area type="monotone" dataKey="Bewerbungen" stroke={f.paar[0]} fill={f.paar[0]} fillOpacity={0.14} strokeWidth={2} activeDot={{ r: 4, stroke: f.flaeche, strokeWidth: 2 }} isAnimationActive={bewegt} />
-                    <Area type="monotone" dataKey="Neue Stellen" stroke={f.paar[1]} fill={f.paar[1]} fillOpacity={0.1} strokeWidth={2} activeDot={{ r: 4, stroke: f.flaeche, strokeWidth: 2 }} isAnimationActive={bewegt} />
-                  </AreaChart>
+                    <XAxis dataKey="periode" tickFormatter={formatPeriodLabel} tick={achse} axisLine={{ stroke: f.raster }} tickLine={false} />
+                    <YAxis yAxisId="links" tick={achse} allowDecimals={false} axisLine={false} tickLine={false} width={36} tickFormatter={zahl} />
+                    <YAxis yAxisId="stellen" orientation="right" tick={{ ...achse, fill: f.paar[1] }} allowDecimals={false} axisLine={false} tickLine={false} width={44} tickFormatter={zahl} />
+                    {verlaufStart.zoneVon ? (
+                      <ReferenceArea yAxisId="links" x1={verlaufStart.zoneVon} x2={verlaufStart.zoneBis} fill={f.neutral} fillOpacity={0.16} stroke="none" ifOverflow="extendDomain" />
+                    ) : null}
+                    {verlaufStart.linie ? (
+                      <ReferenceLine yAxisId="links" x={verlaufStart.linie} stroke={f.text} strokeWidth={1.5} label={{ value: "PBP-Start", position: "insideTopLeft", fill: f.text, fontSize: 11 }} />
+                    ) : null}
+                    <Tooltip
+                      content={<DiagrammHinweis titel={formatPeriodLabel} zusatz={(d) => (d?.vorStart ? "vor PBP-Start, nachträglich erfasst" : "")} />}
+                      cursor={{ stroke: f.text, strokeWidth: 1 }}
+                    />
+                    <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} formatter={(wert) => legendenText(wert === "Neue Stellen" ? "Neue Stellen (rechte Achse)" : wert)} />
+                    <Area yAxisId="stellen" type="linear" dataKey="Neue Stellen" stroke={f.paar[1]} fill={f.paar[1]} fillOpacity={0.1} strokeWidth={1.5} legendType="plainline" activeDot={{ r: 4, stroke: f.flaeche, strokeWidth: 2 }} isAnimationActive={bewegt} />
+                    <Bar yAxisId="links" dataKey="Gespräche" fill={f.phasen.gespraech} maxBarSize={18} legendType="square" isAnimationActive={bewegt} />
+                    <Line yAxisId="links" type="linear" dataKey="Bewerbungen" stroke={f.paar[0]} strokeWidth={2.5} dot={{ r: 2.5, fill: f.paar[0], strokeWidth: 0 }} legendType="plainline" activeDot={{ r: 4, stroke: f.flaeche, strokeWidth: 2 }} isAnimationActive={bewegt} />
+                  </ComposedChart>
                 </ResponsiveContainer>
+                </div>
               ) : (
                 <p className="py-8 text-center text-sm text-muted">Keine Zeitraumdaten vorhanden.</p>
               )}
-              <DiagrammTabelle kopf={["Zeitraum", "Bewerbungen", "Neue Stellen"]} zeilen={tabellenZeilen(timelineChartData, "name", ["Bewerbungen", "Neue Stellen"])} />
+              {verlaufStart.zoneVon ? (
+                <p className="mt-2 text-xs text-muted">Grau: vor dem PBP-Start, nachträglich erfasst und unvollständig. Gespräche zählen erst ab dem PBP-Start.</p>
+              ) : null}
+              <DiagrammTabelle kopf={["Zeitraum", "Bewerbungen", "Gespräche", "Neue Stellen"]} zeilen={verlaufsTabelle(timelineChartData)} />
             </ChartCard>
 
             <ChartCard title="Heutiger Stand, nach Bewerbungsdatum" bezug={zeitraumText}>

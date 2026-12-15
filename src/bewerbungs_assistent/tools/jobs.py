@@ -717,7 +717,7 @@ def register(mcp, db, logger):
     def _apply_dismiss_with_lifecycle(job_hash: str, reason_list: list[str],
                                        collect_hints: bool = True,
                                        skip_auto_adjust: bool = False,
-                                       notiz: str = "") -> dict:
+                                       notiz: str = "", herkunft: str = "claude") -> dict:
         """#1095: Zaehler, Lerneffekt und Hinweise stehen im Dienst
         services/aussortieren — derselbe Weg wie das Dashboard.
 
@@ -725,12 +725,15 @@ def register(mcp, db, logger):
         Herkunft `claude`, nicht `ich`. Bis 1.8 stand eine Aussortierung
         per stelle_einordnen im Protokoll wie eine des Menschen, und die
         Regel "vom Menschen aussortiert nicht zurueckholen" war nicht
-        anwendbar. Das Dashboard schreibt weiter `ich`."""
+        anwendbar. Das Dashboard schreibt weiter `ich`.
+
+        #1483: `herkunft="ich"` nur aus `stelle_einordnen(auf_ansage=True)` -
+        der Mensch hat im Gespraech ausdruecklich entschieden."""
         from ..services import aussortieren as _aus
         return _aus.aussortieren(db, job_hash, reason_list,
                                  collect_hints=collect_hints,
                                  skip_auto_adjust=skip_auto_adjust,
-                                 herkunft="claude", notiz=notiz)
+                                 herkunft=herkunft, notiz=notiz)
 
     def _begruendung_fehlt(reason_list: list[str], begruendung: str) -> dict | None:
         """#1362: `sonstiges` ohne Begruendung ist keine nachvollziehbare Entscheidung."""
@@ -762,7 +765,8 @@ def register(mcp, db, logger):
     @mcp.tool()
     @time_tool(logger, "stelle_einordnen")
     def stelle_einordnen(job_hash: str, bewertung: str, grund: str = "",
-                        gruende: list[str] = None, begruendung: str = "") -> dict:
+                        gruende: list[str] = None, begruendung: str = "",
+                        auf_ansage: bool = False) -> dict:
         """Bewertet eine gefundene Stelle.
 
         Bei 'passt_nicht' wird der Grund gespeichert und für künftige Suchen gelernt.
@@ -786,6 +790,7 @@ def register(mcp, db, logger):
             gruende: Gründe bei passt_nicht. Nur eingeschaltete Gründe, maßgeblich
                 ist verfuegbare_gruende der Antwort (ablehnungsgruende_anzeigen).
             begruendung: Freitext, warum (Pflicht bei 'sonstiges').
+            auf_ansage: Der Mensch hat es so gesagt.
         """
         # #695: Existenz-Guard — vorher meldete das Tool bei unbekanntem Hash
         # "aussortiert"/"als_passend_markiert" und zaehlte sogar die
@@ -803,15 +808,26 @@ def register(mcp, db, logger):
             fehlt = _begruendung_fehlt(reason_list, begruendung)
             if fehlt:
                 return fehlt
+            from ..services import aussortier_protokoll as _ap
+            # #1483: der Mensch bestaetigt eine Aussortierung von Claude im Gespraech
+            # ("ja, raus") - dieselben Gruende: die Herkunft wird "ich", gezaehlt wird
+            # nicht noch einmal (derselbe Weg wie "Stimmt so" im Dashboard).
+            if (auf_ansage and not _vorher.get("is_active")
+                    and str(_vorher.get("dismissed_by") or "") == "claude"
+                    and set(_ap._kerne(_vorher.get("dismiss_reason"))) == set(reason_list)):
+                from ..services import grenzfaelle as _gf
+                if _gf.als_entscheidung_des_menschen(db, _vorher, zusatz=begruendung):
+                    return {"status": "bestaetigt", "gruende": reason_list, "herkunft": "ich",
+                            "verfuegbare_gruende": _ag.waehlbare_gruende(db)}
             # 1.9.0-beta.2 (#1362 P5): schon aussortiert, dieselben Gruende, eine
             # Begruendung dazu -> nur nachtragen. Herkunft und Zeitpunkt bleiben.
-            from ..services import aussortier_protokoll as _ap
             if (not _vorher.get("is_active") and (begruendung or "").strip()
                     and set(_ap._kerne(_vorher.get("dismiss_reason"))) == set(reason_list)):
                 return _ap.begruendung_nachtragen(db, job_hash, begruendung)
 
+            herkunft = "ich" if auf_ansage else "claude"
             ctx = _apply_dismiss_with_lifecycle(job_hash, reason_list, collect_hints=True,
-                                                notiz=(begruendung or "").strip())
+                                                notiz=(begruendung or "").strip(), herkunft=herkunft)
             counts = ctx["counts"]
             hints = ctx["hints"]
             dup_info = ctx["duplikat_info"]
@@ -819,7 +835,7 @@ def register(mcp, db, logger):
             result = {
                 "status": "aussortiert",
                 "gruende": reason_list,
-                "herkunft": "claude",
+                "herkunft": herkunft,
                 "ablehnungs_statistik": {k: v for k, v in sorted(counts.items(), key=lambda x: -x[1])[:5]},
                 "hinweise": hints if hints else None,
                 "verfuegbare_gruende": _ag.waehlbare_gruende(db),
@@ -4134,7 +4150,8 @@ def register(mcp, db, logger):
                                     dry_run: bool = True,
                                     rohtreffer: int = 0,
                                     volltexte_gelesen: int = 0,
-                                    login_fehlt: bool = False) -> dict:
+                                    login_fehlt: bool = False,
+                                    blockiert: str = "") -> dict:
         """Übernimmt die Ernte eines Browserlaufs nach PBP — für JEDE Browser-Quelle (#1187).
 
         Der gemeinsame Sammelweg für StepStone, XING, Indeed, Google Jobs, Heise, jobtic und eigene
@@ -4173,7 +4190,8 @@ def register(mcp, db, logger):
                 echte Lauf, ohne etwas zu schreiben. Mit False wird angelegt UND der Lauf verbucht.
             rohtreffer: Trefferzahl VOR dem Vorfilter. Ohne sie ist „3 angelegt“ nicht einzuordnen.
             volltexte_gelesen: wie viele Volltexte im Browser gelesen wurden (auch die verworfenen).
-            login_fehlt: True meldet den Lauf als 'wartet_auf_login' — kein Befund über den Markt.
+            login_fehlt: True: wartet auf Login, kein Befund über den Markt.
+            blockiert: Grund, wenn die Seite sperrt (Sicherheitsabfrage).
         """
         from ..services import browser_uebernahme as _bu
         from ..services.datenguete import MIN_BESCHREIBUNG
@@ -4188,6 +4206,16 @@ def register(mcp, db, logger):
                 "nachricht": "Die Quelle verlangt eine Anmeldung, und im Browser ist sie nicht angemeldet.",
                 "hinweis": ("Die Quelle bleibt aktiv und wird NICHT automatisch deaktiviert — ein fehlender "
                             "Login sagt nichts über den Stellenmarkt aus (#906)."),
+            }
+        if str(blockiert or "").strip():
+            # #1478: eine Sperre der Seite (Sicherheitsabfrage) ist kein leerer Lauf und kein fehlender Login.
+            _grund = str(blockiert).strip()[:120]
+            verbucht = db.record_browser_run(quelle_n, blockiert=_grund)
+            return {
+                "status": "blockiert", "quelle": quelle_n, "grund": _grund, "verbucht": verbucht,
+                "nachricht": f"Der Lauf ist als blockiert verbucht ({_grund}) — kein Befund über den Stellenmarkt.",
+                "hinweis": ("Die Quelle bleibt aktiv. scraper_diagnose zeigt die Sperre in der Browser-Bilanz "
+                            "(fehler_serie); später erneut versuchen."),
             }
 
         eintraege = [e for e in (treffer or []) if isinstance(e, dict)]
@@ -6166,6 +6194,22 @@ def register(mcp, db, logger):
         return {"fehler": f"Unbekannte Aktion '{aktion}'.",
                 "moegliche_aktionen": ["status", "ermitteln", "hinzufuegen", "entfernen"]}
 
+    def _quellen_lage_ergaenzen(entry: dict, bilanz: dict | None, lage: dict) -> None:
+        """#1478: Browser-Bilanz und Registry-Lage an einen Diagnose-Eintrag haengen - EINE Stelle fuer beide Wege."""
+        if lage:
+            entry["lage"] = lage
+            # Ein altes "deprecated" aus der Zeit vor #1435 ist kein Fehler, sondern die Lage - die steht jetzt daneben.
+            if entry.get("letzter_fehler") == "deprecated":
+                entry["letzter_fehler"] = None
+        if not bilanz:
+            return
+        entry["browser"] = bilanz
+        zeiten = [z for z in (entry.get("letzter_lauf"), bilanz.get("letzter_lauf")) if z]
+        erfolge = [z for z in (entry.get("letzter_erfolg"), bilanz.get("letzter_erfolg")) if z]
+        from ..services import uhr as _uhr_l
+        entry["zuletzt_gelaufen"] = max(zeiten, key=_uhr_l.zeit_schluessel) if zeiten else None
+        entry["zuletzt_erfolgreich"] = max(erfolge, key=_uhr_l.zeit_schluessel) if erfolge else None
+
     @mcp.tool()
     def scraper_diagnose(
         scraper_name: str = "",
@@ -6183,8 +6227,14 @@ def register(mcp, db, logger):
         def _quellen_registry():
             return _quellen_katalog
 
-        health = db.get_scraper_health()
-        if not health:
+        from ..services import quellen_lage as _lage
+        from ..job_scraper import ENTFERNTE_QUELLEN as _entfernt
+        # #1478: eine entfernte Quelle (#1066) hat in der Diagnose nichts mehr zu suchen - ihre alte Zeile
+        # stand dort mit aktiv=true und "timeout" vom April.
+        health = [h for h in db.get_scraper_health() if h["scraper_name"] not in _entfernt]
+        # #1478: Browserlaeufe aus derselben Rechnung wie die Langzeitauswertung (Lauf-Protokoll scraper_runs).
+        bilanzen = _lage.browser_bilanzen(db)
+        if not health and not bilanzen:
             return {
                 "status": "leer",
                 "nachricht": "Keine Scraper-Daten vorhanden. Starte zuerst eine Jobsuche."
@@ -6203,7 +6253,7 @@ def register(mcp, db, logger):
 
         if scraper_name:
             health = [h for h in health if h["scraper_name"] == scraper_name]
-            if not health:
+            if not health and scraper_name not in bilanzen:
                 return {"fehler": f"Scraper '{scraper_name}' nicht gefunden."}
 
         # #500: Defekt-Quellen aus SOURCE_REGISTRY anreichern
@@ -6219,15 +6269,14 @@ def register(mcp, db, logger):
                 })
 
         # #1435: Laeufe ueber den Browser stehen nur im Lauf-Protokoll, nicht in
-        # scraper_health (bewusst, #1187). Ohne dieses Feld sah die Diagnose
-        # bei stepstone/linkedin "letzter Lauf April", die Langzeitauswertung
-        # Laeufe dieser Woche - zwei Antworten auf dieselbe Frage.
-        try:
-            browserlaeufe = {r[0]: r[1] for r in db.connect().execute(
-                "SELECT scraper_name, MAX(run_at) FROM scraper_runs "
-                "WHERE detail LIKE 'Browserlauf:%' GROUP BY scraper_name").fetchall()}
-        except Exception:
-            browserlaeufe = {}
+        # scraper_health (bewusst, #1187). #1478: nicht nur der Zeitpunkt, die ganze
+        # Bilanz (Erfolg, Treffer, Fehlerserie) - sonst hielt die Diagnose die
+        # besten Quellen fuer tot.
+        browserlaeufe = {q: b_["letzter_lauf"] for q, b_ in bilanzen.items()}
+        from ..job_scraper.health import get_probable_sources as _probable
+        _proben = set(_probable())
+        if scraper_name:
+            bilanzen = {q: b_ for q, b_ in bilanzen.items() if q == scraper_name}
 
         scrapers = []
         stumme = []
@@ -6288,7 +6337,11 @@ def register(mcp, db, logger):
                 "deaktiviert_grund": h.get("deaktiviert_grund"),
                 "letzte_probe_am": h.get("letzte_probe_am"),
                 "letzte_probe_status": h.get("letzte_probe_status"),
+                # #1478 (8): ohne Probe bleibt letzte_probe_am auf dem Stand einer alten Probe stehen - kein Fehler
+                # des Health-Checks, sondern eine Quelle, die er nicht prueft (Browser, abgekuendigt, defekt).
+                "probe_im_health_check": h["scraper_name"] in _proben,
             }
+            _quellen_lage_ergaenzen(entry, bilanzen.get(h["scraper_name"]), _lage.registry_lage(h["scraper_name"]))
             scrapers.append(entry)
             # #995 AK 4: eine Quelle, die liefert, aber nichts Passendes,
             # wird BENANNT statt unter "stumm" gefuehrt. Sie arbeitet
@@ -6305,11 +6358,35 @@ def register(mcp, db, logger):
             if not h["is_active"] and consec_silent >= 5:
                 deaktiviert_auto.append(entry["name"])
 
+        # #1478: Quellen, die nur im Browser laufen (LinkedIn, Google Jobs ...), haben keine Zeile in scraper_health -
+        # sie erscheinen mit ihrer Browser-Bilanz statt gar nicht.
+        _bekannt = {e["name"] for e in scrapers}
+        for q, bilanz in sorted(bilanzen.items()):
+            if q in _bekannt or q in _entfernt:
+                continue
+            entry = {"name": q, "aktiv": None, "letzter_lauf": None,
+                     "letzter_browserlauf": bilanz.get("letzter_lauf"),
+                     "zugriffsart": _zugriffsart(q)}
+            _quellen_lage_ergaenzen(entry, bilanz, _lage.registry_lage(q))
+            scrapers.append(entry)
+
         result = {
             "status": "ok",
             "scraper_anzahl": len(scrapers),
             "scrapers": scrapers,
         }
+        if not scraper_name:
+            # #1478 (8): Quellen ohne jeden Lauf (nie gewaehlt, defekt, nur im Browser) - benannt, damit "steht in der
+            # Probe, fehlt in der Diagnose" nicht nach einem Fehler aussieht.
+            _gelaufen = {e["name"] for e in scrapers}
+            ohne_lauf = []
+            for q in _quellen_katalog:
+                if q in _gelaufen:
+                    continue
+                _l = _lage.registry_lage(q)
+                ohne_lauf.append({"name": q, "lage": _l.get("art") or "nicht_gewaehlt"})
+            if ohne_lauf:
+                result["ohne_lauf"] = ohne_lauf
         # v1.7.96 (#811 AK 5): Personio und Greenhouse fragen einzelne
         # Firmen ab. Ob darunter eine aus dem eigenen Bestand ist, sah man
         # bisher nirgends — 0 eigene Firmen ist ein Zustand, kein stiller.
@@ -6407,6 +6484,12 @@ def register(mcp, db, logger):
         for r in runs:
             per_quelle.setdefault(r["scraper_name"], []).append(r)
 
+        from ..job_scraper import SOURCE_REGISTRY as _reg_lz
+        try:  # #1478 (7): Personio/Greenhouse fragen nur Firmen ab - ohne eigene laeuft die Quelle ins Leere
+            from ..services import ats_firmen as _ats_lz
+            _ats_stand = _ats_lz.status(db)
+        except Exception:
+            _ats_stand = {}
         auswertung = []
         for name, eintraege in sorted(per_quelle.items()):
             eintraege.sort(key=lambda r: r["run_at"])  # alt -> neu
@@ -6433,10 +6516,22 @@ def register(mcp, db, logger):
             if fehlerquote >= 0.8 and n >= 3:
                 empfehlung = ("deaktivieren — dauerhaft fehlerhaft; für "
                               "Einzelrecherchen quelle_handoff nutzen")
+            elif (neu_gesamt == 0 and n >= 5
+                  and (_reg_lz.get(name) or {}).get("regionen_fokus") == "global"):
+                # #1478 (7): eine Boerse mit globalem Fokus, die ueber den Zeitraum nichts Neues bringt, ist die falsche
+                # Quelle fuer dieses Profil, keine kaputte - die Entscheidung bleibt beim Menschen.
+                empfehlung = ("abschalten erwägen — globaler Fokus, über den Zeitraum nichts Neues für dieses Profil; "
+                              "die Quelle arbeitet, sie passt nur nicht")
             elif neu_gesamt == 0 and n >= 5:
                 empfehlung = "beobachten — liefert seit längerem nichts Neues"
             else:
                 empfehlung = "behalten"
+            _zusatz = {}
+            _ats = _ats_stand.get(name) if isinstance(_ats_stand, dict) else None
+            if isinstance(_ats, dict) and not _ats.get("eigene_gueltig"):
+                _zusatz["hinweis"] = (
+                    f"Firmenliste leer: abgefragt werden nur {_ats.get('beispielfirmen', 0)} Beispielfirmen, keine "
+                    "aus deinem Bestand. Eigene Firmen: ats_firmen_verwalten.")
             auswertung.append({
                 "quelle": name,
                 "laeufe": n,
@@ -6447,6 +6542,7 @@ def register(mcp, db, logger):
                 "fehlerklassen": klassen,
                 "trend": trend,
                 "empfehlung": empfehlung,
+                **_zusatz,
             })
         auswertung.sort(key=lambda a: -a["neu"])
         return {
@@ -6653,11 +6749,20 @@ def register(mcp, db, logger):
         # wird sie als 'pruefen' gemeldet — NICHT als tot. (Bewusst im
         # Registry deprecated markierte Quellen bleiben deprecated.)
         wieder_erreichbar: list = []
+        probe_vermerkt = 0
         try:
             from ..job_scraper import SOURCE_REGISTRY as _REG
             conn = db.connect()
             _jetzt = _uhr.jetzt()  # #1399: letzte_probe_am und reactivate_at in UTC mit Zone
-            for r in results:
+        except Exception as exc:
+            logger.debug("Probe-Vermerk (#906) uebersprungen: %s", exc)
+            results_vermerk = []
+        else:
+            results_vermerk = results
+        for r in results_vermerk:
+            # #1478: je Quelle ein eigener Versuch. Vorher stand der ganze Vermerk in EINEM try mit einem commit am Ende -
+            # eine Ausnahme bei einer Quelle verwarf ihn fuer alle, und letzte_probe_am blieb wochenlang stehen.
+            try:
                 src = r.get("source")
                 if not src:
                     continue
@@ -6670,10 +6775,12 @@ def register(mcp, db, logger):
                 # um die es in diesem Issue geht.
                 if r.get("inhalt") in ("leer", "verdaechtig"):
                     _probe_status = f"{_probe_status} / {r['inhalt']}"
-                conn.execute(
-                    "UPDATE scraper_health SET letzte_probe_am=?, "
-                    "letzte_probe_status=? WHERE scraper_name=?",
-                    (_jetzt, _probe_status, src))
+                if conn.execute(
+                        "UPDATE scraper_health SET letzte_probe_am=?, "
+                        "letzte_probe_status=? WHERE scraper_name=?",
+                        (_jetzt, _probe_status, src)).rowcount:
+                    probe_vermerkt += 1
+                conn.commit()
                 if not r.get("reachable"):
                     continue
                 # #808: Nur wer auch INHALT liefert, gilt als
@@ -6706,9 +6813,9 @@ def register(mcp, db, logger):
                         "deaktiviert_grund": row["deaktiviert_grund"],
                         "probe": _probe_status,
                     })
-            conn.commit()
-        except Exception as exc:
-            logger.debug("Probe-Vermerk (#906) uebersprungen: %s", exc)
+                conn.commit()
+            except Exception as exc:
+                logger.warning("Probe-Vermerk fuer %s uebersprungen: %s", r.get("source"), exc)
 
         # B16 (#627, v1.8.0-beta.5): Custom-Quellen mit pingen (einfacher
         # HTTP-Erreichbarkeits-Check; Status wird an der Quelle vermerkt).
@@ -6789,6 +6896,7 @@ def register(mcp, db, logger):
                 "Störung. Details je Quelle unter 'antwortet_ohne_stellen'.")
         if custom_results:
             antwort["custom_quellen"] = custom_results
+        antwort["probe_vermerkt"] = probe_vermerkt  # #1478: wie viele Proben an der Quelle zurueckgeschrieben sind
         if wieder_erreichbar:
             antwort["wieder_erreichbar"] = wieder_erreichbar
             antwort["hinweis"] += (

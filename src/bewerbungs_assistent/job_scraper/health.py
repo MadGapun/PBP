@@ -152,6 +152,14 @@ _PROBES: dict[str, tuple[str, str, str, Optional[dict]]] = {
         "html",
         None,
     ),
+    # #1478: SOLCOM laeuft wieder automatisch - Probe == die Projektliste, die der Scraper liest (#748), gezaehlt mit
+    # dessen Leser. Eine Sperrseite des Bot-Schutzes (HTTP 200 ohne Karten) zeigt sich so als "verdaechtig".
+    "solcom": (
+        "GET",
+        "https://www.solcom.de/fuer-freelancer/projektliste",
+        "html",
+        None,
+    ),
 }
 
 
@@ -169,9 +177,23 @@ def _inhalt_freelancermap(resp) -> tuple[str, Optional[int], str]:
     return ("ok", len(projekte), "")
 
 
+def _inhalt_solcom(resp) -> tuple[str, Optional[int], str]:
+    """Traegt die Projektliste Projektkarten, die der Scraper liest (#1478)?"""
+    from .solcom import projekte_aus_liste
+    projekte = projekte_aus_liste(resp.text)
+    if projekte is None:
+        return ("verdaechtig", None,
+                "Die Projektliste antwortet, trägt aber keine Projektkarten – Seitenaufbau geändert oder Sperrseite "
+                "des Bot-Schutzes. Bis zur Klärung im Browser: quelle_handoff('solcom', <Suchbegriff>).")
+    if not projekte:
+        return ("leer", 0, "Die Projektliste antwortet, ist aber leer.")
+    return ("ok", len(projekte), "")
+
+
 #: #1302: Quellen, deren Antwort ein eigener Leser bewertet (HTML mit eingebetteter Liste) - derselbe wie im Scraper.
 _INHALT_JE_QUELLE = {
     "freelancermap": _inhalt_freelancermap,
+    "solcom": _inhalt_solcom,
 }
 
 # B13.4 (#748): Quellen, deren Production-Adapter besondere Header senden,

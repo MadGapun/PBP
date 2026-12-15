@@ -146,7 +146,11 @@ def test_985_neuer_bereich_haengt_hinten_an(tmp_db):
     tmp_db.set_profile_setting(db_bereiche.EINSTELLUNG, nur_zwei)
     erg = db_bereiche.zustand(tmp_db)
     assert len(erg) == len(db_bereiche.BEREICHE)
-    assert [b["id"] for b in erg][:2] == ["offen", "schnellzugriff"]
+    # #1483: ein Bereich mit `nach` reiht sich hinter seinem Nachbarn ein (Grenzfaelle hinter Offen); die
+    # gespeicherte Reihenfolge der uebrigen bleibt, alles andere haengt hinten an.
+    ids = [b["id"] for b in erg]
+    assert ids[:3] == ["offen", "grenzfaelle", "schnellzugriff"]
+    assert ids[3] == "impuls", "ohne `nach` hinten an"
 
 
 def test_985_entfernter_bereich_faellt_still_weg(tmp_db):

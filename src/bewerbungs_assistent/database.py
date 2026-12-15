@@ -1114,6 +1114,22 @@ class Database:
         except Exception as e:
             logger.warning("Scraper-Health-Safety-Net (#906): %s", e)
 
+        # #1478: eine ENTFERNTE Quelle (#1066) behielt ihre Zeile in scraper_health - mit aktiv=1 und dem
+        # Fehler vom April stand sie Monate spaeter noch in der Diagnose. Der Zustand gehoert mit der Quelle weg; das
+        # Lauf-Protokoll (scraper_runs) bleibt als Geschichte stehen.
+        try:
+            from .job_scraper import ENTFERNTE_QUELLEN as _entfernt
+            if _entfernt and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                                          "AND name='scraper_health'").fetchone():
+                _platz = ",".join("?" * len(_entfernt))
+                _weg = conn.execute(f"DELETE FROM scraper_health WHERE scraper_name IN ({_platz})",
+                                    tuple(_entfernt)).rowcount
+                conn.commit()
+                if _weg:
+                    logger.info("Safety-Net: %d Zeile(n) entfernter Quellen aus scraper_health genommen (#1478)", _weg)
+        except Exception as e:
+            logger.warning("Entfernte-Quellen-Safety-Net (#1478): %s", e)
+
         # v1.7.17 (#913): Ablehnungsgrund-Vokabular durchsetzen.
         # Befund: 101 verschiedene Freitext-Gruende in 182 Datensaetzen —
         # die drei haeufigsten Nutzer-Signale erzeugten NULL Lerneffekt,
@@ -8645,24 +8661,31 @@ class Database:
     # ------------------------------------------------------------------
 
     def record_browser_run(self, name: str, *, rohtreffer: int = 0, neu: int = 0, gelesen: int = 0,
-                           detail: str = "") -> bool:
+                           detail: str = "", blockiert: str = "") -> bool:
         """Verbucht einen Lauf ueber den Browser im Append-Log `scraper_runs` (#1187 Stufe 2).
 
         Ein Browserlauf hinterliess nirgends eine Spur - auch nicht, wenn er 1.300 Rohtreffer sah und keine Stelle anlegte.
         Hier entsteht die Zeile, mit der `quellen_langzeit_auswertung` und der Trichter ihn kennen. `scraper_health` wird
         BEWUSST nicht angefasst: ein Browserlauf ist kein Scraper-Lauf, und "0 neu" darf keine Quelle als stumm zaehlen
         und abschalten. Rueckgabe: ob die Zeile geschrieben wurde (die Historie darf nie einen Aufrufer kippen).
+
+        #1478: `blockiert` (der Grund, z. B. "Sicherheitsabfrage") verbucht einen Lauf, den die Seite verhindert hat:
+        Zustand `fail`, Fehlerklasse `blockiert`, keine Treffer. Er sagt nichts ueber den Markt und zaehlt in der
+        Fehlerserie der Browser-Bilanz (`services/quellen_lage`), nie als leerer Lauf.
         """
         name = str(name or "").strip().lower()
         if not name:
             return False
+        _sperre = str(blockiert or "").strip()
+        _zustand = "fail" if _sperre else ("ok" if int(rohtreffer or 0) > 0 else "silent")
         try:
             conn = self.connect()
             conn.execute(
                 "INSERT INTO scraper_runs (id, scraper_name, run_at, state, count, new_count, time_s, error_class, detail) "
                 "VALUES (?,?,?,?,?,?,?,?,?)",
-                (_gen_id(), name, _now(), "ok" if int(rohtreffer or 0) > 0 else "silent", int(rohtreffer or 0),
-                 int(neu or 0), 0.0, "", ("Browserlauf: " + str(detail or ""))[:200]))
+                (_gen_id(), name, _now(), _zustand, int(rohtreffer or 0) if not _sperre else 0,
+                 int(neu or 0) if not _sperre else 0, 0.0, "blockiert" if _sperre else "",
+                 ("Browserlauf: " + (f"blockiert: {_sperre}" if _sperre else str(detail or "")))[:200]))
             conn.commit()
             return True
         except Exception as exc:  # noqa: BLE001
@@ -9285,12 +9308,45 @@ class Database:
         else:
             current_period = _now.strftime("%Y-%m")
 
+        # #1482: ehrliche Zeitachse, Gespraeche und PBP-Start. Ein leerer
+        # Zeitraum fehlte sonst und stauchte die Zeit ("Jul 24" neben "Jun 25").
+        from .services import zeitverlauf_achse as _za
+        if _von:
+            _achse_von = _datum.fromisoformat(_von)
+        elif time_filter and original_interval != "all" and interval in _time_limits:
+            _grenze = conn.execute(f"SELECT {_time_limits[interval]} AS d").fetchone()
+            _achse_von = _za._tag(_grenze["d"] if _grenze else None)
+        else:
+            _achse_von = None
+        _achse_bis = _datum.fromisoformat(_bis) if _bis else _now.date()
+        if _achse_von and _achse_von > _achse_bis:
+            _achse_von = None
+        pbp_start = self.get_pbp_first_active_at()
+        _gespraeche = _za.gespraeche(self, interval, pbp_start, _achse_von,
+                                     _datum.fromisoformat(_bis) if _bis else None)
+        # Ohne jeden Eintrag bleibt die Achse leer ("Noch keine Zahlen").
+        _belegt = set(periods) | set(_gespraeche)
+        achse = _za.achse(_belegt, interval, _achse_von, _achse_bis) if _belegt else []
+        for _abschnitt in achse:
+            periods.setdefault(_abschnitt, {"total": 0, "by_status": {}})
+
+        vor_start = [p for p in achse if _za.vor_start(p, interval, pbp_start)]
+        _vor = set(vor_start)
+        interviews = {p: (None if p in _vor else _gespraeche.get(p, 0)) for p in achse}
+        _start_tag = _za._tag(pbp_start)
+
         return {
             "interval": interval,
             "periods": sorted(periods.keys()),
             "applications": {p: d["total"] for p, d in sorted(periods.items())},
             "by_status": {p: d["by_status"] for p, d in sorted(periods.items())},
             "jobs_found": {r["period"]: r["count"] for r in job_rows if r["period"]},
+            # #1482: stattgefundene Gespraeche je Zeitraum; None = vor dem PBP-Start
+            # (dort nicht verlaesslich erfasst), nie eine falsche 0.
+            "interviews": interviews,
+            "pbp_start_datum": pbp_start,
+            "pbp_start_periode": _za.periode(_start_tag, interval) if _start_tag else None,
+            "vor_pbp_start": vor_start,
             "current_period": current_period,
         }
 

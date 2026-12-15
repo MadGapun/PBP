@@ -263,12 +263,12 @@ KURZ = {
         "deine Bewertung mit stelle_urteil_speichern — sonst bleibt die Stelle "
         "'nicht beurteilt'."),
     "stelle_einordnen": (
-        "Ordnet eine Stelle ein: behalten ('passt') oder aussortieren "
-        "('passt_nicht' mit Grund aus der Liste). Nutzen für einzelne "
-        "Stellen nach einer Entscheidung des Menschen. Für viele Stellen "
-        "stellen_bulk_bewerten, für eine gelesene Bewertung "
-        "stelle_urteil_speichern. Nur Gruende aus 'verfuegbare_gruende' "
-        "verwenden, nie eigene erfinden."),
+        "Ordnet eine einzelne Stelle ein: behalten ('passt') oder "
+        "aussortieren ('passt_nicht', nur Gründe aus 'verfuegbare_gruende', "
+        "nie eigene erfinden). Hat der Mensch es ausdrücklich gesagt: "
+        "auf_ansage=True, dann zählt es als seine Entscheidung. Viele "
+        "Stellen: stellen_bulk_bewerten; gelesene Bewertung: "
+        "stelle_urteil_speichern."),
     "stellen_bulk_bewerten": (
         "Sortiert viele Stellen auf einmal nach Filtern aus (Punkte, "
         "Titelwörter, Beschreibungswörter, Quelle, Alter, Sprache). Arbeitet nur in "
@@ -383,13 +383,12 @@ KURZ = {
         "hat, nicht doppelt."),
     "browser_treffer_uebernehmen": (
         "Übernimmt die Ernte eines Browserlaufs (StepStone, XING, Indeed, "
-        "Google Jobs, Heise, eigene Quellen) in einem Zug nach PBP, mit "
-        "denselben Prüfungen wie stelle_manuell_anlegen: Blacklist, "
-        "Dubletten, Anker. Im Zweifel eintragen: eine Karte ohne Volltext "
-        "ist trotzdem eine Stelle. Erst mit dry_run=True die Vorschau, "
-        "dann dry_run=False: legt an und verbucht den Lauf, auch wenn "
-        "nichts angelegt wird. rohtreffer immer mitgeben. Danach wartet "
-        "die Ernte im Dashboard unter Stellen zu prüfen."),
+        "Google Jobs, Heise, eigene Quellen) nach PBP, mit "
+        "den Prüfungen von stelle_manuell_anlegen. Im Zweifel eintragen, "
+        "auch ohne Volltext. Erst mit dry_run=True die Vorschau, dann "
+        "dry_run=False: legt an und verbucht den Lauf, auch wenn nichts "
+        "angelegt wird. rohtreffer mitgeben; bei Sperre "
+        "blockiert. Danach wartet sie unter Stellen zu prüfen."),
     "profil_erstellen": (
         "Legt das Profil an oder ergänzt es (Name, Kontakt, Kurzprofil, "
         "Praeferenzen). Teil der Ersterfassung. Die Antwort nennt Dokumente, "

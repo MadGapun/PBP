@@ -24,6 +24,10 @@ Genau wie beim Prompt-Katalog (#979) liegt die Auswahl in
 `profile_settings` und ueberlebt Update und Neustart; wer nie etwas
 einstellt, bekommt die Voreinstellung.
 
+Ein neuer Bereich mit `nach` (#1483) steht bei Bestandsnutzern direkt hinter
+diesem Bereich statt am Ende - "Grenzfaelle" gehoeren unter "Offen", wo sie
+bis 1.9.0-beta.5 standen, nicht unter "Was hat sich getan?".
+
 Genau ein Bereich hat `fest=True`: der Block "Offen". Ein Dashboard, auf
 dem man das Faellige abschalten kann, waere kein Dashboard mehr.
 Einklappen darf man ihn trotzdem — wer nichts offen hat, sieht dann eine
@@ -43,6 +47,7 @@ EINSTELLUNG = "dashboard_bereiche"
 # `standard_sichtbar` an, solange der Nutzer nichts anderes sagt
 # `standard_offen`    ausgeklappt, solange nichts anderes gesagt ist
 # `fest`              darf nicht abgeschaltet werden (Einklappen geht)
+# `nach`              neu fuer Bestandsnutzer: hinter diesem Bereich einreihen
 BEREICHE: tuple[dict, ...] = (
     {"id": "impuls", "titel": "Heute für dich",
      "beschreibung": "Ein Satz pro Tag, passend zu deiner Lage",
@@ -50,6 +55,10 @@ BEREICHE: tuple[dict, ...] = (
     {"id": "offen", "titel": "Offen",
      "beschreibung": "Überfälliges, Fälliges, Termine — deine Liste",
      "standard_sichtbar": True, "standard_offen": True, "fest": True},
+    # #1483: bis 1.9.0-beta.5 Teil von "Offen" - nicht abschaltbar, nicht einklappbar, "immer offen".
+    {"id": "grenzfaelle", "titel": "Grenzfälle",
+     "beschreibung": "Von Claude an einer harten Grenze aussortiert, fachlich passend — du entscheidest",
+     "standard_sichtbar": True, "standard_offen": True, "nach": "offen"},
     {"id": "naechster_schritt", "titel": "Nächster sinnvoller Schritt",
      "beschreibung": "Eine Aussage, eine Aktion — je nach Stand",
      "standard_sichtbar": True, "standard_offen": True},
@@ -136,11 +145,17 @@ def _zusammenfuehren(gespeichert) -> list[dict]:
         })
     for b in BEREICHE:
         if b["id"] not in gesehen:
-            ergebnis.append({
+            neu = {
                 "id": b["id"],
                 "sichtbar": bool(b.get("standard_sichtbar")),
                 "offen": bool(b.get("standard_offen")),
-            })
+            }
+            # #1483: hinter seinen Nachbarn, sonst hinten an.
+            stelle = next((i for i, e in enumerate(ergebnis) if e["id"] == b.get("nach")), None)
+            if stelle is None:
+                ergebnis.append(neu)
+            else:
+                ergebnis.insert(stelle + 1, neu)
     return ergebnis
 
 

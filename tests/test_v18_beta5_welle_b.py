@@ -108,7 +108,7 @@ def test_quelle_handoff_bekannte_und_unbekannte(tmp_db):
 
     result = tools["quelle_handoff"](quelle="kimeta", keyword="PLM",
                                      ort="Hamburg")
-    assert "kimeta.de" in result["url"] and "Hamburg" in result["url"]
+    assert "kimeta.de" in result["url"] and "hamburg" in result["url"].lower()  # #1478: SEO-Pfad klein
 
     result = tools["quelle_handoff"](quelle="gibtsnicht", keyword="x")
     assert result["status"] == "kein_template"
