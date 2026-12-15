@@ -89,6 +89,20 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 - `quellen_health_check` schreibt jede Probe einzeln zurück (vorher kippte eine Ausnahme den Vermerk für alle) und meldet `probe_vermerkt`.
 - Zeilen entfernter Quellen (`ENTFERNTE_QUELLEN`, Monster) werden beim Start aus `scraper_health` genommen; die Diagnose blendet sie aus.
 
+> Dieser Abschnitt sammelt, was in Beta 6 kommt. Mit dem Release wird er zum Eintrag `## [1.9.0-beta.6] - <Datum>` mit
+> Anwender-Block und Installationsanleitung (die Überschrift ohne eckige Klammern hält Release-Prüfung und Update-Hinweis bis dahin auf Beta 5).
+
+### Changed
+
+- **Statistik: Bewerbungen, Gespräche und neue Stellen im Zeitverlauf (#1482, Nutzerwunsch):** Neben mehreren hundert neuen Stellen im Monat war die Linie der Bewerbungen eine flache Linie am Boden. Jetzt haben die neuen Stellen ihre eigene Achse rechts; links stehen Bewerbungen und, neu, die **Gespräche** (als Balken). Als Gespräch zählt ein Termin an einer Bewerbung, der tatsächlich stattgefunden hat (vorbei, nicht abgesagt oder verschoben), im Monat des Termins.
+- **Der PBP-Start ist im Verlauf zu sehen:** Der Bereich davor ist grau hinterlegt, am Start steht eine Linie „PBP-Start“. Was davor liegt, ist nachträglich erfasst und unvollständig; das Hinweisfeld sagt es. Gespräche zählen erst ab dem PBP-Start, davor steht kein Wert statt einer falschen 0.
+- **Leere Monate fehlen nicht mehr:** Die Zeitachse ist lückenlos, ein Monat ohne Einträge steht mit 0 da (vor dem PBP-Start als Strich), statt die Zeit zu stauchen. Die Kurven sind nicht mehr geglättet, Zwischenwerte, die es nicht gibt, werden nicht mehr angedeutet.
+
+### Technik
+
+- `/api/stats/timeline` (`Database.get_timeline_stats`) liefert zusätzlich `interviews` (je Zeitraum, `null` vor dem PBP-Start), `pbp_start_datum`, `pbp_start_periode` und `vor_pbp_start`; die Achse wird über `services/zeitverlauf_achse.py` lückenlos gefüllt (vom gewählten Beginn oder ersten Eintrag bis zum gewählten Ende oder heute). Was als Gespräch zählt, entscheidet eine Funktion für Nachweis und Statistik: `nachweis_daten.zaehlt_als_gespraech`.
+- Frontend: `verlaufsDaten`, `verlaufsStart`, `verlaufsTabelle` in `lib/diagramm.js` (Node-Test), Karte als `ComposedChart` mit zwei Y-Achsen, `ReferenceArea` und `ReferenceLine`. Tests: `tests/test_zeitverlauf_1482.py` (isolierte Datenbank, API, Browser gegen das gebaute Bundle).
+
 ## [1.9.0-beta.6] - 2026-12-15 — Vorabversion: MUSS-Tor ohne Lücke, geschätzte Gehälter, laufende Bewerbungen in der Seitenleiste
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun. Die Fixes zu MUSS-Tor, Entfernung und Gehalt kommen gleichzeitig als 1.8.16 in die stabile Linie.

@@ -165,3 +165,41 @@ export function rangliste(eintraege, { max = 8 } = {}) {
     breite: groesster ? (e.wert / groesster) * 100 : 0,
   }));
 }
+
+// #1482: der Verlauf "Bewerbungen, Gespräche und neue Stellen". Vor dem
+// PBP-Start ist nachträglich erfasst: dort steht ein leerer Zeitraum ohne
+// Wert (null, Lücke im Diagramm, Strich in der Tabelle), nie als falsche 0.
+// Gespräche gibt es vor dem Start gar nicht (der Server liefert null).
+export const VERLAUF_REIHEN = ["Bewerbungen", "Gespräche", "Neue Stellen"];
+
+export function verlaufsDaten(timeline, beschriften = (p) => p) {
+  const vor = new Set(timeline?.vor_pbp_start || []);
+  const wert = (quelle, p) => {
+    const n = Number(quelle?.[p]) || 0;
+    return vor.has(p) && n === 0 ? null : n;
+  };
+  return (timeline?.periods || []).map((p) => {
+    const g = timeline?.interviews?.[p];
+    return {
+      periode: p,
+      name: beschriften(p),
+      vorStart: vor.has(p),
+      Bewerbungen: wert(timeline?.applications, p),
+      Gespräche: g == null ? (vor.has(p) ? null : 0) : Number(g) || 0,
+      "Neue Stellen": wert(timeline?.jobs_found, p),
+    };
+  });
+}
+
+// Grauer Bereich vor dem Start und die Linie "PBP-Start" (Schlüssel der X-Achse).
+export function verlaufsStart(daten, startPeriode) {
+  const vorher = daten.filter((d) => d.vorStart);
+  const linie = daten.some((d) => d.periode === startPeriode) ? startPeriode : null;
+  if (!vorher.length) return { zoneVon: null, zoneBis: null, linie };
+  // Der Zeitraum mit dem Start gehoert schon dazu: die Zone endet davor.
+  return { zoneVon: vorher[0].periode, zoneBis: vorher[vorher.length - 1].periode, linie };
+}
+
+export function verlaufsTabelle(daten) {
+  return daten.map((d) => [d.name, ...VERLAUF_REIHEN.map((r) => d[r])]);
+}
