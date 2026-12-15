@@ -58,7 +58,7 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 
 - `browser_uebernahme.ist_grenzfall(urteil, dismissed_by, is_active, gruende)`: neuer Pflichtparameter, `HARTE_GRUENDE` = Werte aus `GRENZE_GRUND` plus `zeitarbeit`, `befristet`. `einordnen_nach_anlage` fragt dieselbe Funktion.
 - `services/grenzfaelle`: `bestaetigen(db, hashes)` und `als_entscheidung_des_menschen` (ein Schreibweg über `dismiss_job`, Herkunft `ich`, ohne zweite Zählung in `dismiss_counts`); `POST /api/stellen/grenzfaelle/bestaetigen`.
-- `stelle_einordnen(..., auf_ansage=False)`: `True` schreibt Herkunft `ich`; an Claudes Aussortierung mit denselben Gründen eine Bestätigung. Werkzeugliste im Budget (Kurzbeschreibung gestrafft).
+- `stelle_einordnen(..., auf_ansage=False)`: `True` schreibt Herkunft `ich`; an Claudes Aussortierung mit denselben Gründen eine Bestätigung. Werkzeuglisten-Budget um 200 Zeichen angehoben (neue Angabe; die Kurzbeschreibung eines Kernwegs braucht mindestens 300 Zeichen).
 - `dashboard_bereiche`: Bereich `grenzfaelle`, Katalogfeld `nach` reiht neue Bereiche bei Bestandsnutzern hinter ihren Nachbarn. `Grenzfaelle.jsx`; die Seite lädt `/api/stellen/zu-pruefen` einmal für Karte und Bereich.
 - Wächter `_ERWARTET` (#1288) kennt den neuen Weg; Gegenprobe-Katalog `grenzfaelle` (`scripts/mutationstest_auto_update.py --katalog grenzfaelle`). Tests `test_v190_grenzfaelle_bereich_1483.py` und `..._browser.py`.
 

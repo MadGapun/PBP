@@ -263,9 +263,10 @@ KURZ = {
         "deine Bewertung mit stelle_urteil_speichern — sonst bleibt die Stelle "
         "'nicht beurteilt'."),
     "stelle_einordnen": (
-        "Ordnet eine Stelle ein: behalten ('passt') oder "
+        "Ordnet eine einzelne Stelle ein: behalten ('passt') oder "
         "aussortieren ('passt_nicht', nur Gründe aus 'verfuegbare_gruende', "
-        "nie eigene). Sagt es der Mensch: auf_ansage=True. Viele "
+        "nie eigene erfinden). Hat der Mensch es ausdrücklich gesagt: "
+        "auf_ansage=True, dann zählt es als seine Entscheidung. Viele "
         "Stellen: stellen_bulk_bewerten; gelesene Bewertung: "
         "stelle_urteil_speichern."),
     "stellen_bulk_bewerten": (
