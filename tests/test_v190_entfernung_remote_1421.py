@@ -81,26 +81,7 @@ def test_voreinstellung_ignorieren_ist_kein_filter_des_menschen(db):
     erg = apply_scoring_adjustments(_job("vor_ort", km=5, employment_type="werkstudent"), 10, db)
     assert erg["ignored"] is True and erg["ignoriert_vom_menschen"] is False
 
-    db.save_jobs([{"hash": "prakt001", "title": "Werkstudent Einkauf", "company": "Musterwerk GmbH",
-                   "employment_type": "werkstudent", "score": 10, "url": "https://example.org/p/1",
-                   "description": "Eine ausfuehrliche Stellenbeschreibung. " * 8}])
-    gesammelt = {}
-
-    class _Sammler:
-        def tool(self, *a, **kw):
-            def deko(fn):
-                gesammelt[fn.__name__] = fn
-                return fn
-            return deko
-
-    job_tools.register(_Sammler(), db, logging.getLogger("test"))
-    antwort = gesammelt["stellen_anzeigen"]()
-    assert antwort["anzahl_gesamt"] == 1, antwort
-    # setzt der Mensch die Regel selbst, blendet sie aus
-    db.set_scoring_config("stellentyp", "werkstudent", -8, ignore_flag=True)
-    antwort = gesammelt["stellen_anzeigen"]()
-    assert antwort.get("anzahl", antwort.get("anzahl_gesamt")) == 0
-    assert antwort["durch_regel_verborgen"] == 1
+    # Hotfix 1.8.16: der Teil zu stellen_anzeigen (#1360, Listenzahl) gehoert zur 1.9-Linie und fehlt hier.
 
 
 def test_vorschau_erklaert_die_listenzahl(db):

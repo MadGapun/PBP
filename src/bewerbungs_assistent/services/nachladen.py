@@ -644,13 +644,14 @@ def neu_auswerten(db, job_hash: str) -> dict:
         from . import gehalt_extraktion
         neu = gehalt_extraktion.extrahieren(text)
         if neu.get("art"):
+            _geschaetzt = 1 if neu.get("geschaetzt") else 0  # #1479
             gleich = (job.get("salary_type") == neu["art"]
                       and (job.get("salary_min") or 0) == (neu["min"] or 0)
                       and (job.get("salary_max") or 0) == (neu["max"] or 0)
-                      and not job.get("salary_estimated"))
+                      and int(bool(job.get("salary_estimated"))) == _geschaetzt)
             if not gleich and db.save_salary_data(
                     job_hash, neu["min"], neu["max"], neu["art"],
-                    salary_estimated=0):
+                    salary_estimated=_geschaetzt):
                 ergebnis["gehalt"] = True
     except Exception as exc:  # pragma: no cover — nie den Text verlieren
         logger.debug("Gehalt nach Nachladen (%s): %s", job_hash, exc)
@@ -689,6 +690,45 @@ def neu_auswerten(db, job_hash: str) -> dict:
             felder["rahmenscore"] = job.get("_rahmenscore")
         db.update_job(job_hash, felder)
         ergebnis["score"] = {"vorher": score_vorher, "nachher": score_neu}
+        tor = tor_nachpruefen(db, job_hash, job)
+        if tor:
+            ergebnis["muss_tor"] = tor
     except Exception as exc:  # pragma: no cover
         logger.debug("Score nach Nachladen (%s): %s", job_hash, exc)
     return ergebnis
+
+
+# Quellen, die der Mensch selbst angelegt hat: das Tor sortiert sie nicht nachtraeglich aus.
+_VON_HAND = frozenset({"manuell", "manual"})
+
+
+def tor_nachpruefen(db, job_hash: str, job: dict) -> dict | None:
+    """#1481: das MUSS-Tor noch einmal, sobald der volle Anzeigentext da ist.
+
+    Beim Suchlauf fehlte bei manchen Quellen der Text; eine Stelle, deren Titel einen Pflichtbegriff anklingen liess,
+    blieb deshalb mit Mindestwert stehen ("Beschreibung nachladen!", Unbekannt ist ein eigener Zustand). Trifft der
+    nachgeladene Text keinen Pflichtbegriff, haette der Suchlauf sie mit Text nie behalten - sie wird mit dem
+    Systemgrund `kein_pflichtbegriff` (Herkunft Automatik, umkehrbar) aussortiert. `calculate_score` hat dafuer
+    `_ko_kein_muss` am Stellen-Dict gesetzt; in der Betriebsart `gewichtet` setzt es das nie.
+
+    Nicht angefasst: von Hand angelegte Stellen, Stellen mit Bewerbung, Stellen mit gelesener Bewertung und schon
+    aussortierte.
+    """
+    if not job.get("_ko_kein_muss"):
+        return None
+    aktuell = db.get_job(job_hash) or {}
+    if not aktuell.get("is_active", 1):
+        return None
+    if (aktuell.get("source") or "").strip().lower() in _VON_HAND:
+        return {"aussortiert": False, "grund": "von Hand angelegt, das Tor sortiert sie nicht aus"}
+    if (aktuell.get("analyse_urteil") or "").strip():
+        return {"aussortiert": False, "grund": "die Stelle ist schon gelesen und bewertet"}
+    try:
+        if db.get_applications_for_job(job_hash):
+            return {"aussortiert": False, "grund": "an der Stelle hängt eine Bewerbung"}
+    except Exception:  # pragma: no cover
+        return None
+    notiz = ("MUSS-Tor: Der nachgeladene Anzeigentext trifft keinen deiner Pflichtbegriffe. "
+             "Beim Suchlauf fehlte der Text, die Stelle blieb nur wegen ihres Titels stehen.")
+    db.dismiss_job(job_hash, "kein_pflichtbegriff", herkunft="automatik", notiz=notiz)
+    return {"aussortiert": True, "grund": "kein_pflichtbegriff", "notiz": notiz}

@@ -3272,12 +3272,15 @@ def register(mcp, db, logger):
 
         # Extract/estimate salary
         text = f"{beschreibung} {titel}"
-        s_min, s_max, s_type = extract_salary_from_text(text)
+        from ..services import gehalt_extraktion as _gx
+        _g = _gx.extrahieren(text)
+        s_min, s_max, s_type = _g["min"], _g["max"], _g["art"]
         if s_min:
             job["salary_min"] = s_min
             job["salary_max"] = s_max
             job["salary_type"] = s_type
-            job["salary_estimated"] = 0
+            # #1479: "StepStone-Schätzung 50.000 bis 79.000 EUR" in der Beschreibung ist kein Beleg
+            job["salary_estimated"] = 1 if _g["geschaetzt"] else 0
         else:
             s_min, s_max, s_type = estimate_salary(titel, stellenart, ort)
             job["salary_min"] = s_min
@@ -6980,7 +6983,8 @@ def register(mcp, db, logger):
                 continue
             gleich = (alt_typ == neu["art"]
                       and (alt_min or 0) == (neu["min"] or 0)
-                      and (alt_max or 0) == (neu["max"] or 0))
+                      and (alt_max or 0) == (neu["max"] or 0)
+                      and bool(alt_est) == bool(neu.get("geschaetzt")))  # #1479: auch die Guete
             if gleich:
                 unveraendert += 1
                 continue
@@ -7004,7 +7008,7 @@ def register(mcp, db, logger):
                 # stattgefunden hat (#994/#997).
                 if not db.save_salary_data(
                         h, neu["min"], neu["max"], neu["art"],
-                        salary_estimated=0):
+                        salary_estimated=1 if neu.get("geschaetzt") else 0):  # #1479
                     von_hand += 1
                     if not neu["art"]:
                         geloescht -= 1

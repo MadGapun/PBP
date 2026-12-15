@@ -3005,7 +3005,7 @@ M_URTEILE_MENSCH = [
      '        "WHERE is_active=0 AND (profile_id=? OR profile_id IS NULL) "\n        "AND COALESCE(dismiss_reason,\'\') != \'\' "\n        "GROUP BY dismissed_by, dismiss_reason"',
      '        "WHERE is_active=0 AND (profile_id=? OR 1=1) "\n        "AND COALESCE(dismiss_reason,\'\') != \'\' "\n        "GROUP BY dismissed_by, dismiss_reason"', T_UM),
     ("um28", "Das Stichwort der Blacklist (keyword_blacklisted) ist wieder kein Systemgrund", UM_AG,
-     '    "keyword_blacklisted",\n}', '}', T_UM),
+     '    "keyword_blacklisted",\n    # #1481', '    # #1481', T_UM),
 ]
 KATALOGE["urteile1239"] = M_URTEILE_MENSCH
 GRUNDLAEUFE["urteile1239"] = (("T_UM", T_UM),)

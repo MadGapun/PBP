@@ -42,6 +42,83 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## [1.8.16] - 2026-12-15 — MUSS-Tor und Entfernung filtern zuverlässig, geschätzte Gehälter sortieren nicht aus
+
+<!-- anwender -->
+Steht das MUSS-Tor auf „hart“, landet keine Stelle ohne Pflichtbegriff mehr in deiner Liste, auch wenn die Punkte-Schwelle auf 0 steht oder der Anzeigentext erst später nachgeladen wird.
+„Ignorieren“ an einer Entfernungsstufe wirkt jetzt wirklich; bisher zählten dort nur die Punkte.
+Ein vom Portal geschätztes Gehalt zählt nicht mehr als Angabe der Firma, und eine Gehaltsspanne, die dein Minimum erreicht, ist kein Grund zum Aussortieren.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts. Das Update (Auto-Update oder Drüberinstallieren) bringt alles mit; deine Daten bleiben erhalten.
+- Schon gespeicherte Stellen ändern sich nicht von selbst. Wer aufräumen will: „Scores neu berechnen“ setzt Stellen ohne Pflichttreffer auf 0, und „Gehälter neu auswerten“ markiert erkannte Portal-Schätzungen.
+
+### Fixed
+
+- **MUSS-Tor „hart“ ohne Lücke (#1481, externe Meldung):** Bei Punkte-Schwelle 0 hielt „mindestens 0 Punkte“ eine Stelle ohne Pflichttreffer fest; jetzt fällt sie im harten Tor heraus, unabhängig von der Schwelle. Stellen, deren Anzeigentext beim Suchlauf fehlte, prüft PBP nach dem Nachladen noch einmal; trifft der Text keinen Pflichtbegriff, wird die Stelle mit dem Grund „kein Pflichtbegriff“ aussortiert (Automatik, mit einem Klick zurückholbar). Ausgenommen: von Hand angelegte Stellen, Stellen mit Bewerbung oder gelesener Bewertung; in der Betriebsart „gewichtet“ sortiert das Tor nie aus.
+- **„Ignorieren“ an einer Entfernungsstufe wirkt (#1421, #1481):** Bisher wurde die Einstellung gespeichert, aber beim Filtern nie gelesen. Eine vollständig remote angebotene Stelle kostet keine Entfernung; „hybrid“ und „unbekannt“ zählen wie vor Ort.
+- **Geschätztes Gehalt ist keine Angabe (#1479):** „geschätzt für Vollzeit“, „von XING geschätzt“ oder „Schätzung“ neben dem Betrag machen ihn zur Schätzung; eine Schätzung ist nie ein Grund für „Gehalt zu niedrig“.
+- **Gehaltsspanne gegen dein Minimum (#1479):** 68.000 bis 111.000 EUR bei 75.000 Minimum ist kein Ausschluss mehr; bleibt die ganze Spanne darunter, weiterhin.
+
+### Technik
+
+- Rückführung aus 1.9.0 (PR #1488, Commit 1df37bd3): `job_scraper._hartes_tor`, `nachladen.tor_nachpruefen` (Systemgrund `kein_pflichtbegriff`), `gehalt_extraktion.SCHAETZ_VERMERK`, `rahmen._gehalts_befund` mit Spanne, `scoring_service` liest `ignore` an den Entfernungsstufen. Die Gehaltsfelder der Browser-Übernahme und die Zahl laufender Bewerbungen bleiben in der 1.9-Linie.
+- Tests: `tests/test_v190_filter_gehalt_1481_1479.py`, `tests/test_v190_entfernung_remote_1421.py` (ohne den 1.9-Teil zu #1360).
+
+*Schema v52 (unverändert), 284 MCP-Werkzeuge, TESTZAHL Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.8.16.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.8.16.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.8.16 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.8.16` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
+
 ## [1.8.15] - 2026-12-13 — Gelöschte Anzeigen erkennen, gute Beschreibungen behalten
 
 <!-- anwender -->

@@ -1765,12 +1765,14 @@ def run_search(db, job_id: str, params: dict):
         # Auto-extract salary from description/salary_info
         if not job.get("salary_min"):
             text = f"{job.get('description', '')} {job.get('salary_info', '')} {job.get('title', '')}"
-            s_min, s_max, s_type = extract_salary_from_text(text)
-            if s_min:
-                job["salary_min"] = s_min
-                job["salary_max"] = s_max
-                job["salary_type"] = s_type
-                job["salary_estimated"] = 0
+            from ..services import gehalt_extraktion as _gx
+            _g = _gx.extrahieren(text)
+            if _g["min"]:
+                job["salary_min"] = _g["min"]
+                job["salary_max"] = _g["max"]
+                job["salary_type"] = _g["art"]
+                # #1479: eine Portal-Schaetzung aus der Kopfzeile ist kein Beleg
+                job["salary_estimated"] = 1 if _g["geschaetzt"] else 0
 
         # Estimate if still no salary found
         if not job.get("salary_min"):
@@ -2016,8 +2018,12 @@ def run_search(db, job_id: str, params: dict):
                 filterstufen["ohne_pflichttreffer_ueber_grenze"] = len(_zuviel)
             filterstufen["unter_schwelle"] = verworfen_schwelle
         else:
+            # #1481: ohne Pflichttreffer ist die Stelle im harten Tor weg, auch wenn die Schwelle auf 0 steht
+            # (`score >= 0` liess eine 0 durch). Vorher hing das Tor an der Schwelle.
+            unique, _am_tor = _hartes_tor(unique)
             unique, verworfen_schwelle = _filter_nach_schwelle(
                 unique, min_score_threshold)
+            verworfen_schwelle += _am_tor
             filterstufen["kein_muss_keyword"] = ohne_muss
             filterstufen["unter_schwelle"] = max(
                 0, verworfen_schwelle - ohne_muss)
@@ -2931,6 +2937,13 @@ def _normalize_for_matching(text: str) -> str:
     for uml, repl in replacements:
         normalized = normalized.replace(uml, repl)
     return normalized
+
+
+def _hartes_tor(stellen):
+    """#1481: Stellen ohne Pflichttreffer (`_ko_kein_muss`, MUSS-Tor hart/automatisch) sind weg - unabhaengig von der
+    Schwelle. Vorher hing das Tor allein an `score >= schwelle`; mit Schwelle 0 kam eine 0 durch."""
+    behalten = [j for j in stellen if not j.get("_ko_kein_muss")]
+    return behalten, len(stellen) - len(behalten)
 
 
 def _filter_nach_schwelle(stellen, schwelle):
