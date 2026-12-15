@@ -130,19 +130,31 @@ GRENZE_GRUND = {
 }
 
 #: Eine Stelle, die Claude aussortiert hat, die aber fachlich passt: der Grenzfall (#1288, Rueckweg aus #1187). Er steht
-#: auf der Karte "Stellen zu pruefen" in einem eigenen Abschnitt mit "Zurueckholen".
+#: im Dashboard-Bereich "Grenzfälle" mit "Zurückholen" und "Stimmt so" (#1483).
 GRENZFALL_URTEILE = ("EMPFOHLEN", "BEDINGT")
 
+#: #1483: die Gruende, die eine harte Grenze sind - die drei Grenzen aus `browser_handoff.HARTE_GRENZEN` mit allen Gruenden,
+#: die sie setzen. Abgeleitet aus `GRENZE_GRUND` (was `harte_grenzen` beim Uebernehmen schreibt) plus den beiden
+#: Vertragsformen, die der Abgleich-Text nennt. Ein fachlicher Grund (`falsches_system`, `falsches_fachgebiet`, ...) ist
+#: keine Grenze: eine so aussortierte Stelle steht unter "Claude hat nach dem Lesen aussortiert", nicht bei den Grenzfaellen.
+HARTE_GRUENDE = frozenset(GRENZE_GRUND.values()) | {"zeitarbeit", "befristet"}
 
-def ist_grenzfall(urteil, dismissed_by, is_active=0) -> bool:
-    """EINE Definition fuer Werkzeug-Antwort und Dashboard-Karte (#1288).
 
-    Abgeleitet, nicht gespeichert: von Claude aussortiert UND fachlich EMPFOHLEN oder BEDINGT. Holt der Mensch die Stelle
-    zurueck, ist sie kein Grenzfall mehr; schreibt Claude spaeter eine Bewertung an eine schon aussortierte Stelle, wird
-    sie einer - ohne eine zweite Spalte, die auseinanderlaufen koennte.
+def ist_grenzfall(urteil, dismissed_by, is_active, gruende) -> bool:
+    """EINE Definition fuer Werkzeug-Antwort, Dashboard-Bereich und Bestaetigen (#1288, geschaerft in #1483).
+
+    Abgeleitet, nicht gespeichert: von Claude aussortiert, fachlich EMPFOHLEN oder BEDINGT UND jeder Grund eine harte Grenze
+    (`HARTE_GRUENDE`). `gruende` ist der gespeicherte `dismiss_reason` (Text oder JSON-Liste) oder eine Liste. Holt der
+    Mensch die Stelle zurueck oder bestaetigt er sie ("Stimmt so", Herkunft dann "ich"), ist sie kein Grenzfall mehr.
     """
-    return (not int(is_active or 0) and str(dismissed_by or "") == "claude"
-            and str(urteil or "").strip().upper() in GRENZFALL_URTEILE)
+    if int(is_active or 0) or str(dismissed_by or "") != "claude":
+        return False
+    if str(urteil or "").strip().upper() not in GRENZFALL_URTEILE:
+        return False
+    from .ablehnungsgruende import gruende_aus_wert
+    kerne = [str(g or "").strip().lower() for g in gruende_aus_wert(gruende)]
+    kerne = [g for g in kerne if g]
+    return bool(kerne) and all(g in HARTE_GRUENDE for g in kerne)
 
 
 def harte_grenzen(job: dict, criteria: dict | None) -> list[dict]:
@@ -220,7 +232,7 @@ def einordnen_nach_anlage(db, job_hash: str, *, urteil: str = "", grund_roh: str
     except Exception as exc:  # noqa: BLE001 - die Anlage steht schon
         return {"aussortieren_fehlgeschlagen": str(exc)[:120]}
     ergebnis = {"aussortiert": {"gruende": gruende, "herkunft": "claude"}, "aussortiert_weil": quelle,
-                "grenzfall": quelle == "harte_grenze" and urteil in GRENZFALL_URTEILE}
+                "grenzfall": ist_grenzfall(urteil, "claude", 0, gruende)}
     if grenzen:
         ergebnis["harte_grenzen"] = grenzen
     return ergebnis
@@ -266,7 +278,7 @@ def sichten_schritt(db, angelegt: list, trichter: dict) -> dict:
         wort = "Grenzfall (fachlich passend, an einer harten Grenze aussortiert) steht" if grenzfaelle == 1 else (
             "Grenzfälle (fachlich passend, an einer harten Grenze aussortiert) stehen")
         saetze.append(f"{grenzfaelle} {wort} "
-                      f"im Dashboard unter „Stellen zu prüfen“ mit „Zurückholen“: "
+                      f"im Dashboard im Bereich „Grenzfälle“ mit „Zurückholen“ und „Stimmt so“: "
                       f"{dashboard_link.dashboard_link('dashboard')}")
     if not saetze:
         saetze.append("Aus diesem Lauf ist keine Stelle aktiv geblieben. Weiter mit der nächsten Quelle; nach der "

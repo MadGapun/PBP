@@ -4,38 +4,26 @@
 // und was Claude nach dem Lesen aussortiert hat. Letzteres ist die Zahl, bei der man hinschauen soll: aussortiert wird nur,
 // was offensichtlich fachfremd oder geschlossen ist - ob das stimmt, entscheidet der Mensch. Deshalb steht der Rückweg
 // HIER: die neuesten Einträge mit Grund und je ein Klick auf "Zurückholen", ohne die Karte zu verlassen.
-// Nichts zu tun: keine Karte. Die Zahlen kommen vom Server (`services/stellen_zu_pruefen`).
+// Nichts zu tun: keine Karte. Die Zahlen kommen vom Server (`services/stellen_zu_pruefen`); geladen werden sie von der
+// Seite, weil der Bereich „Grenzfälle“ (#1483, `Grenzfaelle.jsx`) dieselbe Antwort braucht.
 
-import { useCallback, useEffect, useState } from "react";
-import { ClipboardCheck, EyeOff, RotateCcw, Scale } from "lucide-react";
+import { useState } from "react";
+import { ClipboardCheck, EyeOff, RotateCcw } from "lucide-react";
 
-import { optionalApi, postJson } from "@/api";
+import { postJson } from "@/api";
 import { Button, Card } from "@/components/ui";
 import { grundText } from "@/lib/anzeige";
-import { URTEIL_TEXT } from "@/lib/stellenKarte";
 import { zuAusgeblendetenStellen, zuUngeprueftenStellen } from "@/lib/wege";
 
-export default function StellenZuPruefen({ navigateTo, anlass = 0 }) {
-  const [daten, setDaten] = useState(null);
+export default function StellenZuPruefen({ navigateTo, daten, onNeuLaden }) {
   const [offen, setOffen] = useState(false);
   const [beschaeftigt, setBeschaeftigt] = useState("");
-
-  const laden = useCallback(
-    () => optionalApi("/api/stellen/zu-pruefen").then((antwort) => antwort || null).catch(() => null),
-    [],
-  );
-
-  useEffect(() => {
-    let abgebrochen = false;
-    laden().then((antwort) => { if (!abgebrochen) setDaten(antwort); });
-    return () => { abgebrochen = true; };
-  }, [anlass, laden]);
 
   const zurueckholen = async (hash) => {
     setBeschaeftigt(hash);
     try {
       await postJson("/api/jobs/restore", { hash });
-      setDaten(await laden());
+      await onNeuLaden?.();
     } catch {
       // Die Karte bleibt, wie sie ist; die Liste unter Stellen › Ausgeblendet zeigt den Stand und holt ebenfalls zurück.
     } finally {
@@ -50,11 +38,8 @@ export default function StellenZuPruefen({ navigateTo, anlass = 0 }) {
   const neu = Number(daten?.neu) || 0;
   const claude = Number(daten?.von_claude_aussortiert) || 0;
   const liste = Array.isArray(daten?.aussortiert) ? daten.aussortiert : [];
-  // #1288: Grenzfälle — fachlich passend, an einer harten Grenze aussortiert. Immer offen: hier steht oft der beste Treffer
-  // eines Laufs, und der Rückweg aus #1187 soll ohne Suchen da sein.
-  const grenz = Number(daten?.grenzfaelle_anzahl) || 0;
-  const grenzListe = Array.isArray(daten?.grenzfaelle) ? daten.grenzfaelle : [];
-  if (!neu && !claude && !grenz) return null;
+  // #1483: die Grenzfälle stehen in einem eigenen Bereich (`Grenzfaelle.jsx`), ein- und ausschaltbar, einklappbar.
+  if (!neu && !claude) return null;
 
   return (
     <Card className="mt-3 rounded-2xl" data-stellen-zu-pruefen>
@@ -71,40 +56,6 @@ export default function StellenZuPruefen({ navigateTo, anlass = 0 }) {
             <Button size="sm" onClick={() => oeffne(zuUngeprueftenStellen())}>
               Stellen prüfen
             </Button>
-          </div>
-        )}
-        {grenz > 0 && (
-          <div className="space-y-2" data-zu-pruefen-grenzfaelle>
-            <p className="flex items-center gap-2 text-sm text-ink">
-              <Scale size={16} className="text-amber" aria-hidden="true" />
-              <span>
-                <strong>{grenz}</strong> {grenz === 1 ? "Grenzfall" : "Grenzfälle"}
-                <span className="text-muted"> — fachlich passend, aber an einer harten Grenze aussortiert (Entfernung, Vertragsform oder Gehalt). Du entscheidest.</span>
-              </span>
-            </p>
-            <ul className="divide-y divide-white/5 rounded-xl border border-amber/20">
-              {grenzListe.map((stelle) => (
-                <li key={stelle.hash} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-zu-pruefen-grenzfall>
-                  <span className="min-w-0 text-sm text-ink">
-                    <strong className="font-medium">{stelle.titel || "Ohne Titel"}</strong>
-                    {stelle.firma ? <span className="text-muted"> · {stelle.firma}</span> : null}
-                    {stelle.urteil ? <span className="text-muted"> · {URTEIL_TEXT[stelle.urteil] || stelle.urteil}</span> : null}
-                    <span className="block text-[13px] text-muted">
-                      {stelle.warum || grundText(stelle.grund)}
-                    </span>
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={beschaeftigt === stelle.hash}
-                    onClick={() => zurueckholen(stelle.hash)}
-                  >
-                    <RotateCcw size={14} aria-hidden="true" />
-                    Zurückholen
-                  </Button>
-                </li>
-              ))}
-            </ul>
           </div>
         )}
         {claude > 0 && (

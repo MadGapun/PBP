@@ -12015,6 +12015,26 @@ def api_stellen_zu_pruefen():
     return stellen_zu_pruefen.uebersicht(_db)
 
 
+@app.post("/api/stellen/grenzfaelle/bestaetigen")
+async def api_grenzfaelle_bestaetigen(request: Request):
+    """#1483: "Stimmt so" (ein Hash) und "Alle bestätigen" (die angezeigten Hashes) im Bereich Grenzfälle.
+
+    Die Stellen bleiben aussortiert; die Bestaetigung ist die Entscheidung des Menschen (Herkunft "ich", Lernwege wie eine
+    eigene Aussortierung). Danach die neue Uebersicht, damit der Bereich ohne zweiten Abruf weiss, was noch offen ist.
+    """
+    from .services import grenzfaelle, stellen_zu_pruefen
+    try:
+        data = await request.json()
+    except Exception:
+        data = None
+    hashes = data.get("hashes") if isinstance(data, dict) else None
+    if not isinstance(hashes, list) or not hashes or not all(isinstance(h, str) for h in hashes):
+        return JSONResponse({"error": "hashes muss eine nicht leere Liste von Stellen-Kennungen sein"}, status_code=400)
+    erg = grenzfaelle.bestaetigen(_db, hashes)
+    erg["uebersicht"] = stellen_zu_pruefen.uebersicht(_db)
+    return erg
+
+
 # === #1184 (d): Hinweise aus Benachrichtigungen - Treffer, die noch keine Stelle sind ===
 
 @app.get("/api/stellen-hinweise")

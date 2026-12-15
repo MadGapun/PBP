@@ -717,7 +717,7 @@ def register(mcp, db, logger):
     def _apply_dismiss_with_lifecycle(job_hash: str, reason_list: list[str],
                                        collect_hints: bool = True,
                                        skip_auto_adjust: bool = False,
-                                       notiz: str = "") -> dict:
+                                       notiz: str = "", herkunft: str = "claude") -> dict:
         """#1095: Zaehler, Lerneffekt und Hinweise stehen im Dienst
         services/aussortieren — derselbe Weg wie das Dashboard.
 
@@ -725,12 +725,15 @@ def register(mcp, db, logger):
         Herkunft `claude`, nicht `ich`. Bis 1.8 stand eine Aussortierung
         per stelle_einordnen im Protokoll wie eine des Menschen, und die
         Regel "vom Menschen aussortiert nicht zurueckholen" war nicht
-        anwendbar. Das Dashboard schreibt weiter `ich`."""
+        anwendbar. Das Dashboard schreibt weiter `ich`.
+
+        #1483: `herkunft="ich"` nur aus `stelle_einordnen(auf_ansage=True)` -
+        der Mensch hat im Gespraech ausdruecklich entschieden."""
         from ..services import aussortieren as _aus
         return _aus.aussortieren(db, job_hash, reason_list,
                                  collect_hints=collect_hints,
                                  skip_auto_adjust=skip_auto_adjust,
-                                 herkunft="claude", notiz=notiz)
+                                 herkunft=herkunft, notiz=notiz)
 
     def _begruendung_fehlt(reason_list: list[str], begruendung: str) -> dict | None:
         """#1362: `sonstiges` ohne Begruendung ist keine nachvollziehbare Entscheidung."""
@@ -762,7 +765,8 @@ def register(mcp, db, logger):
     @mcp.tool()
     @time_tool(logger, "stelle_einordnen")
     def stelle_einordnen(job_hash: str, bewertung: str, grund: str = "",
-                        gruende: list[str] = None, begruendung: str = "") -> dict:
+                        gruende: list[str] = None, begruendung: str = "",
+                        auf_ansage: bool = False) -> dict:
         """Bewertet eine gefundene Stelle.
 
         Bei 'passt_nicht' wird der Grund gespeichert und für künftige Suchen gelernt.
@@ -786,6 +790,7 @@ def register(mcp, db, logger):
             gruende: Gründe bei passt_nicht. Nur eingeschaltete Gründe, maßgeblich
                 ist verfuegbare_gruende der Antwort (ablehnungsgruende_anzeigen).
             begruendung: Freitext, warum (Pflicht bei 'sonstiges').
+            auf_ansage: Der Mensch hat es so gesagt.
         """
         # #695: Existenz-Guard — vorher meldete das Tool bei unbekanntem Hash
         # "aussortiert"/"als_passend_markiert" und zaehlte sogar die
@@ -803,15 +808,26 @@ def register(mcp, db, logger):
             fehlt = _begruendung_fehlt(reason_list, begruendung)
             if fehlt:
                 return fehlt
+            from ..services import aussortier_protokoll as _ap
+            # #1483: der Mensch bestaetigt eine Aussortierung von Claude im Gespraech
+            # ("ja, raus") - dieselben Gruende: die Herkunft wird "ich", gezaehlt wird
+            # nicht noch einmal (derselbe Weg wie "Stimmt so" im Dashboard).
+            if (auf_ansage and not _vorher.get("is_active")
+                    and str(_vorher.get("dismissed_by") or "") == "claude"
+                    and set(_ap._kerne(_vorher.get("dismiss_reason"))) == set(reason_list)):
+                from ..services import grenzfaelle as _gf
+                if _gf.als_entscheidung_des_menschen(db, _vorher, zusatz=begruendung):
+                    return {"status": "bestaetigt", "gruende": reason_list, "herkunft": "ich",
+                            "verfuegbare_gruende": _ag.waehlbare_gruende(db)}
             # 1.9.0-beta.2 (#1362 P5): schon aussortiert, dieselben Gruende, eine
             # Begruendung dazu -> nur nachtragen. Herkunft und Zeitpunkt bleiben.
-            from ..services import aussortier_protokoll as _ap
             if (not _vorher.get("is_active") and (begruendung or "").strip()
                     and set(_ap._kerne(_vorher.get("dismiss_reason"))) == set(reason_list)):
                 return _ap.begruendung_nachtragen(db, job_hash, begruendung)
 
+            herkunft = "ich" if auf_ansage else "claude"
             ctx = _apply_dismiss_with_lifecycle(job_hash, reason_list, collect_hints=True,
-                                                notiz=(begruendung or "").strip())
+                                                notiz=(begruendung or "").strip(), herkunft=herkunft)
             counts = ctx["counts"]
             hints = ctx["hints"]
             dup_info = ctx["duplikat_info"]
@@ -819,7 +835,7 @@ def register(mcp, db, logger):
             result = {
                 "status": "aussortiert",
                 "gruende": reason_list,
-                "herkunft": "claude",
+                "herkunft": herkunft,
                 "ablehnungs_statistik": {k: v for k, v in sorted(counts.items(), key=lambda x: -x[1])[:5]},
                 "hinweise": hints if hints else None,
                 "verfuegbare_gruende": _ag.waehlbare_gruende(db),

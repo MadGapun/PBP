@@ -56,6 +56,7 @@ import ErklaerText from "@/components/ErklaerText";
 import VideoVerweis from "@/components/VideoVerweis";
 import OffenBlock from "@/components/OffenBlock";
 import StellenZuPruefen from "@/components/StellenZuPruefen";
+import Grenzfaelle, { grenzfallTitel } from "@/components/Grenzfaelle";
 import SchnellzugriffKarten from "@/components/SchnellzugriffKarten";
 import EmailUploadButton from "@/components/EmailUploadButton";
 import DashboardBereich from "@/components/DashboardBereich";
@@ -87,6 +88,17 @@ export default function DashboardPage() {
   // Wie viele Zeilen der Block "Offen" zeigt — die Readiness-Karte
   // darunter darf nicht wiederholen, was dort schon steht.
   const [offenAnzahl, setOffenAnzahl] = useState(0);
+  // #1483: was auf das Urteil des Menschen wartet - fuer die Karte "Stellen zu pruefen" UND den Bereich "Grenzfaelle".
+  // Hier geladen, weil die Zahl der Grenzfaelle auch im eingeklappten Kopf steht, wo der Inhalt nicht gerendert wird.
+  const [zuPruefen, setZuPruefen] = useState(null);
+  const zuPruefenLaden = useCallback(
+    () => optionalApi("/api/stellen/zu-pruefen")
+      .then((antwort) => { setZuPruefen(antwort || null); return antwort; })
+      .catch(() => null),
+    [],
+  );
+  useEffect(() => { zuPruefenLaden(); }, [reloadKey, zuPruefenLaden]);
+  const grenzAnzahl = Number(zuPruefen?.grenzfaelle_anzahl) || 0;
   // v1.7.35 (#985): Reihenfolge, Sichtbarkeit und Einklapp-Zustand der
   // Bloecke. Liegt beim Nutzer (profile_settings), nicht im Browser —
   // die Einstellung soll den Rechner ueberleben, nicht die Sitzung.
@@ -590,9 +602,13 @@ export default function DashboardPage() {
           onPrompt={(prompt) => copyPrompt?.(prompt)}
           onAnzahl={setOffenAnzahl}
         />
-        <StellenZuPruefen navigateTo={navigateTo} anlass={reloadKey} />
+        <StellenZuPruefen navigateTo={navigateTo} daten={zuPruefen} onNeuLaden={zuPruefenLaden} />
       </>
     ),
+    // #1483: eigener Bereich, ohne Grenzfaelle steht er gar nicht da (auch nicht eingeklappt).
+    grenzfaelle: grenzAnzahl > 0 ? (
+      <Grenzfaelle daten={zuPruefen} onNeuLaden={zuPruefenLaden} pushToast={pushToast} />
+    ) : null,
     naechster_schritt: (
       <>
         {/* Im Fluss (Readiness Card).
@@ -934,7 +950,7 @@ export default function DashboardPage() {
           return (
             <DashboardBereich
               key={b.id}
-              titel={meta.titel || b.id}
+              titel={b.id === "grenzfaelle" ? grenzfallTitel(grenzAnzahl) : (meta.titel || b.id)}
               offen={b.offen}
               onUmschalten={() => bereicheSpeichern(
                 bereiche.map((x) => (x.id === b.id ? { ...x, offen: !x.offen } : x)))}

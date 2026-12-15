@@ -131,12 +131,12 @@ def test_harte_grenzen_nur_belegt():
 
 
 def test_grenzfall_ist_eine_ableitung():
-    assert bu.ist_grenzfall("EMPFOHLEN", "claude", 0)
-    assert bu.ist_grenzfall("bedingt", "claude", 0)
-    assert not bu.ist_grenzfall("NICHT_EMPFOHLEN", "claude", 0)
-    assert not bu.ist_grenzfall("EMPFOHLEN", "ich", 0), "vom Menschen aussortiert ist sein Urteil"
-    assert not bu.ist_grenzfall("EMPFOHLEN", "claude", 1), "zurueckgeholt ist kein Grenzfall mehr"
-    assert not bu.ist_grenzfall("", "claude", 0)
+    assert bu.ist_grenzfall("EMPFOHLEN", "claude", 0, "zeitarbeit")
+    assert bu.ist_grenzfall("bedingt", "claude", 0, "zu_weit_entfernt")
+    assert not bu.ist_grenzfall("NICHT_EMPFOHLEN", "claude", 0, "zeitarbeit")
+    assert not bu.ist_grenzfall("EMPFOHLEN", "ich", 0, "zeitarbeit"), "vom Menschen aussortiert ist sein Urteil"
+    assert not bu.ist_grenzfall("EMPFOHLEN", "claude", 1, "zeitarbeit"), "zurueckgeholt ist kein Grenzfall mehr"
+    assert not bu.ist_grenzfall("", "claude", 0, "zeitarbeit")
 
 
 # ── Die Uebernahme ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -232,11 +232,12 @@ def test_der_grenzfall_steht_auf_der_karte_und_laesst_sich_zurueckholen(umgebung
     assert karte["grenzfaelle_anzahl"] == 0 and _job(db, grenz_hash)["is_active"] == 1
 
 
-def test_die_karte_zeigt_den_abschnitt_grenzfaelle_mit_zurueckholen():
-    quelle = (ROOT / "frontend" / "src" / "components" / "StellenZuPruefen.jsx").read_text(encoding="utf-8")
-    abschnitt = quelle[quelle.index("data-zu-pruefen-grenzfaelle"):quelle.index("{claude > 0 && (")]
-    assert "Grenzfall" in abschnitt and "Zurückholen" in abschnitt and "zurueckholen(stelle.hash)" in abschnitt
-    assert "if (!neu && !claude && !grenz) return null;" in quelle, "Grenzfaelle allein zeigen die Karte"
+def test_die_grenzfaelle_haben_einen_eigenen_bereich_mit_zurueckholen():
+    """#1483: nicht mehr Teil der Karte "Stellen zu pruefen", sondern ein eigener Bereich (Grenzfaelle.jsx)."""
+    quelle = (ROOT / "frontend" / "src" / "components" / "Grenzfaelle.jsx").read_text(encoding="utf-8")
+    assert "Zurückholen" in quelle and "zurueckholen(stelle.hash)" in quelle and "Stimmt so" in quelle
+    karte = (ROOT / "frontend" / "src" / "components" / "StellenZuPruefen.jsx").read_text(encoding="utf-8")
+    assert "data-zu-pruefen-grenzfaelle" not in karte and "if (!neu && !claude) return null;" in karte
 
 
 # ── #1367 P6: der Weg zum Sichten ───────────────────────────────────────────────────────────────────────────────────

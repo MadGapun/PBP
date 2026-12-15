@@ -263,12 +263,11 @@ KURZ = {
         "deine Bewertung mit stelle_urteil_speichern — sonst bleibt die Stelle "
         "'nicht beurteilt'."),
     "stelle_einordnen": (
-        "Ordnet eine Stelle ein: behalten ('passt') oder aussortieren "
-        "('passt_nicht' mit Grund aus der Liste). Nutzen für einzelne "
-        "Stellen nach einer Entscheidung des Menschen. Für viele Stellen "
-        "stellen_bulk_bewerten, für eine gelesene Bewertung "
-        "stelle_urteil_speichern. Nur Gruende aus 'verfuegbare_gruende' "
-        "verwenden, nie eigene erfinden."),
+        "Ordnet eine Stelle ein: behalten ('passt') oder "
+        "aussortieren ('passt_nicht', nur Gründe aus 'verfuegbare_gruende', "
+        "nie eigene). Sagt es der Mensch: auf_ansage=True. Viele "
+        "Stellen: stellen_bulk_bewerten; gelesene Bewertung: "
+        "stelle_urteil_speichern."),
     "stellen_bulk_bewerten": (
         "Sortiert viele Stellen auf einmal nach Filtern aus (Punkte, "
         "Titelwörter, Beschreibungswörter, Quelle, Alter, Sprache). Arbeitet nur in "
