@@ -2046,7 +2046,7 @@ M_BROWSERUEBERNAHME = [
     ("bu06", "Nach dem Lesen aussortiert mit der Herkunft ich", BU_BUE,
      'collect_hints=False, herkunft="claude", notiz=notiz)', 'collect_hints=False, herkunft="ich", notiz=notiz)', T_BU),
     ("bu07", "Die Vorschau sortiert aus", JOBS_PY,
-     '                if not dry_run:\n                    # #1288: dieselbe Regel', '                if True:\n                    # #1288: dieselbe Regel', T_BU),
+     '                if not dry_run:\n                    eintrag.update(_bu.gehalt_aus_treffer(', '                if True:\n                    eintrag.update(_bu.gehalt_aus_treffer(', T_BU),
     ("bu08", "Die Vorschau speichert das Urteil", JOBS_PY,
      '                if urteil and not dry_run:\n', '                if urteil:\n', T_BU),
     ("bu09", "Ein erfundener Grund wird nicht abgewiesen (#1297)", BU_BUE,
@@ -2189,7 +2189,7 @@ M_BEDIENUNG = [
     ("bd23", "U17: die Seitenleiste zeigt das Wort nicht", B_SB,
      "                          {badgeWords[tab.id] ? (\n", "                          {false ? (\n", T_B17),
     ("bd24", "U17: eine Zahl ohne Bedeutung bekommt trotzdem ein Wort", B_WS,
-     '    if faellig:\n        kurz["bewerbungen"] = "fällig"\n', '    if True:\n        kurz["bewerbungen"] = "fällig"\n', T_B17),
+     '    elif faellig:\n        kurz["bewerbungen"] = "fällig"\n', '    elif True:\n        kurz["bewerbungen"] = "fällig"\n', T_B17),
     ("bd30", "U10: Gespraech starten kopiert wieder die lange Anleitung", B_DP,
      "                      onClick={() => copyPrompt(STARTSATZ, {\n", '                      onClick={() => copyPrompt("/ersterfassung", {\n', T_B10),
     ("bd31", "U10: im Onboarding-Panel kopiert der Knopf die lange Anleitung", B_PO,
@@ -3308,7 +3308,7 @@ M_URTEILE_MENSCH = [
      '        "WHERE is_active=0 AND (profile_id=? OR profile_id IS NULL) "\n        "AND COALESCE(dismiss_reason,\'\') != \'\' "\n        "GROUP BY dismissed_by, dismiss_reason"',
      '        "WHERE is_active=0 AND (profile_id=? OR 1=1) "\n        "AND COALESCE(dismiss_reason,\'\') != \'\' "\n        "GROUP BY dismissed_by, dismiss_reason"', T_UM),
     ("um28", "Das Stichwort der Blacklist (keyword_blacklisted) ist wieder kein Systemgrund", UM_AG,
-     '    "keyword_blacklisted",\n}', '}', T_UM),
+     '    "keyword_blacklisted",\n    # #1481', '    # #1481', T_UM),
 ]
 KATALOGE["urteile1239"] = M_URTEILE_MENSCH
 GRUNDLAEUFE["urteile1239"] = (("T_UM", T_UM),)

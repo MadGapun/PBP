@@ -42,6 +42,33 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## Kommt mit 1.9.0-beta.6 (in Arbeit, noch nicht veröffentlicht)
+
+### Fixed
+
+- **MUSS-Tor „hart“ lässt keine Stelle ohne Pflichtbegriff mehr durch (#1481, Melder-Bericht aus 1.8.15).** Zwei Wege führten
+  vorbei: Stand die Punkte-Schwelle auf 0, hielt „mindestens 0 Punkte“ eine Stelle ohne Pflichttreffer; und eine Stelle,
+  deren Anzeigentext beim Suchlauf fehlte, blieb wegen ihres Titels stehen, ohne dass das Tor nach dem Nachladen noch einmal
+  prüfte. Jetzt fällt eine Stelle ohne Pflichttreffer im harten Tor heraus, unabhängig von der Schwelle; trifft ein
+  nachgeladener Text keinen Pflichtbegriff, sortiert PBP die Stelle mit dem Grund „kein Pflichtbegriff“ aus (Automatik,
+  mit einem Klick zurückholbar). Ausgenommen: von Hand angelegte Stellen, Stellen mit Bewerbung oder gelesener Bewertung;
+  in der Betriebsart „gewichtet“ sortiert das Tor nie aus. Die Entfernungsregel „ignorieren“ gilt seit 1.9.0 auch bei
+  unbekanntem Arbeitsmodell (#1421); ein Test hält das jetzt fest.
+- **Ein vom Portal geschätztes Gehalt zählt nicht mehr als belegt (#1479).** „geschätzt für Vollzeit“, „von XING geschätzt“,
+  „Schätzung“ neben dem Betrag machen ihn zur Schätzung; Schätzungen sind kein Grund für „Gehalt zu niedrig“.
+- **Bei einer Gehaltsspanne zählt, ob dein Minimum erreichbar ist (#1479).** 68.000 bis 111.000 EUR bei 75.000 Minimum ist
+  kein Ausschluss mehr; eine Spanne, die ganz darunter bleibt, weiterhin.
+
+### Added
+
+- **An „Bewerbungen“ in der Seitenleiste steht die Zahl der laufenden Bewerbungen (#1480).** Bisher zählte die Zahl nur
+  fällige Nachfassungen, und war nichts fällig, stand dort nichts. Jetzt etwa „13 laufen · 2 fällig“; der Hinweis beim
+  Darüberfahren nennt die Aufteilung nach Status. Eine Bewerbung zählt, sobald sie raus ist: „in Vorbereitung“, das
+  Archiv und „angenommen“ zählen nicht mit.
+- **Browser- und LinkedIn-Übernahme nehmen ein Gehalt mit seiner Güte entgegen (#1479):** `gehalt_min`, `gehalt_max`,
+  `gehalt_art` und `gehalt_geschaetzt` je Treffer; ohne Angabe gilt der Wert als geschätzt. Die Anleitung für den
+  Browserlauf erklärt die Felder.
+
 ## [1.9.0-beta.5] - 2026-12-14 — Vorabversion: an „Stellen“ steht wieder die Anzahl aktiver Stellen
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.

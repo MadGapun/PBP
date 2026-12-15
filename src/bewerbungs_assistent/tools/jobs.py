@@ -3575,12 +3575,15 @@ def register(mcp, db, logger):
 
         # Extract/estimate salary
         text = f"{beschreibung} {titel}"
-        s_min, s_max, s_type = extract_salary_from_text(text)
+        from ..services import gehalt_extraktion as _gx
+        _g = _gx.extrahieren(text)
+        s_min, s_max, s_type = _g["min"], _g["max"], _g["art"]
         if s_min:
             job["salary_min"] = s_min
             job["salary_max"] = s_max
             job["salary_type"] = s_type
-            job["salary_estimated"] = 0
+            # #1479: "StepStone-Schätzung 50.000 bis 79.000 EUR" in der Beschreibung ist kein Beleg
+            job["salary_estimated"] = 1 if _g["geschaetzt"] else 0
         else:
             s_min, s_max, s_type = estimate_salary(titel, stellenart, ort)
             job["salary_min"] = s_min
@@ -3922,7 +3925,7 @@ def register(mcp, db, logger):
         und gezählt, statt mit halbem Text angelegt zu werden.
 
         Args:
-            treffer: Je Stelle: job_id, titel, firma, beschreibung (Volltext); optional ort, remote (remote|hybrid|vor_ort|unbekannt, auch true/false), anstellungsart (festanstellung|freelance|zeitarbeit|praktikum|werkstudent|ausbildung), kontakt_name/_email/_telefon.
+            treffer: Je Stelle: job_id, titel, firma, beschreibung (Volltext); optional ort, remote (remote|hybrid|vor_ort|unbekannt, auch true/false), anstellungsart (festanstellung|freelance|zeitarbeit|praktikum|werkstudent|ausbildung), kontakt_name/_email/_telefon, gehalt_min/_max/_art/_geschaetzt.
             dry_run: True (Vorgabe) zeigt nur, was passieren würde - mit
                 denselben Prüfungen wie der echte Lauf (Duplikate gegen den
                 Bestand, laufende Bewerbungen, Blacklist), aber ohne etwas
@@ -4064,6 +4067,7 @@ def register(mcp, db, logger):
                         _eintrag[_schl] = res[_feld]
                         trichter[_schl] = trichter.get(_schl, 0) + 1
                 if not dry_run:
+                    _eintrag.update(_bu_m.gehalt_aus_treffer(db, res["hash"], e))  # #1479: vor den Grenzen
                     # #1288: dieselben harten Grenzen wie in browser_treffer_uebernehmen und im Abgleich.
                     if not _krit_li:
                         from ..services import scoring_kriterien as _sk_li
@@ -4162,7 +4166,7 @@ def register(mcp, db, logger):
         Args:
             quelle: Schlüssel der Quelle ('stepstone', 'xing', 'indeed', 'google_jobs', 'heise_jobs',
                 'jobtic', eigene ...).
-            treffer: titel, firma; url (Detailseite) oder beschreibung. Optional: ort, remote (remote|hybrid|vor_ort), anstellungsart (festanstellung|freelance|zeitarbeit|praktikum|werkstudent|ausbildung), kontakt_name/_email/_telefon, urteil (EMPFOHLEN|BEDINGT|NICHT_EMPFOHLEN), urteil_begruendung, aussortieren_grund.
+            treffer: titel, firma; url (Detailseite) oder beschreibung. Optional: ort, remote (remote|hybrid|vor_ort), anstellungsart (festanstellung|freelance|zeitarbeit|praktikum|werkstudent|ausbildung), kontakt_name/_email/_telefon, gehalt_min/_max/_art/_geschaetzt (ohne Angabe: geschätzt), urteil (EMPFOHLEN|BEDINGT|NICHT_EMPFOHLEN), urteil_begruendung, aussortieren_grund.
             dry_run: True (Vorgabe) zeigt nur, was passieren würde — mit denselben Prüfungen wie der
                 echte Lauf, ohne etwas zu schreiben. Mit False wird angelegt UND der Lauf verbucht.
             rohtreffer: Trefferzahl VOR dem Vorfilter. Ohne sie ist „3 angelegt“ nicht einzuordnen.
@@ -4317,6 +4321,7 @@ def register(mcp, db, logger):
                             eintrag["urteil_nicht_gespeichert"] = str(exc)[:120]
                 grund_roh = str(e.get("aussortieren_grund") or "").strip()
                 if not dry_run:
+                    eintrag.update(_bu.gehalt_aus_treffer(db, res["hash"], e))  # #1479: vor den harten Grenzen
                     # #1288: dieselbe Regel wie der Abgleich - ein Grund von Claude, sonst eine harte Grenze, sonst
                     # eine gelesene Bewertung NICHT_EMPFOHLEN. Aktiv bleibt nur, was keine davon trifft.
                     _einordnung = _bu.einordnen_nach_anlage(
@@ -7375,7 +7380,8 @@ def register(mcp, db, logger):
                 continue
             gleich = (alt_typ == neu["art"]
                       and (alt_min or 0) == (neu["min"] or 0)
-                      and (alt_max or 0) == (neu["max"] or 0))
+                      and (alt_max or 0) == (neu["max"] or 0)
+                      and bool(alt_est) == bool(neu.get("geschaetzt")))  # #1479: auch die Guete
             if gleich:
                 unveraendert += 1
                 continue
@@ -7399,7 +7405,7 @@ def register(mcp, db, logger):
                 # stattgefunden hat (#994/#997).
                 if not db.save_salary_data(
                         h, neu["min"], neu["max"], neu["art"],
-                        salary_estimated=0):
+                        salary_estimated=1 if neu.get("geschaetzt") else 0):  # #1479
                     von_hand += 1
                     if not neu["art"]:
                         geloescht -= 1

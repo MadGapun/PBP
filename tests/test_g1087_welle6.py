@@ -58,9 +58,12 @@ def test_g61_seitenleiste_zaehlt_nur_was_aufmerksamkeit_braucht():
         follow_up_summary={"total": 2, "due": 1},
     )
     nav = daten["navigation"]
-    # Drei laufende Bewerbungen, eine faellige Nachfassung: die Zahl ist 1.
-    assert nav["applications_badge"] == "1"
-    assert nav["titel"]["bewerbungen"] == "1 Nachfassung ist fällig"
+    # #1480 (Nutzerentscheidung 15.12.2026): die Zahl sind die laufenden Bewerbungen (3), die faellige steht dahinter.
+    # Bis dahin (G61) war die Zahl hier 1 - am Eintrag stand nichts, sobald nichts faellig war.
+    assert nav["applications_badge"] == "3"
+    assert nav["kurz"]["bewerbungen"] == "laufen · 1 fällig"
+    assert nav["titel"]["bewerbungen"] == ("3 laufende Bewerbungen: 2 beworben, 1 Interview; "
+                                           "1 Nachfassung ist fällig")
     assert nav["titel"]["stellen"] == "2 aktive Stellen, alle warten auf deine Entscheidung"
     assert nav["titel"]["einstellungen"] == "Keine Jobbörse ausgewählt"
     assert nav["titel"]["profil"].startswith("Im Profil fehlt noch:")

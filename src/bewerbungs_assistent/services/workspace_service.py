@@ -487,8 +487,27 @@ def fuehrung_bauen(f: dict, browser_prompt: str = "") -> dict:
     return stufe
 
 
+_STATUS_LESBAR = {
+    "offen": "offen", "beworben": "beworben", "eingangsbestaetigung": "Eingangsbestätigung",
+    "interview": "Interview", "zweitgespraech": "Zweitgespräch",
+    "interview_abgeschlossen": "Interview abgeschlossen", "angebot": "Angebot",
+}
+
+
+def _laufende_nach_status(applications) -> dict:
+    """#1480: laufende Bewerbungen je Status, in der Reihenfolge eines Verlaufs."""
+    from .bewerbung_status import ALLE, unterwegs
+    zaehler: dict = {}
+    for a in applications or []:
+        s = (a.get("status") or "").strip().lower()
+        if unterwegs(s):
+            zaehler[s] = zaehler.get(s, 0) + 1
+    return {s: zaehler[s] for s in sorted(zaehler, key=lambda s: ALLE.index(s) if s in ALLE else len(ALLE))}
+
+
 def _badge_titel(stellen: int, faellig: int, quellen: dict, suche: dict,
-                 fehlend: list, ungesichtet: int | None = None, browser_offen=None) -> dict:
+                 fehlend: list, ungesichtet: int | None = None, browser_offen=None,
+                 laufend: dict | None = None) -> dict:
     """Was die Zahl in der Seitenleiste bedeutet (G61, #1087 B6)."""
     titel = {}
     if stellen:
@@ -506,9 +525,17 @@ def _badge_titel(stellen: int, faellig: int, quellen: dict, suche: dict,
         titel["stellen"] = (titel.get("stellen", "") + ("; " if titel.get("stellen") else "")
                             + _n(len(browser_offen), "Browser-Quelle", "Browser-Quellen")
                             + (" steht" if len(browser_offen) == 1 else " stehen") + " noch aus")
+    # #1480: die Zahl sind die laufenden Bewerbungen; der Titel nennt die Aufteilung und, wenn es sie gibt, die faelligen.
+    teile = []
+    if laufend:
+        gesamt = sum(laufend.values())
+        teile.append(("1 laufende Bewerbung" if gesamt == 1 else f"{gesamt} laufende Bewerbungen") + ": "
+                     + ", ".join(f"{n} {_STATUS_LESBAR.get(s, s)}" for s, n in laufend.items()))
     if faellig:
-        titel["bewerbungen"] = (f"{faellig} Nachfassung ist" if faellig == 1
-                                else f"{faellig} Nachfassungen sind") + " fällig"
+        teile.append((f"{faellig} Nachfassung ist" if faellig == 1
+                      else f"{faellig} Nachfassungen sind") + " fällig")
+    if teile:
+        titel["bewerbungen"] = "; ".join(teile)
     einstellungen = []
     if quellen.get("active", 0) == 0:
         einstellungen.append("keine Jobbörse ausgewählt")
@@ -524,7 +551,7 @@ def _badge_titel(stellen: int, faellig: int, quellen: dict, suche: dict,
 
 
 def _badge_kurz(stellen: int, faellig: int, einstellungen: int, luecken: int,
-                ungesichtet: int | None = None, browser_offen=None) -> dict:
+                ungesichtet: int | None = None, browser_offen=None, laufend: int = 0) -> dict:
     """Das Wort HINTER der Zahl in der Seitenleiste (#1170 U17).
 
     Die vier Zahlen meinen Verschiedenes - Luecken im Profil, aktive Stellen, faellige Nachfassungen, Hinweise zu den
@@ -544,7 +571,11 @@ def _badge_kurz(stellen: int, faellig: int, einstellungen: int, luecken: int,
     if browser_offen:
         kurz["stellen"] = ((kurz.get("stellen", "") + " · ") if kurz.get("stellen") else "") \
             + f"+{len(browser_offen)} Browser"
-    if faellig:
+    # #1480: "13 laufen · 2 fällig" - die Zahl sind die laufenden Bewerbungen, Faelliges steht dahinter. Laeuft
+    # nichts, aber etwas ist faellig, ist die Zahl die der faelligen (jede Zahl hat ihr Wort, #1170).
+    if laufend:
+        kurz["bewerbungen"] = ("läuft" if laufend == 1 else "laufen") + (f" · {faellig} fällig" if faellig else "")
+    elif faellig:
         kurz["bewerbungen"] = "fällig"
     if einstellungen:
         kurz["einstellungen"] = "Hinweis" if einstellungen == 1 else "Hinweise"
@@ -573,6 +604,7 @@ def build_workspace_summary(
     # #1103: ohne `arbeitgeber_ausgefallen` zaehlte sie als aktiv.
     from .bewerbung_status import ARCHIV as archive_statuses
     active_applications = [a for a in applications if a.get("status") not in archive_statuses]
+    laufend = _laufende_nach_status(applications)  # #1480: Zahl an "Bewerbungen" in der Seitenleiste
     profile_summary = summarize_profile(profile)
     completeness = get_profile_completeness(profile)
 
@@ -692,16 +724,17 @@ def build_workspace_summary(
         # die ungesichteten nennt das Wort daneben (`_badge_kurz`).
         "navigation": {
             "jobs_badge": format_nav_badge(len(jobs)),
-            "applications_badge": format_nav_badge(follow_up_summary["due"]),
+            "applications_badge": format_nav_badge(sum(laufend.values()) or follow_up_summary["due"]),  # #1480
             "settings_badge": format_nav_badge(einstellungen_zahl),
             "profile_badge": format_nav_badge(len(missing_areas)),
             "titel": _badge_titel(len(jobs), follow_up_summary["due"],
                                   source_summary, search_status, missing_areas,
                                   ungesichtet=stand["ungesichtet"],
-                                  browser_offen=fakten["browser_offen"]),
+                                  browser_offen=fakten["browser_offen"], laufend=laufend),
             # #1170 U17: das Wort hinter der Zahl ("2 faellig"), nicht nur der Hover-Titel
             "kurz": _badge_kurz(len(jobs), follow_up_summary["due"], einstellungen_zahl, len(missing_areas),
-                                ungesichtet=stand["ungesichtet"], browser_offen=fakten["browser_offen"]),
+                                ungesichtet=stand["ungesichtet"], browser_offen=fakten["browser_offen"],
+                                laufend=sum(laufend.values())),
         },
     }
 

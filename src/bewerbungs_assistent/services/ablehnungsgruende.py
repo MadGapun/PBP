@@ -64,6 +64,9 @@ SYSTEM_GRUENDE = {
     # 'sonstiges' von "ich" mit demselben Zeitpunkt an: sie verdraengten die
     # Beispiele des Menschen und standen als Grund im Block "GELERNT".
     "keyword_blacklisted",
+    # #1481: MUSS-Tor (hart/automatisch) nach dem Nachladen des Anzeigentexts. Beim Suchlauf fehlte der Text, die
+    # Stelle blieb wegen ihres Titels (Unbekannt ist ein eigener Zustand); der volle Text trifft keinen Pflichtbegriff.
+    "kein_pflichtbegriff",
 }
 
 # #1297: was der Mensch NICHT abschalten kann. Systemgruende schreiben die

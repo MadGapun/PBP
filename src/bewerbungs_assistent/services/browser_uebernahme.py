@@ -106,6 +106,51 @@ def merkmale_aus_treffer(eintrag: dict, *, quelle: str, url: str = "", titel: st
             "hinweise": hinweise}
 
 
+#: #1479: die Gehaltsarten, die ein Treffer mitgeben darf (gespeicherte Werte, Umschrift).
+GEHALT_ARTEN = ("jaehrlich", "monatlich", "taeglich", "stuendlich")
+
+
+def gehalt_aus_treffer(db, job_hash: str, eintrag: dict) -> dict:
+    """#1479: Gehalt mit seiner Guete aus einem Browser-/LinkedIn-Treffer - VOR der Pruefung der harten Grenzen.
+
+    Bis hierher konnte Claude ein Gehalt nur in die Beschreibung schreiben; dort entschied die Texterkennung, und ein aus
+    Transparenz notierter Portal-Schaetzwert wurde zum belegten Gehalt (und sortierte als `gehalt_zu_niedrig` aus).
+    Felder je Treffer: `gehalt_min`, `gehalt_max`, `gehalt_art` (jaehrlich | monatlich | taeglich | stuendlich,
+    Vorgabe jaehrlich) und `gehalt_geschaetzt`. **Fehlt `gehalt_geschaetzt`, gilt der Wert als geschaetzt** - lieber
+    grau als falsch belegt (#989). Uebergebene Werte haben Vorrang vor der Texterkennung; ein von Hand gesetztes Gehalt
+    weist `save_salary_data` ab (#1026).
+
+    Rueckgabe: {} ohne Angabe, sonst {"gehalt": {...}} oder {"gehalt_hinweis": str}.
+    """
+    roh_min, roh_max = eintrag.get("gehalt_min"), eintrag.get("gehalt_max")
+    if roh_min in (None, "") and roh_max in (None, ""):
+        return {}
+    try:
+        g_min = float(roh_min) if roh_min not in (None, "") else float(roh_max)
+        g_max = float(roh_max) if roh_max not in (None, "") else g_min
+    except (TypeError, ValueError):
+        return {"gehalt_hinweis": "gehalt_min/gehalt_max sind keine Zahlen - nicht gespeichert."}
+    art = str(eintrag.get("gehalt_art") or "jaehrlich").strip().lower()
+    if art not in GEHALT_ARTEN:
+        return {"gehalt_hinweis": f"gehalt_art '{art}' unbekannt ({', '.join(GEHALT_ARTEN)}) - nicht gespeichert."}
+    if art == "monatlich":
+        from .gehalt_extraktion import MONATE_PRO_JAHR
+        g_min, g_max, art = round(g_min * MONATE_PRO_JAHR, 2), round(g_max * MONATE_PRO_JAHR, 2), "jaehrlich"
+    geschaetzt_roh = eintrag.get("gehalt_geschaetzt")
+    geschaetzt = True if geschaetzt_roh is None else str(geschaetzt_roh).strip().lower() not in (
+        "false", "0", "nein", "no", "")
+    try:
+        ok = db.save_salary_data(job_hash, g_min, g_max, art, salary_estimated=1 if geschaetzt else 0)
+    except Exception as exc:  # noqa: BLE001 - ein Gehalt kippt keine Anlage
+        return {"gehalt_hinweis": f"Gehalt nicht gespeichert: {str(exc)[:100]}"}
+    if not ok:
+        return {"gehalt_hinweis": "Für diese Stelle ist ein Gehalt von Hand gesetzt - es bleibt."}
+    gehalt = {"min": g_min, "max": g_max, "art": art, "geschaetzt": geschaetzt}
+    if geschaetzt_roh is None:
+        gehalt["hinweis"] = "ohne gehalt_geschaetzt als geschätzt gespeichert"
+    return {"gehalt": gehalt}
+
+
 _HERKUNFT_TEXT = {
     "angabe": "aus der Angabe",
     "quelle": "das Portal führt nur Projekte für Freiberufler",
