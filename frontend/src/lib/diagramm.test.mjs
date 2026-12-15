@@ -1,6 +1,6 @@
 // #1345 (G117): Farben, Phasen, Zahlen und Rangliste der Statistik-Seite.
 // Framework-frei:  node src/lib/diagramm.test.mjs
-import { FARBEN, PHASEN, anteilText, farben, phaseVon, phasenImVerlauf, phasenSumme, prozent, rangliste, zahl } from "./diagramm.js";
+import { FARBEN, PHASEN, anteilText, farben, phaseVon, phasenImVerlauf, phasenSumme, prozent, rangliste, verlaufsDaten, verlaufsStart, verlaufsTabelle, zahl } from "./diagramm.js";
 
 let failed = 0;
 function check(name, actual, expected) {
@@ -75,6 +75,31 @@ check("gleiche Werte behalten die Reihenfolge", rangliste([{ name: "x", wert: 2 
 check("genau max Zeilen: nichts gefaltet", rangliste(zehn.slice(0, 4), { max: 4 }).some((e) => e.gefaltet), false);
 check("leere Liste", rangliste(null), []);
 check("weitere Felder bleiben", rangliste([{ name: "a", wert: 1, ziel: "stellen" }])[0].ziel, "stellen");
+
+// #1482: Verlauf mit Gesprächen und PBP-Start.
+const verlauf = {
+  periods: ["2025-06", "2025-07", "2026-03", "2026-04"],
+  applications: { "2025-06": 2, "2026-03": 5 },
+  jobs_found: { "2026-03": 300 },
+  interviews: { "2025-06": null, "2025-07": null, "2026-03": 1, "2026-04": 0 },
+  vor_pbp_start: ["2025-06", "2025-07"],
+};
+const vd = verlaufsDaten(verlauf, (p) => `L${p}`);
+check("vor dem Start: erfasster Wert bleibt", vd[0].Bewerbungen, 2);
+check("vor dem Start: leerer Zeitraum ist kein Wert", vd[1].Bewerbungen, null);
+check("vor dem Start: keine Stellen ohne Eintrag", vd[0]["Neue Stellen"], null);
+check("vor dem Start: keine Gespräche", vd[0]["Gespräche"], null);
+check("ab dem Start: leerer Zeitraum ist 0", vd[3].Bewerbungen, 0);
+check("ab dem Start: Gespräche 0", vd[3]["Gespräche"], 0);
+check("ab dem Start: echte Stellenzahl", vd[2]["Neue Stellen"], 300);
+check("Beschriftung", vd[2].name, "L2026-03");
+check("graue Zone bis vor den Start-Zeitraum", verlaufsStart(vd, "2026-03"), { zoneVon: "2025-06", zoneBis: "2025-07", linie: "2026-03" });
+check("Start ausserhalb der Ansicht: Zone bis zum letzten Zeitraum davor", verlaufsStart(vd.slice(0, 2), "2026-03"), { zoneVon: "2025-06", zoneBis: "2025-07", linie: null });
+check("alles nach dem Start: keine Zone", verlaufsStart(vd.slice(2), "2025-01"), { zoneVon: null, zoneBis: null, linie: null });
+check("Tabelle: echte Zahlen, Lücke bleibt leer", verlaufsTabelle(vd)[1], ["L2025-07", null, null, null]);
+check("Tabelle: Reihenfolge Bewerbungen, Gespräche, Stellen", verlaufsTabelle(vd)[2], ["L2026-03", 5, 1, 300]);
+check("ältere Antwort ohne Gespräche", verlaufsDaten({ periods: ["2026-01"], applications: { "2026-01": 1 } })[0]["Gespräche"], 0);
+check("ohne Daten", verlaufsDaten(null), []);
 
 if (failed) {
   console.error(`${failed} Fehler`);

@@ -9285,12 +9285,45 @@ class Database:
         else:
             current_period = _now.strftime("%Y-%m")
 
+        # #1482: ehrliche Zeitachse, Gespraeche und PBP-Start. Ein leerer
+        # Zeitraum fehlte sonst und stauchte die Zeit ("Jul 24" neben "Jun 25").
+        from .services import zeitverlauf_achse as _za
+        if _von:
+            _achse_von = _datum.fromisoformat(_von)
+        elif time_filter and original_interval != "all" and interval in _time_limits:
+            _grenze = conn.execute(f"SELECT {_time_limits[interval]} AS d").fetchone()
+            _achse_von = _za._tag(_grenze["d"] if _grenze else None)
+        else:
+            _achse_von = None
+        _achse_bis = _datum.fromisoformat(_bis) if _bis else _now.date()
+        if _achse_von and _achse_von > _achse_bis:
+            _achse_von = None
+        pbp_start = self.get_pbp_first_active_at()
+        _gespraeche = _za.gespraeche(self, interval, pbp_start, _achse_von,
+                                     _datum.fromisoformat(_bis) if _bis else None)
+        # Ohne jeden Eintrag bleibt die Achse leer ("Noch keine Zahlen").
+        _belegt = set(periods) | set(_gespraeche)
+        achse = _za.achse(_belegt, interval, _achse_von, _achse_bis) if _belegt else []
+        for _abschnitt in achse:
+            periods.setdefault(_abschnitt, {"total": 0, "by_status": {}})
+
+        vor_start = [p for p in achse if _za.vor_start(p, interval, pbp_start)]
+        _vor = set(vor_start)
+        interviews = {p: (None if p in _vor else _gespraeche.get(p, 0)) for p in achse}
+        _start_tag = _za._tag(pbp_start)
+
         return {
             "interval": interval,
             "periods": sorted(periods.keys()),
             "applications": {p: d["total"] for p, d in sorted(periods.items())},
             "by_status": {p: d["by_status"] for p, d in sorted(periods.items())},
             "jobs_found": {r["period"]: r["count"] for r in job_rows if r["period"]},
+            # #1482: stattgefundene Gespraeche je Zeitraum; None = vor dem PBP-Start
+            # (dort nicht verlaesslich erfasst), nie eine falsche 0.
+            "interviews": interviews,
+            "pbp_start_datum": pbp_start,
+            "pbp_start_periode": _za.periode(_start_tag, interval) if _start_tag else None,
+            "vor_pbp_start": vor_start,
             "current_period": current_period,
         }
 

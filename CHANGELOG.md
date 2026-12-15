@@ -42,6 +42,24 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## Kommt mit 1.9.0-beta.6 (in Arbeit, noch nicht veröffentlicht)
+
+> Dieser Abschnitt sammelt, was in Beta 6 kommt. Mit dem Release wird er zum Eintrag `## [1.9.0-beta.6] - <Datum>` mit
+> Anwender-Block und Installationsanleitung (die Überschrift ohne eckige Klammern hält Release-Prüfung und Update-Hinweis bis dahin auf Beta 5).
+
+### Changed
+
+- **Statistik: Bewerbungen, Gespräche und neue Stellen im Zeitverlauf (#1482, Nutzerwunsch):** Neben mehreren hundert neuen Stellen im Monat war die Linie der Bewerbungen eine flache Linie am Boden. Jetzt haben die neuen Stellen ihre eigene Achse rechts; links stehen Bewerbungen und, neu, die **Gespräche** (als Balken). Als Gespräch zählt ein Termin an einer Bewerbung, der tatsächlich stattgefunden hat (vorbei, nicht abgesagt oder verschoben), im Monat des Termins.
+- **Der PBP-Start ist im Verlauf zu sehen:** Der Bereich davor ist grau hinterlegt, am Start steht eine Linie „PBP-Start“. Was davor liegt, ist nachträglich erfasst und unvollständig; das Hinweisfeld sagt es. Gespräche zählen erst ab dem PBP-Start, davor steht kein Wert statt einer falschen 0.
+- **Leere Monate fehlen nicht mehr:** Die Zeitachse ist lückenlos, ein Monat ohne Einträge steht mit 0 da (vor dem PBP-Start als Strich), statt die Zeit zu stauchen. Die Kurven sind nicht mehr geglättet, Zwischenwerte, die es nicht gibt, werden nicht mehr angedeutet.
+
+### Technik
+
+- `/api/stats/timeline` (`Database.get_timeline_stats`) liefert zusätzlich `interviews` (je Zeitraum, `null` vor dem PBP-Start), `pbp_start_datum`, `pbp_start_periode` und `vor_pbp_start`; die Achse wird über `services/zeitverlauf_achse.py` lückenlos gefüllt (vom gewählten Beginn oder ersten Eintrag bis zum gewählten Ende oder heute). Was als Gespräch zählt, entscheidet eine Funktion für Nachweis und Statistik: `nachweis_daten.zaehlt_als_gespraech`.
+- Frontend: `verlaufsDaten`, `verlaufsStart`, `verlaufsTabelle` in `lib/diagramm.js` (Node-Test), Karte als `ComposedChart` mit zwei Y-Achsen, `ReferenceArea` und `ReferenceLine`. Tests: `tests/test_zeitverlauf_1482.py` (isolierte Datenbank, API, Browser gegen das gebaute Bundle).
+
+---
+
 ## [1.9.0-beta.5] - 2026-12-14 — Vorabversion: an „Stellen“ steht wieder die Anzahl aktiver Stellen
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.

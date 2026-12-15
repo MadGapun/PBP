@@ -123,7 +123,7 @@ def test_seite_ohne_widerspruch_mit_bezug_und_tabelle(server, browser):
     page = ctx.new_page()
     try:
         page.goto(f"{server}/#statistiken", wait_until="domcontentloaded")
-        karte = page.get_by_role("heading", name="Bewerbungen und neue Stellen im Zeitverlauf").locator("xpath=ancestor::*[.//details][1]")
+        karte = page.get_by_role("heading", name="Bewerbungen, Gespräche und neue Stellen im Zeitverlauf").locator("xpath=ancestor::*[.//details][1]")
         expect(karte).to_contain_text("gesamter Verlauf", timeout=20000)
         # Erst lesen, wenn die Uebersicht steht; ihr Satz zu nachgetragenen Bewerbungen nennt "Antwortzeit" zu Recht.
         expect(page.locator("[data-statistik-kern]")).to_contain_text("Meine Suche", timeout=20000)

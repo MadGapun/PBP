@@ -34,6 +34,16 @@ RUECKMELDUNG_TEXT = {
 TERMIN_OHNE_GESPRAECH = ("abgesagt", "verschoben")
 #: Vertragstermine und Sonstiges sind kein Gespraech mit dem Arbeitgeber.
 TERMIN_KEIN_GESPRAECH = ("sonstiges", "vertrag")
+
+
+def zaehlt_als_gespraech(status, art) -> bool:
+    """Ein Termin ist ein Gespraech mit dem Arbeitgeber, das stattgefunden hat
+    (oder stattfinden wird): nicht abgesagt, nicht verschoben, kein Vertrags-
+    oder Sonstiges-Termin. Ob er schon vorbei ist, prueft der Aufrufer.
+    Eine Regel fuer Nachweis und Zeitverlauf der Statistik (#1482)."""
+    return (status or "") not in TERMIN_OHNE_GESPRAECH and (art or "") not in TERMIN_KEIN_GESPRAECH
+
+
 TERMIN_TEXT = {
     "interview": "Vorstellungsgespräch", "telefon": "Telefongespräch",
     "video": "Videogespräch", "vor_ort": "Gespräch vor Ort",
@@ -88,8 +98,7 @@ def _termine(db, ids: set, von: str, bis: str) -> list:
              "art": r["meeting_type"] or "interview"}
             for r in rows
             if r["application_id"] in ids
-            and (r["status"] or "") not in TERMIN_OHNE_GESPRAECH
-            and (r["meeting_type"] or "") not in TERMIN_KEIN_GESPRAECH
+            and zaehlt_als_gespraech(r["status"], r["meeting_type"])
             and _im((r["meeting_date"] or "")[:10], von, bis)]
 
 
