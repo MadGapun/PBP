@@ -3910,7 +3910,8 @@ def register(mcp, db, logger):
         Erwartet je Eintrag mindestens `job_id`, `titel`, `firma` und
         `beschreibung` (Volltext). Optional `ort`, `remote`,
         `anstellungsart` — und seit v1.7.67 (#1011) `kontakt_name`,
-        `kontakt_email`, `kontakt_telefon`. Steht in der Anzeige eine
+        `kontakt_email`, `kontakt_telefon`; Gehalt als `gehalt_min`/`_max`/`_art`/`_geschaetzt`
+        (ohne Angabe gilt es als geschätzt, #1479). Steht in der Anzeige eine
         Ansprechpartnerin namentlich, gehört sie hier hinein: bisher
         hing es am Anlageweg, ob ein Kontakt entsteht.
 
@@ -3925,7 +3926,7 @@ def register(mcp, db, logger):
         und gezählt, statt mit halbem Text angelegt zu werden.
 
         Args:
-            treffer: Je Stelle: job_id, titel, firma, beschreibung (Volltext); optional ort, remote (remote|hybrid|vor_ort|unbekannt, auch true/false), anstellungsart (festanstellung|freelance|zeitarbeit|praktikum|werkstudent|ausbildung), kontakt_name/_email/_telefon, gehalt_min/_max/_art/_geschaetzt.
+            treffer: Je Stelle: job_id, titel, firma, beschreibung (Volltext); optional ort, remote (remote|hybrid|vor_ort|unbekannt, auch true/false), anstellungsart (festanstellung|freelance|zeitarbeit|praktikum|werkstudent|ausbildung), kontakt_name/_email/_telefon.
             dry_run: True (Vorgabe) zeigt nur, was passieren würde - mit
                 denselben Prüfungen wie der echte Lauf (Duplikate gegen den
                 Bestand, laufende Bewerbungen, Blacklist), aber ohne etwas
@@ -4151,7 +4152,8 @@ def register(mcp, db, logger):
         `beschreibung` (Volltext). Optional: `ort`, `remote` (remote | hybrid | vor_ort | unbekannt; true/false
         werden verstanden), `anstellungsart` (festanstellung | freelance | zeitarbeit | praktikum | werkstudent |
         ausbildung; ohne Angabe erkennt PBP sie aus Portal und Titel), `kontakt_name`,
-        `kontakt_email`, `kontakt_telefon`, `urteil` (EMPFOHLEN | BEDINGT | NICHT_EMPFOHLEN) mit
+        `kontakt_email`, `kontakt_telefon`, Gehalt als `gehalt_min`/`_max`/`_art`/`_geschaetzt` (ohne Angabe
+        gilt es als geschätzt, #1479), `urteil` (EMPFOHLEN | BEDINGT | NICHT_EMPFOHLEN) mit
         `urteil_begruendung` — ohne gelesenen Volltext wird keine Bewertung gespeichert;
         NICHT_EMPFOHLEN sortiert aus — und `aussortieren_grund` (ein Wert aus der Liste der
         Ablehnungsgründe): nach dem Lesen offensichtlich fachfremd oder geschlossen. Die Stelle wird
@@ -4166,7 +4168,7 @@ def register(mcp, db, logger):
         Args:
             quelle: Schlüssel der Quelle ('stepstone', 'xing', 'indeed', 'google_jobs', 'heise_jobs',
                 'jobtic', eigene ...).
-            treffer: titel, firma; url (Detailseite) oder beschreibung. Optional: ort, remote (remote|hybrid|vor_ort), anstellungsart (festanstellung|freelance|zeitarbeit|praktikum|werkstudent|ausbildung), kontakt_name/_email/_telefon, gehalt_min/_max/_art/_geschaetzt (ohne Angabe: geschätzt), urteil (EMPFOHLEN|BEDINGT|NICHT_EMPFOHLEN), urteil_begruendung, aussortieren_grund.
+            treffer: titel, firma; url (Detailseite) oder beschreibung. Optional: ort, remote (remote|hybrid|vor_ort), anstellungsart (festanstellung|freelance|zeitarbeit|praktikum|werkstudent|ausbildung), kontakt_name/_email/_telefon, urteil (EMPFOHLEN|BEDINGT|NICHT_EMPFOHLEN), urteil_begruendung, aussortieren_grund.
             dry_run: True (Vorgabe) zeigt nur, was passieren würde — mit denselben Prüfungen wie der
                 echte Lauf, ohne etwas zu schreiben. Mit False wird angelegt UND der Lauf verbucht.
             rohtreffer: Trefferzahl VOR dem Vorfilter. Ohne sie ist „3 angelegt“ nicht einzuordnen.

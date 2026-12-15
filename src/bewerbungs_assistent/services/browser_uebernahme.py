@@ -108,6 +108,8 @@ def merkmale_aus_treffer(eintrag: dict, *, quelle: str, url: str = "", titel: st
 
 #: #1479: die Gehaltsarten, die ein Treffer mitgeben darf (gespeicherte Werte, Umschrift).
 GEHALT_ARTEN = ("jaehrlich", "monatlich", "taeglich", "stuendlich")
+#: #1479: die Feldnamen je Treffer - die Browser-Anleitung nennt sie (`browser_handoff.GEHALT_FELDER`).
+GEHALT_FELDNAMEN = ("gehalt_min", "gehalt_max", "gehalt_art", "gehalt_geschaetzt")
 
 
 def gehalt_aus_treffer(db, job_hash: str, eintrag: dict) -> dict:

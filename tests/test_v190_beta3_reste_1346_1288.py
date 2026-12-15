@@ -339,6 +339,7 @@ _ERWARTET = {
     ("services/aussortieren.py", "aussortieren"): "herkunft",
     # #1472/#1473: Einzelweg (Werkzeug) und Knopf im Dashboard sortieren eine entfernte Anzeige hierueber aus.
     ("services/nachladen.py", "als_weg_aussortieren"): "automatik",
+    ("services/nachladen.py", "tor_nachpruefen"): "automatik",  # #1481
     ("services/stellen_aufraeumen.py", "anwenden"): "herkunft",
     ("tools/bewerbungen.py", "recruiter_anfrage_ablehnen"): "claude",
     ("tools/bewerbungen.py", "_archivieren"): "claude",
