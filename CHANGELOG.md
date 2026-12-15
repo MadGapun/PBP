@@ -69,7 +69,7 @@ Ein vom Portal geschätztes Gehalt zählt nicht mehr als Angabe der Firma, und e
 - Rückführung aus 1.9.0 (PR #1488, Commit 1df37bd3): `job_scraper._hartes_tor`, `nachladen.tor_nachpruefen` (Systemgrund `kein_pflichtbegriff`), `gehalt_extraktion.SCHAETZ_VERMERK`, `rahmen._gehalts_befund` mit Spanne, `scoring_service` liest `ignore` an den Entfernungsstufen. Die Gehaltsfelder der Browser-Übernahme und die Zahl laufender Bewerbungen bleiben in der 1.9-Linie.
 - Tests: `tests/test_v190_filter_gehalt_1481_1479.py`, `tests/test_v190_entfernung_remote_1421.py` (ohne den 1.9-Teil zu #1360).
 
-*Schema v52 (unverändert), 284 MCP-Werkzeuge, TESTZAHL Tests.*
+*Schema v52 (unverändert), 284 MCP-Werkzeuge, 10805 Tests.*
 
 ---
 
