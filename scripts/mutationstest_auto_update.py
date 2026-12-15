@@ -29,6 +29,8 @@ nirgends auf, die Netzsperre der Suite, die Messprobe; #1236).
 beim Eintreffen der Daten; #1256 — baut das Bundle bei Frontend-Eintraegen neu).
 `pakete` (Werkzeugpakete: Zuordnung, Sichtbarkeit in zwei Dimensionen, Vorgaben, ein Setzer, Messung je Paket,
 gefuehrter Hinweis mit Link; #1455, #1457).
+`grenzfaelle` (Grenzfaelle: nur harte Gruende, eigener abschaltbarer Bereich hinter "Offen", "Stimmt so" als Entscheidung
+des Menschen ohne Doppelzaehlung, `auf_ansage`; #1483 - baut das Bundle bei Frontend-Eintraegen neu).
 `sicherung` (Sicherung, der man trauen kann: Leseprobe, Einspielen ohne Schleife, Dokumente erst im Nebenordner,
 Leeren nur mit Sicherung, Komplett-Export mit Unterordnern; #1350).
 
@@ -2124,7 +2126,7 @@ M_BROWSERUEBERNAHME = [
     ("bf04", "Zurueckholen speichert nichts", BU_SZPJ,
      '      await postJson("/api/jobs/restore", { hash });\n', '      await Promise.resolve();\n', T_BUB),
     ("bf05", "Die Karte verschwindet, wenn nichts Neues wartet", BU_SZPJ,
-     '  if (!neu && !claude && !grenz) return null;\n', '  if (!neu && !grenz) return null;\n', T_BUB),
+     '  if (!neu && !claude) return null;\n', '  if (!neu) return null;\n', T_BUB),
     ("bf06", "Die Liste der aussortierten Stellen ist aufgeklappt", BU_SZPJ,
      '  const [offen, setOffen] = useState(false);\n', '  const [offen, setOffen] = useState(true);\n', T_BUB),
     ("bf07", "Der Grund steht roh da", BU_SZPJ,
@@ -2134,9 +2136,9 @@ M_BROWSERUEBERNAHME = [
      '  return { seite: "stellen", intent: { pruefstand: "ungeprueft" } };\n',
      '  return { seite: "stellen", intent: { pruefstand: "" } };\n', T_BUB),
     ("bf09", "Die Karte steht nicht auf dem Dashboard", BU_DP,
-     '        <StellenZuPruefen navigateTo={navigateTo} anlass={reloadKey} />\n', '', T_BUB),
+     '        <StellenZuPruefen navigateTo={navigateTo} daten={zuPruefen} onNeuLaden={zuPruefenLaden} />\n', '', T_BUB),
     ("bf10", "Die Karte zaehlt nach dem Zurueckholen nicht neu", BU_SZPJ,
-     '      setDaten(await laden());\n', '      await laden();\n', T_BUB),
+     '      await onNeuLaden?.();\n', '      await Promise.resolve();\n', T_BUB),
 ]
 KATALOGE["browseruebernahme"] = M_BROWSERUEBERNAHME
 GRUNDLAEUFE["browseruebernahme"] = (("T_BU", T_BU), ("T_BUB", T_BUB))
@@ -3618,6 +3620,56 @@ M_PAKETE = [
 ]
 KATALOGE["pakete"] = M_PAKETE
 GRUNDLAEUFE["pakete"] = (("T_PK", T_PK), ("T_PKG", T_PKG))
+
+# ── Grenzfaelle (#1483): Definition, Bestaetigen, auf_ansage, eigener Bereich ──
+T_GF = ["tests/test_v190_grenzfaelle_bereich_1483.py", "tests/test_v190_browser_grenzen_1288.py"]
+T_GFB = ["tests/test_v190_grenzfaelle_bereich_1483_browser.py"]
+GF_BUE = "src/bewerbungs_assistent/services/browser_uebernahme.py"
+GF_GF = "src/bewerbungs_assistent/services/grenzfaelle.py"
+GF_SZP = "src/bewerbungs_assistent/services/stellen_zu_pruefen.py"
+GF_DB = "src/bewerbungs_assistent/services/dashboard_bereiche.py"
+GF_JOBS = "src/bewerbungs_assistent/tools/jobs.py"
+GF_JSX = "frontend/src/components/Grenzfaelle.jsx"
+GF_DP = "frontend/src/pages/DashboardPage.jsx"
+M_GRENZFAELLE = [
+    ("gf01", "Der Grund zaehlt nicht: jede Aussortierung von Claude mit guter Bewertung ist ein Grenzfall", GF_BUE,
+     "    return bool(kerne) and all(g in HARTE_GRUENDE for g in kerne)\n", "    return True\n", T_GF),
+    ("gf02", "Ein harter Grund genuegt, auch neben einem fachlichen", GF_BUE,
+     "    return bool(kerne) and all(g in HARTE_GRUENDE for g in kerne)\n",
+     "    return bool(kerne) and any(g in HARTE_GRUENDE for g in kerne)\n", T_GF),
+    ("gf03", "Die Karte reicht den Grund nicht weiter", GF_SZP,
+     '        return ist_grenzfall(z["analyse_urteil"], z["dismissed_by"], z["is_active"], z["dismiss_reason"])\n',
+     '        return ist_grenzfall(z["analyse_urteil"], z["dismissed_by"], z["is_active"], "zeitarbeit")\n', T_GF),
+    ("gf04", "Die Liste der Grenzfaelle ist wieder auf die neuesten begrenzt", GF_SZP,
+     "    for z in grenz:\n", "    for z in grenz[:MAX_LISTE]:\n", T_GF),
+    ("gf05", "Bestaetigen bleibt Claudes Entscheidung", GF_GF,
+     'herkunft="ich", notiz=" ".join(teile)', 'herkunft="claude", notiz=" ".join(teile)', T_GF + T_GFB),
+    ("gf06", "Bestaetigen prueft nicht, ob es (noch) ein Grenzfall ist", GF_GF,
+     "        if not ist_grenzfall(", "        if False and not ist_grenzfall(", T_GF),
+    ("gf07", "Bestaetigen zaehlt im Lerneffekt doppelt", GF_GF,
+     '    return bool(db.dismiss_job(job["hash"], job.get("dismiss_reason") or "", herkunft="ich", notiz=" ".join(teile)))\n',
+     '    from . import aussortieren as _a\n    _a.aussortieren(db, job["hash"], [job.get("dismiss_reason") or ""], herkunft="ich", notiz=" ".join(teile))\n    return True\n',
+     T_GF),
+    ("gf08", "auf_ansage wirkt nicht", GF_JOBS,
+     '            herkunft = "ich" if auf_ansage else "claude"\n', '            herkunft = "claude"\n', T_GF),
+    ("gf09", "auf_ansage an Claudes Aussortierung zaehlt noch einmal", GF_JOBS,
+     "            if (auf_ansage and not _vorher.get(\"is_active\")\n", "            if (False and not _vorher.get(\"is_active\")\n", T_GF),
+    ("gf10", "Der Bereich laesst sich nicht abschalten", GF_DB,
+     '"standard_sichtbar": True, "standard_offen": True, "nach": "offen"},',
+     '"standard_sichtbar": True, "standard_offen": True, "nach": "offen", "fest": True},', T_GF),
+    ("gf11", "Bestandsnutzer finden die Grenzfaelle am Ende", GF_DB,
+     '            stelle = next((i for i, e in enumerate(ergebnis) if e["id"] == b.get("nach")), None)\n',
+     "            stelle = None\n", T_GF),
+    ("gf12", "Stimmt so holt zurueck statt zu bestaetigen", GF_JSX,
+     "onClick={() => bestaetigen([stelle.hash], stelle.hash)}", "onClick={() => zurueckholen(stelle.hash)}", T_GFB),
+    ("gf13", "Der eingeklappte Kopf nennt die Zahl nicht", GF_DP,
+     'titel={b.id === "grenzfaelle" ? grenzfallTitel(grenzAnzahl) : (meta.titel || b.id)}',
+     "titel={meta.titel || b.id}", T_GFB),
+    ("gf14", "Die Grenzfaelle stehen nicht auf dem Dashboard", GF_DP,
+     "      <Grenzfaelle daten={zuPruefen} onNeuLaden={zuPruefenLaden} pushToast={pushToast} />\n", "      null\n", T_GFB),
+]
+KATALOGE["grenzfaelle"] = M_GRENZFAELLE
+GRUNDLAEUFE["grenzfaelle"] = (("T_GF", T_GF), ("T_GFB", T_GFB))
 
 # ── Sicherung, der man trauen kann (#1350 P5): Leseprobe, Einspielen ohne Schleife, Dokumente im Nebenordner ──
 SI = "src/bewerbungs_assistent/services/sicherung.py"

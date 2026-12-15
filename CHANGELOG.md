@@ -42,6 +42,26 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## Kommt mit 1.9.0-beta.7 (in Arbeit, noch nicht veröffentlicht)
+
+### Added
+
+- **Grenzfälle als eigener Bereich auf dem Dashboard (#1483, Nutzerwunsch):** Die Stellen, die Claude an einer harten Grenze aussortiert hat, obwohl sie fachlich passen, standen bisher fest unter „Offen“ und ließen sich weder einklappen noch ausblenden. Jetzt sind sie ein eigener Bereich „Grenzfälle“: in „Dashboard anpassen“ ein- und ausschaltbar und verschiebbar, auf dem Dashboard einklappbar (der Zustand bleibt gemerkt). Eingeklappt steht nur die Zahl da, zum Beispiel „13 Grenzfälle“. Wer seine Reihenfolge schon angepasst hat, findet den Bereich direkt unter „Offen“.
+- **„Stimmt so“ und „Alle bestätigen“ (#1483):** Neben „Zurückholen“ steht je Zeile „Stimmt so“, über der Liste „Alle bestätigen“. Eine bestätigte Stelle bleibt aussortiert (mit demselben Grund) und verlässt die Liste; zurückholen lässt sie sich weiter unter Stellen › Aussortiert. Die Bestätigung zählt als deine Entscheidung: Herkunft „ich“ mit dem Vermerk „Von Claude aussortiert, von dir bestätigt.“, sie fließt in die Aussortier-Statistik und in das, was die lokale KI lernt. „Zurückholen“ lernt wie bisher umgekehrt.
+
+### Changed
+
+- **Grenzfall heißt jetzt wirklich harte Grenze (#1483):** Ein Grenzfall ist nur noch eine Stelle, bei der jeder Aussortier-Grund eine harte Grenze ist (Entfernung, Zeitarbeit, befristet, Gehalt, unpassende Vertragsform). Stellen mit „Falsches System“ oder „Falsches Fachgebiet“ stehen unter „Claude hat nach dem Lesen aussortiert“. Die Kopfzeile beschreibt damit, was wirklich drinsteht. Es stehen alle Grenzfälle da, nicht nur die neuesten 20.
+- **Sagst du Claude „ja, raus“, ist das deine Entscheidung (#1483):** Claude kann beim Aussortieren angeben, dass du es ausdrücklich gesagt hast. Die Stelle zählt dann als von dir aussortiert und taucht nicht als offene Frage wieder auf.
+
+### Technik
+
+- `browser_uebernahme.ist_grenzfall(urteil, dismissed_by, is_active, gruende)`: neuer Pflichtparameter, `HARTE_GRUENDE` = Werte aus `GRENZE_GRUND` plus `zeitarbeit`, `befristet`. `einordnen_nach_anlage` fragt dieselbe Funktion.
+- `services/grenzfaelle`: `bestaetigen(db, hashes)` und `als_entscheidung_des_menschen` (ein Schreibweg über `dismiss_job`, Herkunft `ich`, ohne zweite Zählung in `dismiss_counts`); `POST /api/stellen/grenzfaelle/bestaetigen`.
+- `stelle_einordnen(..., auf_ansage=False)`: `True` schreibt Herkunft `ich`; an Claudes Aussortierung mit denselben Gründen eine Bestätigung. Werkzeuglisten-Budget um 200 Zeichen angehoben (neue Angabe; die Kurzbeschreibung eines Kernwegs braucht mindestens 300 Zeichen).
+- `dashboard_bereiche`: Bereich `grenzfaelle`, Katalogfeld `nach` reiht neue Bereiche bei Bestandsnutzern hinter ihren Nachbarn. `Grenzfaelle.jsx`; die Seite lädt `/api/stellen/zu-pruefen` einmal für Karte und Bereich.
+- Wächter `_ERWARTET` (#1288) kennt den neuen Weg; Gegenprobe-Katalog `grenzfaelle` (`scripts/mutationstest_auto_update.py --katalog grenzfaelle`). Tests `test_v190_grenzfaelle_bereich_1483.py` und `..._browser.py`.
+
 ## [1.9.0-beta.6] - 2026-12-15 — Vorabversion: MUSS-Tor ohne Lücke, geschätzte Gehälter, laufende Bewerbungen in der Seitenleiste
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun. Die Fixes zu MUSS-Tor, Entfernung und Gehalt kommen gleichzeitig als 1.8.16 in die stabile Linie.

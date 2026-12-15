@@ -28,7 +28,9 @@ from bewerbungs_assistent.services import werkzeug_katalog
 # 1.9.0-beta.2 (Zusammenfuehrung, #1419/#1265/#1052/#1119): +800 fuer `bewerbung_id` an `workflow_starten`, die
 # Kategorie `interview` an `recherche_speichern`, Kommazahl-Grenzen und `aufraeumen` an `stellen_bulk_bewerten`,
 # `nach_suche_aufraeumen` an `automatik_setzen`; zusammen gemessen 220.600.
-BUDGET_ZEICHEN = 220_800
+# 1.9.0-beta.6 (#1483): +200 fuer `auf_ansage` an `stelle_einordnen` (Schema plus eine Zeile im Docstring) und den Satz dazu in der
+# Kurzbeschreibung, die als Kernweg mindestens 300 Zeichen braucht (G1087 H21); vorher rund 220.630, danach rund 220.870.
+BUDGET_ZEICHEN = 221_000
 #: ... und kein einzelnes Werkzeug traegt mehr als das (heute das groesste: ~3.800).
 BUDGET_JE_WERKZEUG = 4_500
 

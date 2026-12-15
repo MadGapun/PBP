@@ -7,9 +7,9 @@ abarbeiten. Dieser Dienst beantwortet die zwei Fragen, die das Dashboard dazu st
   (`passung.zustand`, #948): weder ein gespeichertes Urteil noch ein "angesehen". Eine Stelle mit laufender Bewerbung und
   eine Stelle einer Firma auf der Blacklist zaehlen nicht mit - die Liste blendet beide aus, und die Zahl auf der Karte
   muss die Zeilen nach dem Sprung treffen. `neu` ist die Teilmenge der letzten Tage - was der Lauf gerade gebracht hat.
-* **Welche Grenzfaelle gibt es?** (#1288) Von Claude aussortiert, fachlich aber EMPFOHLEN oder BEDINGT - meist an einer
-  harten Grenze (Entfernung, Vertragsform, Gehalt). Eigene Liste mit "Zurueckholen"; die Definition steht EINMAL in
-  `browser_uebernahme.ist_grenzfall`.
+* **Welche Grenzfaelle gibt es?** (#1288, #1483) Von Claude an einer harten Grenze aussortiert (Entfernung, Vertragsform,
+  Gehalt - JEDER Grund eine Grenze), fachlich aber EMPFOHLEN oder BEDINGT. Eigener Dashboard-Bereich mit "Zurueckholen" und
+  "Stimmt so" (`services/grenzfaelle`); die Definition steht EINMAL in `browser_uebernahme.ist_grenzfall`.
 * **Was hat Claude nach dem Lesen aussortiert?** (`dismissed_by = 'claude'`, Herkunft "von Claude"). Sie liegen in
   "Ausgeblendet" und lassen sich zurueckholen; die Karte nennt die Zahl UND die neuesten Eintraege samt Grund, damit der
   Rueckweg dort ist, wo man hinschaut (Regel "im Zweifel eintragen": aussortiert wird nur, was offensichtlich fachfremd oder
@@ -94,8 +94,12 @@ def uebersicht(db, tage: int = TAGE_NEU) -> dict:
     # #1288: der Grenzfall - von Claude aussortiert, aber fachlich EMPFOHLEN oder BEDINGT. Er steht in einem eigenen
     # Abschnitt, damit der beste Treffer eines Laufs nicht unter den fachfremden verschwindet (Rueckweg aus #1187).
     from .browser_uebernahme import ist_grenzfall
-    grenz = [z for z in alle if ist_grenzfall(z["analyse_urteil"], z["dismissed_by"], z["is_active"])]
-    zeilen = [z for z in alle if not ist_grenzfall(z["analyse_urteil"], z["dismissed_by"], z["is_active"])]
+    # #1483: der Grund zaehlt mit - ein fachlicher Grund ("falsches System") ist keine harte Grenze, die Stelle steht dann
+    # unter "Claude hat nach dem Lesen aussortiert".
+    def _grenz(z) -> bool:
+        return ist_grenzfall(z["analyse_urteil"], z["dismissed_by"], z["is_active"], z["dismiss_reason"])
+    grenz = [z for z in alle if _grenz(z)]
+    zeilen = [z for z in alle if not _grenz(z)]
 
     def _zeile(z) -> dict:
         gruende = _gruende(z["dismiss_reason"])
@@ -109,7 +113,9 @@ def uebersicht(db, tage: int = TAGE_NEU) -> dict:
         }
 
     grenzfaelle = []
-    for z in grenz[:MAX_LISTE]:
+    # #1483: alle, nicht die neuesten MAX_LISTE - "Alle bestaetigen" soll genau das bestaetigen, was dasteht, und die Liste
+    # danach leer sein. Der Bereich ist einklappbar; die Liste waechst nicht mehr, seit es "Stimmt so" gibt.
+    for z in grenz:
         eintrag = _zeile(z)
         eintrag["urteil"] = str(z["analyse_urteil"] or "").upper()
         # Warum er an der Grenze liegt (die Rechnung des Rahmens, z. B. "120 km liegt ueber deiner Grenze") und was

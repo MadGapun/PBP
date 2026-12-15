@@ -334,6 +334,8 @@ _ERWARTET = {
     ("services/auto_aussortierung.py", "aussortieren"): "automatik",
     ("services/bewerbung_lebenszyklus.py", "_stelle_aussortieren"): "automatik",
     ("services/blacklist_bestand.py", "anwenden"): "ich",
+    # #1483: "Stimmt so" / "Alle bestaetigen" und stelle_einordnen(auf_ansage=True) an Claudes Aussortierung.
+    ("services/grenzfaelle.py", "als_entscheidung_des_menschen"): "ich",
     ("services/browser_uebernahme.py", "einordnen_nach_anlage"): "claude",
     ("services/gespeicherte_filter.py", "_aussortieren"): "HERKUNFT",
     ("services/aussortieren.py", "aussortieren"): "herkunft",
@@ -343,7 +345,9 @@ _ERWARTET = {
     ("services/stellen_aufraeumen.py", "anwenden"): "herkunft",
     ("tools/bewerbungen.py", "recruiter_anfrage_ablehnen"): "claude",
     ("tools/bewerbungen.py", "_archivieren"): "claude",
-    ("tools/jobs.py", "_apply_dismiss_with_lifecycle"): "claude",
+    # #1483: Vorgabe "claude"; "ich" nur aus stelle_einordnen(auf_ansage=True) - geprueft in
+    # test_v190_grenzfaelle_bereich_1483.py (Vorgabe UND Verhalten).
+    ("tools/jobs.py", "_apply_dismiss_with_lifecycle"): "herkunft",
     ("tools/jobs.py", "stelle_wiedergaenger_pruefen"): "automatik",
     ("tools/jobs.py", "beschreibungen_nachladen_bestand"): "automatik",
     ("tools/jobs.py", "stellen_qualitaet_pruefen"): "automatik",
