@@ -16,7 +16,7 @@ import time
 import httpx
 from .rohtreffer import http_ok as _http_ok  # #1435
 
-from . import stelle_hash, detect_remote_level, fetch_description_from_detail
+from . import stelle_hash, detect_remote_level, fetch_description_from_detail, make_session
 from .jobboerse_karten import karten_aus_html
 
 logger = logging.getLogger("bewerbungs_assistent.scraper.ingenieur_de")
@@ -26,12 +26,15 @@ FALLBACK_QUERIES = [
     "DevOps Engineer", "Consultant",
 ]
 
+# #1478 (gemessen 15.12.2026): der vorgetaeuschte Chrome-Kennsatz bekam HTTP 403 (16 von 16 Abrufen im Suchlauf, und
+# einzeln nachgemessen), der ehrliche PBP-Kennsatz der Probe HTTP 200 mit Stellen. Es war keine Drosselung: die Seite
+# weist den falschen Browser ab. Deshalb dieselbe Sitzung wie die Probe (`make_session`, #748: Probe == Adapter).
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                  "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
     "Accept-Language": "de-DE,de;q=0.9",
 }
+
+#: #1478: so viele abgewiesene Abrufe in Folge, dann endet der Lauf - weitere Abrufe aendern am Befund nichts.
+ABBRUCH_NACH_SPERREN = 3
 
 BASIS_URL = "https://jobs.ingenieur.de"
 
@@ -66,7 +69,8 @@ def search_ingenieur_de(params: dict) -> list:
     kw_data = params.get("keywords", {})
     queries = kw_data.get("general", FALLBACK_QUERIES)[:8]
 
-    with httpx.Client(timeout=30, follow_redirects=True, headers=HEADERS) as client:
+    sperren_in_folge = 0
+    with make_session(content_type="html", timeout=30, extra_headers=HEADERS) as client:
         # v1.7.128 (#1042 Punkt 3): erst die eigene Region, dann bundesweit.
         # Gemessen 25.09.2026: nur `l=` wirkt (ort/location/where werden
         # ignoriert), und zwar als ENGER Filter — 20 Treffer bundesweit,
@@ -75,7 +79,12 @@ def search_ingenieur_de(params: dict) -> list:
         region = _region(params)
         orte = ([region] if region else []) + [""]
         for query in queries:
+            if sperren_in_folge >= ABBRUCH_NACH_SPERREN:
+                logger.warning("ingenieur.de: %d Abrufe in Folge abgewiesen - Lauf beendet", sperren_in_folge)
+                break
             for ort in orte:
+                if sperren_in_folge >= ABBRUCH_NACH_SPERREN:
+                    break
                 try:
                     # v1.7.19 (#927): Der Pfad ist /jobs, NICHT /suche —
                     # /suche antwortet mit HTTP 404 (live geprueft 18.08.2026,
@@ -86,7 +95,10 @@ def search_ingenieur_de(params: dict) -> list:
                     )
                     if not _http_ok("ingenieur_de", resp):
                         logger.debug("ingenieur.de HTTP %d for '%s'", resp.status_code, query)
+                        if resp.status_code in (403, 429):
+                            sperren_in_folge += 1
                         continue
+                    sperren_in_folge = 0
 
                     vorher = len(jobs)
                     for k in karten_aus_html(resp.text, BASIS_URL):
@@ -104,7 +116,7 @@ def search_ingenieur_de(params: dict) -> list:
 
     # Beschreibungen von den Detailseiten — einmal je Anzeige.
     if jobs:
-        with httpx.Client(timeout=30, follow_redirects=True, headers=HEADERS) as detail_client:
+        with make_session(content_type="html", timeout=30, extra_headers=HEADERS) as detail_client:
             for job in jobs:
                 if job.get("description") or not job.get("url"):
                     continue

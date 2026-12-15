@@ -1114,6 +1114,22 @@ class Database:
         except Exception as e:
             logger.warning("Scraper-Health-Safety-Net (#906): %s", e)
 
+        # #1478: eine ENTFERNTE Quelle (Monster, #1066) behielt ihre Zeile in scraper_health - mit aktiv=1 und dem
+        # Fehler vom April stand sie Monate spaeter noch in der Diagnose. Der Zustand gehoert mit der Quelle weg; das
+        # Lauf-Protokoll (scraper_runs) bleibt als Geschichte stehen.
+        try:
+            from .job_scraper import ENTFERNTE_QUELLEN as _entfernt
+            if _entfernt and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                                          "AND name='scraper_health'").fetchone():
+                _platz = ",".join("?" * len(_entfernt))
+                _weg = conn.execute(f"DELETE FROM scraper_health WHERE scraper_name IN ({_platz})",
+                                    tuple(_entfernt)).rowcount
+                conn.commit()
+                if _weg:
+                    logger.info("Safety-Net: %d Zeile(n) entfernter Quellen aus scraper_health genommen (#1478)", _weg)
+        except Exception as e:
+            logger.warning("Entfernte-Quellen-Safety-Net (#1478): %s", e)
+
         # v1.7.17 (#913): Ablehnungsgrund-Vokabular durchsetzen.
         # Befund: 101 verschiedene Freitext-Gruende in 182 Datensaetzen —
         # die drei haeufigsten Nutzer-Signale erzeugten NULL Lerneffekt,
@@ -8645,24 +8661,31 @@ class Database:
     # ------------------------------------------------------------------
 
     def record_browser_run(self, name: str, *, rohtreffer: int = 0, neu: int = 0, gelesen: int = 0,
-                           detail: str = "") -> bool:
+                           detail: str = "", blockiert: str = "") -> bool:
         """Verbucht einen Lauf ueber den Browser im Append-Log `scraper_runs` (#1187 Stufe 2).
 
         Ein Browserlauf hinterliess nirgends eine Spur - auch nicht, wenn er 1.300 Rohtreffer sah und keine Stelle anlegte.
         Hier entsteht die Zeile, mit der `quellen_langzeit_auswertung` und der Trichter ihn kennen. `scraper_health` wird
         BEWUSST nicht angefasst: ein Browserlauf ist kein Scraper-Lauf, und "0 neu" darf keine Quelle als stumm zaehlen
         und abschalten. Rueckgabe: ob die Zeile geschrieben wurde (die Historie darf nie einen Aufrufer kippen).
+
+        #1478: `blockiert` (der Grund, z. B. "Sicherheitsabfrage") verbucht einen Lauf, den die Seite verhindert hat:
+        Zustand `fail`, Fehlerklasse `blockiert`, keine Treffer. Er sagt nichts ueber den Markt und zaehlt in der
+        Fehlerserie der Browser-Bilanz (`services/quellen_lage`), nie als leerer Lauf.
         """
         name = str(name or "").strip().lower()
         if not name:
             return False
+        _sperre = str(blockiert or "").strip()
+        _zustand = "fail" if _sperre else ("ok" if int(rohtreffer or 0) > 0 else "silent")
         try:
             conn = self.connect()
             conn.execute(
                 "INSERT INTO scraper_runs (id, scraper_name, run_at, state, count, new_count, time_s, error_class, detail) "
                 "VALUES (?,?,?,?,?,?,?,?,?)",
-                (_gen_id(), name, _now(), "ok" if int(rohtreffer or 0) > 0 else "silent", int(rohtreffer or 0),
-                 int(neu or 0), 0.0, "", ("Browserlauf: " + str(detail or ""))[:200]))
+                (_gen_id(), name, _now(), _zustand, int(rohtreffer or 0) if not _sperre else 0,
+                 int(neu or 0) if not _sperre else 0, 0.0, "blockiert" if _sperre else "",
+                 ("Browserlauf: " + (f"blockiert: {_sperre}" if _sperre else str(detail or "")))[:200]))
             conn.commit()
             return True
         except Exception as exc:  # noqa: BLE001

@@ -384,12 +384,11 @@ KURZ = {
     "browser_treffer_uebernehmen": (
         "Übernimmt die Ernte eines Browserlaufs (StepStone, XING, Indeed, "
         "Google Jobs, Heise, eigene Quellen) in einem Zug nach PBP, mit "
-        "denselben Prüfungen wie stelle_manuell_anlegen: Blacklist, "
-        "Dubletten, Anker. Im Zweifel eintragen: eine Karte ohne Volltext "
-        "ist trotzdem eine Stelle. Erst mit dry_run=True die Vorschau, "
-        "dann dry_run=False: legt an und verbucht den Lauf, auch wenn "
-        "nichts angelegt wird. rohtreffer immer mitgeben. Danach wartet "
-        "die Ernte im Dashboard unter Stellen zu prüfen."),
+        "den Prüfungen von stelle_manuell_anlegen. Im Zweifel eintragen, "
+        "auch ohne Volltext. Erst dry_run=True, dann "
+        "dry_run=False: legt an und verbucht den Lauf, auch ohne Anlage. "
+        "rohtreffer immer mitgeben; sperrt die Seite: blockiert. Danach "
+        "wartet die Ernte unter Stellen zu prüfen."),
     "profil_erstellen": (
         "Legt das Profil an oder ergänzt es (Name, Kontakt, Kurzprofil, "
         "Praeferenzen). Teil der Ersterfassung. Die Antwort nennt Dokumente, "

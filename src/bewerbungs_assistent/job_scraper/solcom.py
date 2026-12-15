@@ -1,130 +1,156 @@
-"""SOLCOM Scraper — IT + Engineering Projektportal.
+"""SOLCOM — IT- und Engineering-Projektliste: einmal laden, lokal filtern (#1478).
 
-SOLCOM ist ein IT-Personaldienstleister mit eigenem Projektportal.
-Kein Login erforderlich. HTML-Scraping mit JSON-LD Fallback.
+Geschichte:
+- #653 (25.04.2026): Bot-Schutz, HTTP 403 auf jeden automatischen Abruf; seitdem nur im Browser.
+- #1435 (24.11.2026): die alte Suchadresse `/de/projektportal.aspx` gab es nicht mehr, die neue Projektliste antwortete
+  weiter mit 403.
+- #1478 (15.12.2026, gemessen): `https://www.solcom.de/fuer-freelancer/projektliste` antwortet einem automatischen
+  Abruf mit HTTP 200 und traegt ALLE Projekte in einer Seite (270 Karten `article.project-offer-card`, rund 3 MB).
+  robots.txt erlaubt den Pfad (`User-agent: *` sperrt nur `/core/`, `/profiles/` und einzelne Dateien), die Seite
+  traegt `robots: index, follow`, eigene Nutzungsbedingungen verlinkt sie nicht (nur Impressum und Datenschutz).
+  Der Filter `aufgaben=<Begriff>` der Seite taugt nicht als Suche: 60 Begriffe ergaben zusammen 33 Projekte, die meist
+  nicht zum Begriff passten. Deshalb EIN Abruf je Lauf und der gemeinsame Stichwort-Abgleich (#1394) hier im Adapter.
+
+Eine Karte traegt: Titel mit Projektnummer, Link zur Detailseite, Meta-Angaben (Kennziffer, Dauer, Start, Ort, Land,
+Arbeitsmodell, Remote-Anteil, Vertragsart, Auslastung) und einen Aufgaben-Auszug. Die Projektnummer steigt mit jedem
+neuen Projekt; sie steht im Hash, damit zwei Projekte mit gleichem Titel zwei Stellen bleiben.
 """
+from __future__ import annotations
 
 import logging
 import re
-import time
 
-import httpx
-from .rohtreffer import http_ok as _http_ok  # #1435
 from bs4 import BeautifulSoup
 
-from . import stelle_hash, detect_remote_level
+from . import detect_remote_level, make_session, rohtreffer, stelle_hash
+from .rohtreffer import http_ok as _http_ok  # #1435
+from .stichwort_abgleich import passt as _passt
 from .textgrenzen import fuer_speicher
 
 logger = logging.getLogger("bewerbungs_assistent.scraper.solcom")
 
-FALLBACK_QUERIES = [
-    "Software Engineer", "Projektmanager", "Data Analyst",
-    "DevOps Engineer", "Consultant",
-]
+LISTEN_URL = "https://www.solcom.de/fuer-freelancer/projektliste"
+BASIS = "https://www.solcom.de"
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                  "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+# Ehrlicher PBP-Kennsatz (`make_session`), wie die Probe: am 15.12.2026 antwortete die Liste beiden Kennsaetzen mit 200,
+# ingenieur.de wies am selben Tag nur den vorgetaeuschten Browser ab (#1478).
+_HEADERS = {
     "Accept-Language": "de-DE,de;q=0.9",
 }
 
+_DATUM = re.compile(r"^\d{1,2}\.\d{1,2}\.\d{4}$")
+_DAUER = re.compile(r"\b(monat|woche|jahr|tag)", re.I)
+_VERTRAG = re.compile(r"freiberuflich|arbeitnehmer|anue|festanstellung|werkvertrag", re.I)
+_MODELL = re.compile(r"^(hybrid|remote|vor ort|onsite)$", re.I)
+_LAENDER = {"deutschland", "österreich", "oesterreich", "schweiz", "europa", "eu"}
+
+
+def _meta_lesen(werte: list[str]) -> dict:
+    """Ordnet die Meta-Angaben einer Karte nach ihrem Inhalt zu (die Reihenfolge der Seite ist kein Vertrag)."""
+    meta: dict = {}
+    for i, wert in enumerate(werte):
+        w = wert.strip()
+        if not w:
+            continue
+        if i == 0 and w.isdigit():
+            meta["kennziffer"] = w
+        elif _DATUM.match(w):
+            meta.setdefault("start", w)
+        elif w.lower().startswith("remote:"):
+            meta["remote_anteil"] = w.split(":", 1)[1].strip()
+        elif _VERTRAG.search(w):
+            meta["vertrag"] = w
+        elif _MODELL.match(w):
+            meta["modell"] = w
+        elif _DAUER.search(w):
+            meta.setdefault("dauer", w)
+        elif w.lower() in _LAENDER:
+            meta["land"] = w
+        elif w.endswith("%"):
+            meta["auslastung"] = w
+        elif not w.isdigit():
+            meta.setdefault("ort", w)
+    return meta
+
+
+def projekte_aus_liste(html: str) -> list[dict] | None:
+    """Liest die Projektkarten der Liste. None = die Seite traegt keine Kartenliste (Aufbau geaendert, Sperrseite)."""
+    soup = BeautifulSoup(html or "", "html.parser")
+    karten = soup.select("article.project-offer-card")
+    if not karten:
+        return None
+    projekte = []
+    for karte in karten:
+        link = karte.select_one(".project-offer-card__title a[href]")
+        if not link:
+            continue
+        kopf = link.get_text(" ", strip=True)
+        m = re.match(r"^(\d{5,})\s+(.*)$", kopf)
+        nummer, titel = (m.group(1), m.group(2)) if m else ("", kopf)
+        if not titel:
+            continue
+        href = link.get("href") or ""
+        meta = _meta_lesen([(li.find("span") or li).get_text(" ", strip=True)
+                            for li in karte.select(".project-offer-card__meta-item")])
+        beschreibung_el = karte.select_one(".project-offer-card__description")
+        beschreibung = beschreibung_el.get_text("\n", strip=True) if beschreibung_el else ""
+        projekte.append({
+            "nummer": nummer,
+            "titel": titel,
+            "url": href if href.startswith("http") else f"{BASIS}{href}",
+            "beschreibung": beschreibung,
+            **meta,
+        })
+    return projekte
+
+
+def _als_stelle(p: dict) -> dict:
+    ort = ", ".join(x for x in (p.get("ort"), p.get("land")) if x)
+    kopf = [f"SOLCOM-Projekt {p['nummer']}" if p.get("nummer") else "SOLCOM-Projekt"]
+    for feld, name in (("start", "Start"), ("dauer", "Dauer"), ("modell", "Arbeitsmodell"),
+                       ("remote_anteil", "Remote"), ("auslastung", "Auslastung"), ("vertrag", "Vertrag")):
+        if p.get(feld):
+            kopf.append(f"{name}: {p[feld]}")
+    text = " · ".join(kopf) + ("\n\n" + p["beschreibung"] if p.get("beschreibung") else "")
+    return {
+        "hash": stelle_hash("solcom.de", f"{p.get('nummer', '')} {p['titel']}".strip()),
+        "title": p["titel"],
+        "company": "SOLCOM",
+        "location": ort,
+        "url": p["url"],
+        "source": "solcom",
+        "description": fuer_speicher(text),
+        "employment_type": "freelance",
+        "remote_level": detect_remote_level(
+            f"{p['titel']} {ort} {p.get('modell', '')} {p.get('remote_anteil', '')}"),
+    }
+
+
+def _suchbegriffe(params: dict) -> list:
+    kw = params.get("keywords", {})
+    if isinstance(kw, dict):
+        return list(kw.get("general") or [])
+    return list(kw or [])
+
 
 def search_solcom(params: dict) -> list:
-    """Search SOLCOM project portal via HTML scraping."""
-    jobs = []
-    kw_data = params.get("keywords", {})
-    queries = kw_data.get("general", FALLBACK_QUERIES)[:8]
-
-    with httpx.Client(timeout=30, follow_redirects=True, headers=HEADERS) as client:
-        for query in queries:
-            try:
-                resp = client.get(
-                    "https://www.solcom.de/de/projektportal.aspx",
-                    params={"search": query},
-                )
-                if not _http_ok("solcom", resp):
-                    logger.debug("SOLCOM HTTP %d for '%s'", resp.status_code, query)
-                    continue
-
-                soup = BeautifulSoup(resp.text, "html.parser")
-
-                # JSON-LD structured data (preferred)
-                for script in soup.find_all("script", type="application/ld+json"):
-                    try:
-                        import json
-                        data = json.loads(script.string or "")
-                        items = data if isinstance(data, list) else data.get("@graph", [data])
-                        for item in items:
-                            if item.get("@type") != "JobPosting":
-                                continue
-                            title = item.get("title", "")
-                            if not title:
-                                continue
-                            org = item.get("hiringOrganization", {})
-                            company = org.get("name", "SOLCOM") if isinstance(org, dict) else "SOLCOM"
-                            loc = item.get("jobLocation", {})
-                            if isinstance(loc, list):
-                                loc = loc[0] if loc else {}
-                            location = ""
-                            if isinstance(loc, dict):
-                                addr = loc.get("address", {})
-                                location = addr.get("addressLocality", "") if isinstance(addr, dict) else ""
-
-                            jobs.append({
-                                "hash": stelle_hash("solcom.de", title),
-                                "title": title,
-                                "company": company,
-                                "location": location,
-                                "url": item.get("url", ""),
-                                "source": "solcom",
-                                "description": (item.get("description", "") or fuer_speicher("")),
-                                "employment_type": "freelance",
-                                "remote_level": detect_remote_level(
-                                    f"{title} {location} {item.get('description', '')}"
-                                ),
-                            })
-                    except Exception:
-                        continue
-
-                # Fallback: HTML extraction
-                if not any(j["source"] == "solcom" for j in jobs):
-                    cards = soup.select(
-                        ".project-item, article, [class*='project'], "
-                        "[class*='result-item'], tr[class*='project']"
-                    )
-                    seen = set()
-                    for card in cards[:25]:
-                        link_el = card.find("a", href=True)
-                        if not link_el:
-                            continue
-                        title = link_el.get_text(strip=True)
-                        if not title or len(title) < 5 or title in seen:
-                            continue
-                        seen.add(title)
-
-                        href = link_el.get("href", "")
-                        url = href if href.startswith("http") else f"https://www.solcom.de{href}"
-
-                        loc_el = card.find(class_=re.compile(r"location|ort|standort", re.I))
-                        location = loc_el.get_text(strip=True) if loc_el else ""
-
-                        jobs.append({
-                            "hash": stelle_hash("solcom.de", title),
-                            "title": title,
-                            "company": "SOLCOM",
-                            "location": location,
-                            "url": url,
-                            "source": "solcom",
-                            "description": "",
-                            "employment_type": "freelance",
-                            "remote_level": detect_remote_level(f"{title} {location}"),
-                        })
-
-                logger.debug("SOLCOM: %d for '%s'", len(jobs), query)
-                time.sleep(1.5)
-            except Exception as e:
-                logger.error("SOLCOM error for '%s': %s", query, e)
-
-    logger.info("SOLCOM: %d Projekte gefunden", len(jobs))
-    return jobs
+    """Ein Abruf der ganzen Projektliste, dann der gemeinsame Stichwort-Abgleich (#1394) je Projekt."""
+    begriffe = _suchbegriffe(params)
+    try:
+        with make_session(content_type="html", timeout=45, extra_headers=_HEADERS) as client:
+            antwort = client.get(LISTEN_URL)
+    except Exception as exc:
+        logger.warning("SOLCOM: Projektliste nicht abrufbar: %s", exc)
+        raise
+    if not _http_ok("solcom", antwort):
+        logger.warning("SOLCOM: Projektliste HTTP %s", antwort.status_code)
+        return []
+    projekte = projekte_aus_liste(antwort.text)
+    if projekte is None:
+        logger.warning("SOLCOM: die Projektliste traegt keine Projektkarten mehr (Seitenaufbau geaendert?)")
+        return []
+    rohtreffer.melde("solcom", len(projekte))
+    stellen = [_als_stelle(p) for p in projekte
+               if _passt(begriffe, p["titel"], "", p.get("beschreibung", ""), quelle="solcom")]
+    logger.info("SOLCOM: %d von %d Projekten passen zu den Suchbegriffen", len(stellen), len(projekte))
+    return stellen

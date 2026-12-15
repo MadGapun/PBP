@@ -112,9 +112,29 @@ def _nur_im_browser(info: dict) -> bool:
     Geprueft werden Grund UND Ersatzweg: bei `workday_dax` steht "Browser"
     nur im Grund, bei heise_jobs und meinestadt in beiden.
     """
+    # #1478: ausdruecklich verneint - workday_dax nannte "Browser" nur, weil die Seite DORT auf eine Fehlerseite fuehrt.
+    if info.get("im_browser") is False:
+        return False
     text = " ".join(str(info.get(f) or "") for f in
                     ("defekt_grund", "manueller_fallback")).lower()
     return "chrome" in text or "browser" in text
+
+
+def _profil_formen(db) -> set | None:
+    """Die Formen des Profils (werkstudent, praktikum, freiberuflich ...); None = nicht einzuordnen (#1478)."""
+    try:
+        from . import profile_classifier
+        erkannt = profile_classifier.detect_profile_type(db.get_profile(), profile_classifier.suchbegriffe_aus(db))
+    except Exception:
+        return None
+    formen = set(erkannt.get("formen") or [])
+    return formen or None
+
+
+def _passt_zum_profil(info: dict, formen: set | None) -> bool:
+    """Eine Quelle nur fuer bestimmte Formen (StudentJob: Werkstudenten, Praktika) - im Zweifel ja (#1478)."""
+    nur = set(info.get("nur_fuer_formen") or [])
+    return not nur or formen is None or bool(nur & formen)
 
 
 def _begriff(eintrag) -> str:
@@ -199,6 +219,7 @@ def browser_quellen(db, auswahl=None, registry=None,
     from ..services.search_service import _zugriffsart
     gewaehlt = set(auswahl or [])
     ausgefallen = intern_ausgefallen(db, [k for k in registry if k in gewaehlt], registry=registry)
+    formen: list = []  # einmal je Aufruf, erst wenn eine Quelle es braucht
     eintraege: list[dict] = []
     for key, info in registry.items():
         if _zugriffsart(key, info) == "browser_login":
@@ -219,6 +240,11 @@ def browser_quellen(db, auswahl=None, registry=None,
         elif info.get("defekt") and _nur_im_browser(info) and not info.get("ersatz_quelle"):
             # #1159: hat die defekte Quelle eine eigene Browser-Schwester (ersatz_quelle), steht DIE in der Liste, wenn
             # der Mensch sie gewaehlt hat; die defekte noch einmal zu nennen waere dieselbe Quelle zweimal.
+            if info.get("nur_fuer_formen"):
+                if not formen:
+                    formen.append(_profil_formen(db))
+                if not _passt_zum_profil(info, formen[0]):
+                    continue
             art = DEFEKT_NUR_BROWSER
             weg = info.get("manueller_fallback") or info.get("defekt_grund") or ""
         else:

@@ -42,6 +42,35 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## Kommt mit 1.9.0-beta.6 (in Arbeit, noch nicht veröffentlicht)
+
+### Für dich als Anwender
+
+- **Die Diagnose der Quellen zeigt jetzt auch, was deine Browserläufe gebracht haben.** LinkedIn, StepStone, XING, Indeed und Google Jobs standen dort mit „letzter Lauf April, 0 % Erfolg“, obwohl sie über die Claude-Erweiterung jede Woche die meisten neuen Stellen lieferten. Jetzt stehen Läufe, letzter Erfolg, Treffer, neue Stellen und Sperren daneben, gerechnet aus denselben Läufen wie die Langzeitauswertung.
+- **Eine Sperre der Seite lässt sich verbuchen.** Zeigt eine Seite im Browser eine Sicherheitsabfrage, zählt der Lauf als „blockiert“ und nicht als „nichts gefunden“.
+- **SOLCOM läuft wieder automatisch.** Die Projektliste antwortet automatischen Abrufen wieder. PBP lädt sie einmal je Lauf und gleicht sie mit deinen Suchbegriffen ab, denn der Filter der Seite taugt nicht als Suche. War SOLCOM von der Automatik abgeschaltet, bekommt die Quelle nach dem Update einen Probelauf.
+- **ingenieur.de liefert wieder.** Die Seite wies den Suchlauf ab, weil er sich als Browser ausgab; jetzt fragt PBP offen als PBP an, wie die Probe, und die Seite antwortet.
+- **Adzuna:** die Diagnose sagt „Zugangsschlüssel fehlt“ statt „deprecated“. **Monster** ist aus der Diagnose verschwunden.
+- **Der Auftrag für den Browserlauf** nennt den Workday-Sammelweg nicht mehr (auch im Browser nur eine Fehlerseite), StudentJob nur noch bei Profilen, die Werkstudenten- oder Praktikumsstellen suchen. Kimeta öffnet im Browser die Seite zu Suchbegriff und Ort.
+- **Langzeitauswertung:** eine Remote-Börse mit weltweitem Angebot, die über den Zeitraum nichts Neues bringt, bekommt die Empfehlung „abschalten erwägen“; bei Personio und Greenhouse steht „Firmenliste leer“, wenn nur Beispielfirmen abgefragt werden.
+
+### Added
+- `services/quellen_lage.py` (#1478): `browser_bilanz` (Läufe, letzter Erfolg, Treffer, neu, Fehlerserie aus `scraper_runs`) und `registry_lage` (nur_im_browser, defekt, entfernt, zugang_fehlt, zugang_eingerichtet). `scraper_diagnose` hängt je Quelle `browser`, `lage`, `zuletzt_gelaufen`, `zuletzt_erfolgreich` und `probe_im_health_check` an, führt reine Browser-Quellen ohne `scraper_health`-Zeile auf und listet Quellen ohne Lauf unter `ohne_lauf`.
+- `browser_treffer_uebernehmen(..., blockiert="<Grund>")` und `Database.record_browser_run(blockiert=)`: Zustand `fail`, Fehlerklasse `blockiert`, keine Treffer. `scraper_health` bleibt unberührt (#1187).
+- Registry-Feld `repariert_am` mit `_nach_reparatur_proben`: eine von der Automatik abgeschaltete Quelle, deren letzter Lauf vor der Reparatur liegt, bekommt einen Probelauf (`quellen_einteilen`).
+- SOLCOM-Probe im `quellen_health_check`, gezählt mit dem Leser des Scrapers (`projekte_aus_liste`).
+
+### Changed
+- `job_scraper/solcom.py` neu: ein Abruf von `/fuer-freelancer/projektliste` (gemessen 15.12.2026: HTTP 200, 270 Karten, robots.txt erlaubt den Pfad), Stichwort-Abgleich aus #1394, Projektnummer im Hash. `deprecated` entfällt; der Handoff öffnet die ganze Liste ohne den untauglichen Filter `aufgaben=`.
+- `job_scraper/ingenieur_de.py`: `make_session` (PBP-Kennsatz) statt vorgetäuschtem Chrome-Kennsatz (403 gegen 200, gemessen 15.12.2026); nach drei abgewiesenen Abrufen in Folge endet der Lauf.
+- Kimeta bleibt nur im Browser (robots.txt `User-agent: *` → `Disallow: /`, erneut gelesen 15.12.2026); der Handoff nutzt mit Ort die Seite `/jobs-<begriff>-in-<ort>`.
+- Browser-Auftrag (`browser_handoff`): Registry-Felder `im_browser: False` (workday_dax) und `nur_fuer_formen` (studentjob, gegen die Formen aus `profile_classifier`; nicht einzuordnen heißt: nennen).
+- `quellen_langzeit_auswertung`: Empfehlung „abschalten erwägen“ bei `regionen_fokus: global` ohne neue Stellen, Feld `hinweis` bei leerer ATS-Firmenliste.
+
+### Fixed
+- `quellen_health_check` schreibt jede Probe einzeln zurück (vorher kippte eine Ausnahme den Vermerk für alle) und meldet `probe_vermerkt`.
+- Zeilen entfernter Quellen (`ENTFERNTE_QUELLEN`, Monster) werden beim Start aus `scraper_health` genommen; die Diagnose blendet sie aus.
+
 ## [1.9.0-beta.5] - 2026-12-14 — Vorabversion: an „Stellen“ steht wieder die Anzahl aktiver Stellen
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.

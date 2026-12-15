@@ -23,8 +23,9 @@ from ..services.browser_handoff import REGEL_IM_ZWEIFEL
 HANDOFF_URL_TEMPLATES: dict[str, str] = {
     "gulp": "https://www.gulp.de/gulp2/g/projekte?query={keyword}",
     "kimeta": "https://www.kimeta.de/jobs?q={keyword}&l={ort}",
-    # #1435: neue Projektliste (gemessen 24.11.2026); `aufgaben` filtert, ohne Begriff kommt die ganze Liste.
-    "solcom": "https://www.solcom.de/fuer-freelancer/projektliste?aufgaben={keyword}",
+    # #1478: die ganze Projektliste (rund 270 Projekte in einer Seite). Der Filter `aufgaben=` der Seite taugt nicht
+    # als Suche (60 Begriffe ergaben 33 meist unpassende Projekte, 15.12.2026) - einmal laden, selbst abgleichen.
+    "solcom": "https://www.solcom.de/fuer-freelancer/projektliste",
     "heise_jobs": "https://jobs.heise.de/?keywords={keyword}",
     "stepstone": "https://www.stepstone.de/jobs/{keyword_pfad}",
     "linkedin": "https://www.linkedin.com/jobs/search/?keywords={keyword}&location={ort}",
@@ -34,6 +35,17 @@ HANDOFF_URL_TEMPLATES: dict[str, str] = {
     # #1189: Projektsuche von jobtic, serverseitig geliefert; `q` filtert (live gemessen 10.10.2026).
     "jobtic": "https://jobtic.com/search?type=projects&q={keyword}",
 }
+#: #1478: Kimeta-Seite je Begriff und Ort (`/jobs-<begriff>-in-<ort>`), fuer den Browser.
+KIMETA_SEO = "https://www.kimeta.de/jobs-{begriff}-in-{ort}"
+
+
+def _pfad_wort(text: str) -> str:
+    """'Projektleiter Elektrotechnik' -> 'projektleiter-elektrotechnik' (Pfadteil, kleingeschrieben)."""
+    import re as _re
+    teile = [t for t in _re.split(r"[\s/]+", (text or "").strip().lower()) if t]
+    return "-".join(quote_plus(t) for t in teile)
+
+
 # #1302: freelancermap - dieselbe Suchadresse wie der interne Lauf (EINE Fassung in freelancermap.SUCH_URL).
 from .freelancermap import SUCH_URL as _FREELANCERMAP_SUCHE  # noqa: E402
 HANDOFF_URL_TEMPLATES["freelancermap"] = _FREELANCERMAP_SUCHE.replace("{begriff}", "{keyword}")
@@ -109,6 +121,10 @@ def build_handoff(quelle: str, keyword: str, ort: str = "",
             keyword_pfad=quote_plus(kw.replace(" ", "-")) if kw else "",
             ort=quote_plus((ort or "").strip()),
         ).rstrip("?&")
+        if (quelle or "").lower() == "kimeta" and kw and (ort or "").strip():
+            # #1478: die freie Suche von Kimeta leitet auf eine Indexseite um; die Seite je Begriff und Ort liefert
+            # Karten (im Browser beobachtet 15.12.2026). Nur im Browser - robots.txt sperrt automatische Abrufe.
+            url = KIMETA_SEO.format(begriff=_pfad_wort(kw), ort=_pfad_wort(ort))
         quelle_label = quelle
     # #1189: Auflagen der Quelle (jobtic). Dann ist es auch keine "Session, die Bot-Blocker umgeht": es ist
     # der eigene, angemeldete Browser, von Hand gestartet.

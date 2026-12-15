@@ -259,19 +259,18 @@ SOURCE_REGISTRY = {
     "solcom": {
         "name": "SOLCOM",
         "beschreibung": "IT + Engineering Projektportal. Personaldienstleister für IT-Projekte.",
-        "methode": "Nur von Hand im Browser (Bot-Schutz, kein automatischer Abruf)",
+        "methode": "Projektliste (HTML), ein Abruf je Lauf, Abgleich mit deinen Suchbegriffen",
         "login_erforderlich": False,
         "geschwindigkeit": "schnell",
-        # #653 (B12, beta.77): Bot-Schutz der Seite seit 2026-04-25
-        # dauerhaft aktiv (auch mit User-Agent-Spoofing 403). Quelle nur
-        # noch via Chrome-Extension nutzbar. Aus Auto-Scraper-Liste raus.
-        "deprecated": True,
-        # #1435 (24.11.2026, erneut gemessen): die alte Suchadresse
-        # /de/projektportal.aspx gibt es nicht mehr; die neue Projektliste
-        # antwortet automatischen Abrufen (Python, Headless-Chromium) mit
-        # HTTP 403 und einer Sperrseite ihres Bot-Schutzes, im Browser mit rund
-        # 340 Projekten. Deshalb bleibt es beim Weg ueber den Browser.
-        "deprecated_grund": "Der Bot-Schutz der Seite sperrt automatische Abrufe (HTTP 403, erneut gemessen 24.11.2026) — im Browser lädt die Projektliste normal",
+        # #653 (B12, beta.77): Bot-Schutz der Seite seit 2026-04-25, nur im Browser.
+        # #1435 (24.11.2026): die neue Projektliste antwortete weiter mit HTTP 403.
+        # #1478 (15.12.2026, gemessen): die Projektliste antwortet automatischen
+        # Abrufen mit HTTP 200 und traegt alle rund 270 Projekte in einer Seite;
+        # robots.txt erlaubt den Pfad. Wieder automatisch, siehe solcom.py.
+        # `repariert_am`: eine von der Automatik abgeschaltete Zeile bekommt nach
+        # diesem Datum einen Probelauf (quellen_einteilen) - sonst bliebe die
+        # Reparatur wirkungslos, wie nach #1435 geschehen.
+        "repariert_am": "2026-12-15",
         "handoff_verfuegbar": True,
         "manueller_fallback": "quelle_handoff('solcom') — öffnet die SOLCOM-Projektliste im Browser",
     },
@@ -333,9 +332,11 @@ SOURCE_REGISTRY = {
         # Defekt, keine Reparatur: die Quelle bleibt ueber den Handoff
         # nutzbar (quelle_handoff oeffnet die Suche im Browser).
         "deprecated": True,
-        "deprecated_grund": "robots.txt untersagt automatisierten Abruf — Handoff statt Scraping",
+        # #1478 (15.12.2026 erneut gelesen): weiter 'User-agent: *' -> 'Disallow: /'.
+        # Im Browser liefert die Seite je Begriff und Ort (/jobs-<begriff>-in-<ort>) Karten.
+        "deprecated_grund": "robots.txt untersagt automatisierten Abruf (erneut gelesen 15.12.2026) — im Browser liefert die Seite je Begriff und Ort",
         "handoff_verfuegbar": True,
-        "manueller_fallback": "quelle_handoff('kimeta') — öffnet https://www.kimeta.de/jobs im Browser",
+        "manueller_fallback": "quelle_handoff('kimeta', <Suchbegriff>, <Ort>) — öffnet die Kimeta-Seite zu Begriff und Ort im Browser",
     },
     # ── JobSpy-basierte Quellen (#490, schnell, API-Scrapes via python-jobspy) ──
     "jobspy_linkedin": {
@@ -484,6 +485,8 @@ SOURCE_REGISTRY = {
         # Startseite lebt. Bis ein neuer Zugang gefunden ist, im Browser.
         "defekt": True,
         "defekt_grund": "Der RSS-Feed antwortet mit HTTP 404 (gemessen 24.11.2026); die Seite selbst ist im Browser erreichbar.",
+        # #1478: im Browser-Auftrag nur fuer Profile, die Werkstudenten- oder Praktikumsstellen suchen.
+        "nur_fuer_formen": ["werkstudent", "praktikum"],
         "manueller_fallback": "https://www.studentjob.de/ (im Browser oder über die Claude-Erweiterung)",
     },
     "berufsstart": {
@@ -500,6 +503,9 @@ SOURCE_REGISTRY = {
         "defekt": True,
         "defekt_grund": "Die hinterlegten Karriereseiten sind veraltet (erneut gemessen 14.09.2026): die Adressen lösen wieder auf, die Such-Schnittstelle antwortet aber bei allen zehn mit HTTP 422, und die Karriereseite leitet im Browser auf eine Workday-Fehlerseite. Die Technik lebt, die Liste nicht — nötig wären aktuelle Adressen je Firma.",
         "manueller_fallback": "Karriereseite der jeweiligen Firma direkt aufrufen; als Custom-Quelle hinterlegen (custom_quelle_hinzufuegen)",
+        # #1478: auch im Browser kein Weg (die Karriereseiten fuehren auf eine Workday-Fehlerseite) - nicht in den
+        # Browser-Auftrag. Das Wort "Browser" im Grund hatte die Quelle dort hineingebracht.
+        "im_browser": False,
         "name": "Workday-DAX-Cluster",
         "beschreibung": "Public Workday-Career-Sites grosser DACH-Konzerne "
                          "(Siemens, SAP, Bosch, Continental, ZF, Schaeffler, "
@@ -925,6 +931,26 @@ def _probe_faellig(h: dict, jetzt: str) -> bool:
     return tage is not None and tage >= PROBE_OHNE_TERMIN_TAGE
 
 
+def _nach_reparatur_proben(h: dict) -> bool:
+    """Hat ein Update die Quelle repariert, nachdem die AUTOMATIK sie abgeschaltet hat? (#1478)
+
+    SOLCOM war seit dem 01.09.2026 "auto: 5 stille Laeufe in Serie" abgeschaltet; die Reparatur aus #1435 kam am
+    24.11., gelaufen ist die Quelle danach nie. `repariert_am` in der Registry ist der Rueckweg: liegt der letzte Lauf
+    (und die Abschaltung) vor diesem Tag, bekommt die Quelle EINEN Probelauf. Danach steht `last_run` hinter dem Datum,
+    und es gelten wieder die gewoehnlichen Regeln. Von Hand abgeschaltet (Fehlerserie 0, kein "auto"-Grund) bleibt aus.
+    """
+    repariert = str((SOURCE_REGISTRY.get(h.get("scraper_name")) or {}).get("repariert_am") or "")
+    if not repariert:
+        return False
+    von_automatik = (str(h.get("deaktiviert_grund") or "").startswith("auto")
+                     or (h.get("consecutive_failures") or 0) >= 5
+                     or (h.get("consecutive_silent") or 0) >= 5)
+    if not von_automatik:
+        return False
+    letzter = str(h.get("last_run") or h.get("deaktiviert_am") or "")[:10]
+    return not letzter or letzter < repariert
+
+
 def quellen_einteilen(db, jetzt_iso: str = "") -> tuple:
     """Welche Quelle laeuft, welche nicht, welche bekommt einen Probelauf?
 
@@ -968,6 +994,9 @@ def quellen_einteilen(db, jetzt_iso: str = "") -> tuple:
                 # eine Serie ab fuenf heisst: die AUTOMATIK hat abgeschaltet.
                 if faellig and _uhr.erreicht(faellig, jetzt):  # #1399: Zeitpunkt statt Text
                     probelauf.add(name)
+                elif _nach_reparatur_proben(h):
+                    # #1478: die Quelle wurde repariert, nachdem die Automatik sie abschaltete.
+                    probelauf.add(name)
                 elif not faellig and failures >= 5 and _probe_faellig(h, jetzt):
                     # #1435: gulp, freelance_de und workable standen seit dem
                     # 02.10. so (21 Fehler, kein Termin) und lieferten in
@@ -978,6 +1007,9 @@ def quellen_einteilen(db, jetzt_iso: str = "") -> tuple:
                     uebersprungen.add(name)
                 continue
             # #668: dauerhaft defekt obwohl is_active=1 — #1435: mit Probe je Woche
+            if failures >= 5 and _nach_reparatur_proben(h):
+                probelauf.add(name)
+                continue
             if failures >= 5:
                 if _probe_faellig(h, jetzt):
                     probelauf.add(name)
