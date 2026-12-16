@@ -147,8 +147,17 @@ def widerspruch(job: dict) -> dict | None:
     urteil = str(job.get("analyse_urteil") or "").strip().upper()
     if urteil not in GESCHUETZTE_URTEILE:
         return None
-    kerne = _kerne(job.get("dismiss_reason"))
+    # `get_job` legt bei mehreren Gruenden alle in `dismiss_reasons` ab und in `dismiss_reason` nur den ersten (#1483):
+    # die Regel sieht alle.
+    kerne = _kerne(job.get("dismiss_reasons") or job.get("dismiss_reason"))
     if kerne and set(kerne) <= TATSACHEN_GRUENDE:
+        return None
+    # #1483: hat der Mensch selbst entschieden (Herkunft "ich", etwa "Stimmt so" an einem Grenzfall) und ist jeder Grund
+    # eine harte Grenze, ist das kein Widerspruch: die Stelle passt fachlich und scheitert an Entfernung, Vertragsform
+    # oder Gehalt. Dieselbe Menge wie die Grenzfaelle (`browser_uebernahme.HARTE_GRUENDE`). Ein fachlicher Grund neben
+    # einer guten Bewertung bleibt ein Widerspruch, auch wenn der Mensch ihn gesetzt hat.
+    from .browser_uebernahme import HARTE_GRUENDE
+    if kerne and herkunft(job) == "ich" and set(kerne) <= HARTE_GRUENDE:
         return None
     grund = ", ".join(kerne) or "ohne Grund"
     return {
