@@ -33,7 +33,9 @@ from __future__ import annotations
 import re
 
 #: Quellenschluessel, unter denen Treffer aus Googles Karten angelegt werden:
-#: der Browserlauf mit Claude (`google_jobs`) und die JobSpy-Variante.
+#: der Browserlauf mit Claude (`google_jobs`) und die JobSpy-Variante. Die
+#: JobSpy-Variante ist seit #1486 als Quelle entfernt; der Schluessel bleibt,
+#: damit ALTE Stellen mit `jobspy_google` weiter als Google-Treffer gelten.
 GOOGLE_QUELLEN = ("google_jobs", "jobspy_google")
 
 #: Schreibweisen, unter denen dieselbe Quelle ankommt (#1201): der Schluessel ist freier Text aus dem Werkzeugaufruf. Verglichen

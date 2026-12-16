@@ -42,6 +42,11 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+### Kommt mit 1.9.0-beta.9
+
+#### Changed
+- **Die Quelle „Google Jobs (via JobSpy)“ ist entfernt** (#1486). Sie lieferte seit Oktober nichts mehr, weil Google die Stellen erst im Browser nachlädt. Google Jobs findest du weiter über die Quelle „Google Jobs (im Browser)“ mit Claude. Hattest du die alte Quelle noch ausgewählt, sagt dir PBP einmal, warum sie fehlt und was stattdessen taugt; Stellen, die du früher darüber gefunden hast, bleiben mit ihrem Namen erhalten.
+
 ## [1.9.0-beta.8] - 2026-12-16 — Vorabversion: kein „Widerspruch“ mehr nach deiner Entscheidung an einer harten Grenze
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.

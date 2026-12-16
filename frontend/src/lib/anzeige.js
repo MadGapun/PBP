@@ -117,6 +117,7 @@ export const QUELLE_TEXT = {
   berufsstart: "Berufsstart.de",
   workday_dax: "Workday-DAX-Cluster",
   greenhouse: "Greenhouse Boards",
+  // #1486: als Quelle entfernt (ENTFERNTE_QUELLEN); der Name bleibt für alte Stellen.
   jobspy_google: "Google Jobs (via JobSpy)",
   stepstone: "StepStone",
   freelancermap: "Freelancermap",

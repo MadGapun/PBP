@@ -62,7 +62,7 @@ class JobSpyAusgefallen(RuntimeError):
 
 #: Wie JobSpy seine Logger nennt (`jobspy.util.create_logger`).
 _JOBSPY_LOGGER = {"indeed": "JobSpy:Indeed", "linkedin": "JobSpy:LinkedIn",
-                  "glassdoor": "JobSpy:Glassdoor", "google": "JobSpy:Google"}
+                  "glassdoor": "JobSpy:Glassdoor"}
 
 #: Woran eine Sperre in einer JobSpy-Fehlermeldung zu erkennen ist.
 _SPERR_HINWEISE = ("429", "403", "too many", "rate limit", "captcha", "forbidden", "blocked")
@@ -268,14 +268,13 @@ def _normalize_umfang(job_type: str) -> str:
 
 def _search_site(site: str, keywords: list[str], location: str,
                   max_results: int = 25, hours_old: int = 168,
-                  google_search_term: str | None = None,
                   zwischenstand: dict | None = None) -> list[dict]:
     """Einmaliger Aufruf gegen eine einzelne JobSpy-Site.
 
     `country_indeed` wird IMMER auf "Germany" gesetzt — JobSpy crasht
     intern, wenn None uebergeben wird (Country.from_string ruft .strip()
-    auf). Fuer Sites, die das Argument ignorieren (linkedin, glassdoor,
-    google), ist das harmlos.
+    auf). Fuer Sites, die das Argument ignorieren (linkedin, glassdoor),
+    ist das harmlos. Google Jobs laeuft seit #1486 nicht mehr ueber JobSpy.
     """
     scrape = _ensure_jobspy()
     if scrape is None:
@@ -328,12 +327,6 @@ def _search_site(site: str, keywords: list[str], location: str,
                 hours_old=hours_old,
                 verbose=0,
             )
-            if site == "google":
-                # Google-Jobs nutzt `google_search_term` zusaetzlich,
-                # damit Google die Anfrage als Job-Suche erkennt.
-                kwargs["google_search_term"] = (
-                    google_search_term or f"{kw} jobs near {location or 'Germany'}"
-                )
             df = scrape(**kwargs)
         except Exception as exc:  # jobspy wirft RateLimitException u.a.
             name = type(exc).__name__
@@ -483,18 +476,4 @@ def search_jobspy_glassdoor(params: dict) -> list[dict]:
     keywords, location = _extract_kw_region(params)
     jobs = _search_site("glassdoor", keywords, location, max_results=30)
     logger.info("JobSpy/Glassdoor: %d Stellen gefunden", len(jobs))
-    return jobs
-
-
-def search_jobspy_google(params: dict) -> list[dict]:
-    """Google Jobs via python-jobspy (#500).
-
-    Massiver Aggregator — Google Jobs indexiert StepStone, Indeed,
-    LinkedIn, Stellenanzeigen.de und Dutzende weitere Boards. Per
-    JobSpy laeuft die Anfrage automatisiert (im Gegensatz zur
-    Chrome-Extension-Variante in google_jobs.py / #501).
-    """
-    keywords, location = _extract_kw_region(params)
-    jobs = _search_site("google", keywords, location, max_results=50)
-    logger.info("JobSpy/Google: %d Stellen gefunden", len(jobs))
     return jobs
