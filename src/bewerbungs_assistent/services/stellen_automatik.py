@@ -38,6 +38,7 @@ from .wiedergaenger import (
     _domain_tokens,
     _reasons_of,
     find_wiedergaenger_pattern,
+    gemeinsam_traegt,
     grund_guete,
     ist_beleg,
     normalize_company,
@@ -368,7 +369,9 @@ def find_titel_muster(db, title: str, dismissed: Optional[list] = None,
             continue
         gemeinsam = tokens & _domain_tokens(j.get("title"),
                                             orte=(j.get("location"),))
-        if not gemeinsam:
+        # #1485: ein allgemeines Wort allein ("data", "it", "gn") ist kein
+        # gemeinsames Fachgebiet - ein solcher Beleg zaehlt nicht mit.
+        if not gemeinsam_traegt(gemeinsam):
             continue
         belastbar = _belastbar(j)
         for g in gruende:
@@ -384,7 +387,9 @@ def find_titel_muster(db, title: str, dismissed: Optional[list] = None,
     for grund, e in sorted(nach_grund.items(), key=lambda x: -x[1]["anzahl"]):
         # Die Schnittmenge muss ueber alle Belege bestehen bleiben,
         # sonst war es dreimal etwas anderes.
-        if e["anzahl"] >= schwellwert and e["tokens"]:
+        # #1485: auch die Schnittmenge ueber ALLE Belege muss ein
+        # Fachgebiet benennen; sie kann auf ein breites Wort schrumpfen.
+        if e["anzahl"] >= schwellwert and gemeinsam_traegt(e["tokens"]):
             return {"top_grund": grund, "anzahl": e["anzahl"],
                     "belegt": e["belegt"],
                     "tokens": sorted(e["tokens"]), "beispiele": e["beispiele"]}

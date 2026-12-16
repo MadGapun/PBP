@@ -48,6 +48,16 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 - **Termine aus Mails werden in üblichen Schreibweisen erkannt (#1494).** Eine Einladung mit „Donnerstag, 17.12.2026, um 14:00 Uhr“ landete nicht im Kalender: Komma, „um“, „von“, „den“ oder „dem“ zwischen Datum und Uhrzeit, „14 Uhr“ ohne Minuten, ein zweistelliges Jahr oder die Form „Datum: …“ / „Uhrzeit: …“ in zwei Zeilen fielen durch (12 von 16 üblichen Schreibweisen). Jetzt werden alle 16 erkannt. Ein genanntes Ende („bis 15:30 Uhr“) wird übernommen, statt immer eine Stunde anzusetzen.
 - **Eine Terminzeile, die mit „Am … um …“ beginnt, gilt nicht mehr als Zitat (#1494).** Sie wurde samt allem darunter abgeschnitten, es entstand kein Termin. Als Zitatkopf zählt die Zeile nur noch, wenn darin oder in der nächsten Zeile „schrieb“ steht; der Schutz vor Phantom-Terminen aus zitierten Mails (#922) bleibt.
 - **Datum ohne erkennbare Uhrzeit wird gemeldet (#1494).** Statt still nichts anzulegen, sagt der Mail-Import: „Datum gefunden (…), Uhrzeit nicht erkannt. Bitte den Termin von Hand anlegen.“ Auch ein Betreff wie „Einladung zum Gespräch“ zählt jetzt als Hinweis auf einen Termin.
+- **Ein allgemeines Wort reicht nicht mehr zum Aussortieren** (#1485). Die
+  Automatik sortierte Stellen als „Wiedergänger nach Fachgebiet“ aus, wenn sie
+  mit früher aussortierten Stellen nur ein Allerweltswort teilten – etwa „data“,
+  „IT“, „Software“, „Application“, „Development“, „Teamlead“ oder das Kürzel
+  „(gn)“ für geschlechtsneutral. Solche Wörter zählen jetzt allein nicht mehr als
+  gemeinsames Fachgebiet, ebenso wenig der Name eines großen Anbieters wie SAP
+  oder ein Kürzel aus zwei Buchstaben. Teilen sich die Titel ein echtes Fach
+  („Lagerlogistik Disposition“, „Data Governance“, „CRM“), greift die Erkennung
+  wie bisher. Gemessen auf einer Kopie des Bestands hätte die neue Regel 269 von
+  854 früheren Aussortierungen verhindert, die an einem einzigen Wort hingen.
 
 ## [1.9.0-beta.8] - 2026-12-16 — Vorabversion: kein „Widerspruch“ mehr nach deiner Entscheidung an einer harten Grenze
 
