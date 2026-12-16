@@ -42,6 +42,21 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+### Kommt mit 1.9.0-beta.9
+
+#### Fixed
+
+- **Ein allgemeines Wort reicht nicht mehr zum Aussortieren** (#1485). Die
+  Automatik sortierte Stellen als „Wiedergänger nach Fachgebiet“ aus, wenn sie
+  mit früher aussortierten Stellen nur ein Allerweltswort teilten – etwa „data“,
+  „IT“, „Software“, „Application“, „Development“, „Teamlead“ oder das Kürzel
+  „(gn)“ für geschlechtsneutral. Solche Wörter zählen jetzt allein nicht mehr als
+  gemeinsames Fachgebiet, ebenso wenig der Name eines großen Anbieters wie SAP
+  oder ein Kürzel aus zwei Buchstaben. Teilen sich die Titel ein echtes Fach
+  („Lagerlogistik Disposition“, „Data Governance“, „CRM“), greift die Erkennung
+  wie bisher. Gemessen auf einer Kopie des Bestands hätte die neue Regel 269 von
+  854 früheren Aussortierungen verhindert, die an einem einzigen Wort hingen.
+
 ## [1.9.0-beta.8] - 2026-12-16 — Vorabversion: kein „Widerspruch“ mehr nach deiner Entscheidung an einer harten Grenze
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
