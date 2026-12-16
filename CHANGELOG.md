@@ -42,6 +42,13 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+### Kommt mit 1.9.0-beta.9
+
+#### Fixed
+- **Termine aus Mails werden in üblichen Schreibweisen erkannt (#1494).** Eine Einladung mit „Donnerstag, 17.12.2026, um 14:00 Uhr“ landete nicht im Kalender: Komma, „um“, „von“, „den“ oder „dem“ zwischen Datum und Uhrzeit, „14 Uhr“ ohne Minuten, ein zweistelliges Jahr oder die Form „Datum: …“ / „Uhrzeit: …“ in zwei Zeilen fielen durch (12 von 16 üblichen Schreibweisen). Jetzt werden alle 16 erkannt. Ein genanntes Ende („bis 15:30 Uhr“) wird übernommen, statt immer eine Stunde anzusetzen.
+- **Eine Terminzeile, die mit „Am … um …“ beginnt, gilt nicht mehr als Zitat (#1494).** Sie wurde samt allem darunter abgeschnitten, es entstand kein Termin. Als Zitatkopf zählt die Zeile nur noch, wenn darin oder in der nächsten Zeile „schrieb“ steht; der Schutz vor Phantom-Terminen aus zitierten Mails (#922) bleibt.
+- **Datum ohne erkennbare Uhrzeit wird gemeldet (#1494).** Statt still nichts anzulegen, sagt der Mail-Import: „Datum gefunden (…), Uhrzeit nicht erkannt. Bitte den Termin von Hand anlegen.“ Auch ein Betreff wie „Einladung zum Gespräch“ zählt jetzt als Hinweis auf einen Termin.
+
 ## [1.9.0-beta.8] - 2026-12-16 — Vorabversion: kein „Widerspruch“ mehr nach deiner Entscheidung an einer harten Grenze
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
