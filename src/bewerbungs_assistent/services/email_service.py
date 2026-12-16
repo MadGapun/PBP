@@ -142,7 +142,39 @@ MONTH_DE = {
     "januar": 1, "februar": 2, "märz": 3, "maerz": 3, "april": 4,
     "mai": 5, "juni": 6, "juli": 7, "august": 8, "september": 9,
     "oktober": 10, "november": 11, "dezember": 12,
+    # #1494: abgekuerzte Monate ("17. Dez. 2026")
+    "jan": 1, "feb": 2, "mär": 3, "mrz": 3, "apr": 4, "jun": 6, "jul": 7,
+    "aug": 8, "sep": 9, "sept": 9, "okt": 10, "nov": 11, "dez": 12,
 }
+
+# #1494: EIN Muster fuer das Datum, EIN Muster fuer die Uhrzeit dahinter.
+# DATE_TIME_DE und DATE_LONG_DE (oben, fuer Altverwender stehen gelassen)
+# erlaubten zwischen Datum und Uhrzeit nur Leerraum, verlangten ein
+# vierstelliges Jahr und Minuten und kannten kein "den/dem" — 12 von 16
+# ueblichen Schreibweisen fielen durch. Wochentag, "den", "dem" stehen
+# VOR dem Datum und sind fuer den Fund gleichgueltig; gesucht wird das
+# Datum selbst und dann die Uhrzeit direkt dahinter.
+_MONATSNAMEN = "|".join(sorted(MONTH_DE, key=len, reverse=True))
+TERMIN_DATUM = re.compile(
+    r"(?<![\d.])(?:"
+    r"(?P<tag>\d{1,2})\.(?P<monat>\d{1,2})\.(?P<jahr>\d{4}|\d{2})(?!\d)"
+    r"|(?P<tag2>\d{1,2})\.\s*(?P<monatsname>" + _MONATSNAMEN + r")\.?"
+    r"(?![a-zäöüß])\s+(?P<jahr2>\d{4})(?!\d))",
+    re.I,
+)
+# Zwischen Datum und Uhrzeit: Komma, "um", "von", "ab" und auch ein
+# Zeilenwechsel mit "Uhrzeit:" ("Datum: 17.12.2026" / "Uhrzeit: 14:00").
+# Minuten duerfen fehlen, wenn "Uhr" folgt ("um 14 Uhr"). "(?!\.\d)"
+# haelt ein zweites Datum ab ("17.12.2026 bis 18.12.2026" ist kein 18:12).
+TERMIN_ZEIT = re.compile(
+    r"[ \t]*,?[ \t]*(?:\r?\n[ \t]*)?"
+    r"(?:(?:uhrzeit|zeit|beginn)[ \t]*:[ \t]*)?"
+    r"(?:(?:um|von|ab)[ \t]+)?"
+    r"(?P<h>\d{1,2})(?:[:.](?P<m>\d{2}))?(?!\d|\.\d)[ \t]*(?P<uhr>uhr\b)?"
+    r"(?:[ \t]*(?:bis|-|–)[ \t]*"
+    r"(?P<eh>\d{1,2})(?:[:.](?P<em>\d{2}))?(?!\d|\.\d)[ \t]*(?P<euhr>uhr\b)?)?",
+    re.I,
+)
 
 
 def _bytes_dekodieren(daten: bytes, charset) -> str:
@@ -783,43 +815,82 @@ def _parse_ics(content: str) -> list[dict]:
     return events
 
 
-def _extract_dates_from_text(text: str) -> list[dict]:
-    """Extract date/time from German text patterns."""
-    results = []
-    if not text:
-        return results
+def _uhrzeit(stunde, minute) -> tuple[int, int] | None:
+    """(h, m) oder None, wenn es keine Tageszeit ist — verworfen, nie
+    korrigiert (dieselbe Regel wie #1019)."""
+    try:
+        h, m = int(stunde), int(minute or 0)
+    except (TypeError, ValueError):
+        return None
+    return (h, m) if 0 <= h <= 23 and 0 <= m <= 59 else None
 
-    # Pattern 1: "am 15.03.2026 um 14:00"
-    for m in DATE_TIME_DE.finditer(text):
-        day, month, year, hour, minute = m.groups()
+
+def termin_funde(text: str) -> list[dict]:
+    """Jedes Datum im Text, mit Uhrzeit, wenn direkt dahinter eine steht (#1494).
+
+    Liefert je Fund ``{"datum": date, "start": datetime|None,
+    "ende": datetime|None}``. ``start`` ist None, wenn hinter dem Datum
+    keine Uhrzeit erkennbar ist — das ist ein eigener Zustand und kein
+    Termin (Lehre 2: unbekannt nicht fuellen).
+    """
+    funde: list[dict] = []
+    for m in TERMIN_DATUM.finditer(text or ""):
+        g = m.groupdict()
         try:
-            dt = datetime(int(year), int(month), int(day), int(hour), int(minute))
-            # Only consider future or recent dates (not older than 1 year)
-            if dt > datetime.now() - timedelta(days=365):
-                results.append({
-                    "start": dt.isoformat(),
-                    "end": (dt + timedelta(hours=1)).isoformat(),
-                    "source": "text",
-                })
+            if g.get("tag"):
+                jahr = int(g["jahr"])
+                if jahr < 100:
+                    jahr += 2000
+                datum = datetime(jahr, int(g["monat"]), int(g["tag"]))
+            else:
+                monat = MONTH_DE.get((g.get("monatsname") or "").lower())
+                if not monat:
+                    continue
+                datum = datetime(int(g["jahr2"]), monat, int(g["tag2"]))
         except ValueError:
-            pass
+            continue
+        start = ende = None
+        z = TERMIN_ZEIT.match(text, m.end())
+        if z:
+            zg = z.groupdict()
+            # Ohne Minuten nur mit "Uhr" (am Beginn oder am Ende der
+            # Spanne) — "17.12.2026, 3 Bewerber" ist keine Uhrzeit.
+            belegt = zg.get("m") is not None or zg.get("uhr") or (
+                zg.get("eh") is not None and (zg.get("em") is not None or zg.get("euhr")))
+            beginn = _uhrzeit(zg.get("h"), zg.get("m")) if belegt else None
+            if beginn:
+                start = datum.replace(hour=beginn[0], minute=beginn[1])
+                if zg.get("eh") is not None:
+                    schluss = _uhrzeit(zg.get("eh"), zg.get("em"))
+                    if schluss:
+                        kandidat = datum.replace(hour=schluss[0], minute=schluss[1])
+                        if kandidat > start:
+                            ende = kandidat
+        funde.append({"datum": datum.date(), "start": start, "ende": ende})
+    return funde
 
-    # Pattern 2: "Montag, 15. März 2026, 14:00 Uhr"
-    for m in DATE_LONG_DE.finditer(text):
-        day, month_name, year, hour, minute = m.groups()
-        month_num = MONTH_DE.get(month_name.lower())
-        if month_num:
-            try:
-                dt = datetime(int(year), month_num, int(day), int(hour), int(minute))
-                if dt > datetime.now() - timedelta(days=365):
-                    results.append({
-                        "start": dt.isoformat(),
-                        "end": (dt + timedelta(hours=1)).isoformat(),
-                        "source": "text",
-                    })
-            except ValueError:
-                pass
 
+def _extract_dates_from_text(text: str) -> list[dict]:
+    """Termine (Datum MIT Uhrzeit) aus deutschem Fliesstext (#1494).
+
+    Ein genanntes Ende ("bis 15:30 Uhr") wird uebernommen; fehlt es,
+    gilt wie bisher eine Stunde.
+    """
+    results = []
+    gesehen = set()
+    grenze = datetime.now() - timedelta(days=365)
+    for fund in termin_funde(text):
+        start = fund["start"]
+        # Only consider future or recent dates (not older than 1 year)
+        if start is None or start <= grenze or start in gesehen:
+            continue
+        gesehen.add(start)
+        ende = fund["ende"] or (start + timedelta(hours=1))
+        results.append({
+            "start": start.isoformat(),
+            "end": ende.isoformat(),
+            "source": "text",
+        })
     return results
 
 
@@ -840,7 +911,6 @@ _ZITAT_MARKER = [
     r"^\s*-{2,}\s*original message\s*-{2,}",
     r"^\s*-{2,}\s*weitergeleitete nachricht\s*-{2,}",
     r"^\s*am .{0,60}\s+schrieb\s",
-    r"^\s*am .{0,40}\s+um\s+\d{1,2}[:.]\d{2}\s",
     r"^\s*on .{0,60}\s+wrote:",
     r"^\s*von:\s",
     r"^\s*from:\s",
@@ -874,7 +944,45 @@ def strip_quoted_reply(text: str) -> str:
             return chr(10).join(rows[:i])
         if any(m.search(row) for m in muster):
             return chr(10).join(rows[:i])
+        # #1494: "Am 17.12.2026 um 14:00 Uhr in unserem Werk." ist eine
+        # EINLADUNG. Ein Zitatkopf ist die Zeile nur, wenn in ihr oder in
+        # der naechsten "schrieb"/"geschrieben"/"wrote" folgt (Mailprogramme
+        # brechen den Kopf gern um). Bis 1.9.0-beta.8 genuegte "Am … um
+        # HH:MM" allein, und die Einladung wurde als Zitat abgeschnitten.
+        if _ZITAT_AM_UM.search(row):
+            folge = rows[i + 1] if i + 1 < len(rows) else ""
+            if _ZITAT_VERB.search(row + " " + folge):
+                return chr(10).join(rows[:i])
     return text
+
+
+_ZITAT_AM_UM = re.compile(r"^\s*am .{0,40}\s+um\s+\d{1,2}[:.]\d{2}", re.I)
+_ZITAT_VERB = re.compile(r"schrieb|wrote", re.I)
+
+
+def termin_hinweis(parsed_email: dict, meetings: list[dict]) -> str | None:
+    """Ein Satz fuer den Import, wenn ein Termin gemeint ist, aber die
+    Uhrzeit fehlt (#1494 Befund 3).
+
+    Bis 1.9.0-beta.8 merkte der Mensch erst am leeren Kalender, dass eine
+    Einladung nicht verstanden wurde. Gemeldet wird nur, wenn KEIN Termin
+    mit Beginn entstand, der eigene Text (ohne Zitat) Terminvokabular oder
+    einen Konferenzlink traegt und ein kuenftiges Datum ohne erkennbare
+    Uhrzeit nennt. Geraten wird nichts.
+    """
+    if any(m.get("start") for m in (meetings or [])):
+        return None
+    eigener_text = strip_quoted_reply(parsed_email.get("body_text", "") or "")
+    betreff = parsed_email.get("subject", "") or ""
+    if not (hat_termin_beleg(eigener_text) or hat_termin_beleg(betreff)
+            or extract_meeting_links(eigener_text)):
+        return None
+    heute = datetime.now().date()
+    for fund in termin_funde(eigener_text):
+        if fund["start"] is None and fund["datum"] >= heute:
+            return (f"Datum gefunden ({fund['datum'].strftime('%d.%m.%Y')}), "
+                    "Uhrzeit nicht erkannt. Bitte den Termin von Hand anlegen.")
+    return None
 
 
 def hat_termin_beleg(text: str) -> bool:
@@ -926,7 +1034,10 @@ def extract_meetings_from_email(parsed_email: dict) -> list[dict]:
     # einen Beleg — Konferenzlink oder Terminvokabular im eigenen
     # Text. Sonst ist die Datumsangabe Fliesstext und kein Termin;
     # die Mail bleibt dann ein reiner Timeline-Eintrag.
-    if dates and not meetings and (links or hat_termin_beleg(eigener_text)):
+    # #1494: auch der Betreff belegt ("Einladung zum Gespraech" im Betreff,
+    # im Text nur "Wir freuen uns, Sie am ... zu begruessen").
+    if dates and not meetings and (links or hat_termin_beleg(eigener_text)
+                                   or hat_termin_beleg(subject)):
         for date_info in dates:
             meeting = {
                 "title": subject,

@@ -4257,6 +4257,7 @@ async def api_upload_email(file: UploadFile = File(...)):
         titel_firma_kandidaten,
         detect_email_status,
         extract_meetings_from_email,
+        termin_hinweis,
         save_attachments,
         extract_sender_email,
         find_duplicate_document,
@@ -4335,6 +4336,8 @@ async def api_upload_email(file: UploadFile = File(...)):
 
     # Extract meetings
     meetings = extract_meetings_from_email(parsed)
+    # #1494: Datum ohne erkennbare Uhrzeit wird gemeldet, nicht still weggelassen.
+    hinweis_termin = termin_hinweis(parsed, meetings)
 
     # Save attachments as documents
     doc_dir = _get_active_profile_document_dir()
@@ -4488,6 +4491,7 @@ async def api_upload_email(file: UploadFile = File(...)):
             for a in saved_attachments
         ],
         "imported_documents": len(imported_docs),
+        "termin_hinweis": hinweis_termin,
     }
 
 
@@ -6194,14 +6198,18 @@ async def api_upload_document(
 
     # For email documents: apply full email intelligence (meetings, status, timeline)
     stored_meetings = []
+    hinweis_termin = None
     if email_context and linked_app:
         try:
-            from .services.email_service import parse_email_file, extract_meetings_from_email
+            from .services.email_service import (
+                parse_email_file, extract_meetings_from_email, termin_hinweis)
 
             parsed = parse_email_file(str(filepath))
 
             # Store meetings if detected
             meetings = extract_meetings_from_email(parsed)
+            # #1494: Datum ohne erkennbare Uhrzeit melden.
+            hinweis_termin = termin_hinweis(parsed, meetings)
             for m in meetings:
                 if m.get("start"):
                     # #1102: eine unlesbare Zeit kostet nur diesen Termin —
@@ -6284,6 +6292,7 @@ async def api_upload_document(
             {k: v for k, v in m.items() if k not in ("payload",)}
             for m in stored_meetings
         ] if stored_meetings else [],
+        "termin_hinweis": hinweis_termin,
     }
     # E19 (#750 Teil 2): OCR-Ergebnis bzw. On-Demand-Angebot in die
     # Upload-Antwort — der naechste logische Schritt steht direkt am Fund.

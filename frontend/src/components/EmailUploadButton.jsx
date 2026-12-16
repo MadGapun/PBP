@@ -38,6 +38,8 @@ export default function EmailUploadButton({ pushToast }) {
         ? ` | ${data.imported_documents} Dokument(e)`
         : "";
       pushToast(`E-Mail importiert${matchInfo}${statusInfo}${meetingInfo}${docInfo}`, "success");
+      // #1494: Datum ohne erkennbare Uhrzeit — sagen statt still weglassen.
+      if (data.termin_hinweis) pushToast(data.termin_hinweis, "warning");
     } catch (err) {
       pushToast(`Upload fehlgeschlagen: ${err.message}`, "danger");
     } finally {
