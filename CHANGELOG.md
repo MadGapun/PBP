@@ -42,7 +42,20 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
-## Kommt mit 1.9.0-beta.8 (in Arbeit, noch nicht veröffentlicht)
+## [1.9.0-beta.8] - 2026-12-16 — Vorabversion: kein „Widerspruch“ mehr nach deiner Entscheidung an einer harten Grenze
+
+> **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
+
+<!-- anwender -->
+Bestätigst du einen Grenzfall mit „Stimmt so“, meldet PBP keinen „Widerspruch“ mehr: Die Stelle passt fachlich und scheitert an einer Grenze.
+Der Widerspruchs-Hinweis sieht jetzt alle Aussortier-Gründe, nicht nur den ersten.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts, wenn du bei der stabilen Version bleibst. Zum Ausprobieren die Vorabversion drüberinstallieren (Anleitung unten); deine Daten bleiben erhalten.
 
 ### Fixed
 
@@ -53,6 +66,56 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 
 - `aussortier_protokoll.widerspruch`: liest `dismiss_reasons` (alle Gründe), Ausnahme bei Herkunft „ich“ und ausschließlich `browser_uebernahme.HARTE_GRUENDE`. Entschieden (#1483, Frage 1): `unpassendes_arbeitsmodell` bleibt eine harte Grenze; gemessen an einer Kopie des Bestands waren alle so aussortierten Grenzfall-Kandidaten Vertragsform-Ausschlüsse.
 - Tests in `tests/test_v190_grenzfaelle_bereich_1483.py` (fünf neue Fälle, Gegenprobe: ohne die Regel drei rot).
+
+*Schema v52 (unverändert), 285 MCP-Werkzeuge, 12104 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.9.0-beta.8.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.9.0-beta.8.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.9.0-beta.8 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.9.0-beta.8` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
 
 ## [1.9.0-beta.7] - 2026-12-15 — Vorabversion: Grenzfälle als eigener Bereich, Statistik mit Gesprächen, Quellen-Durchsicht
 
