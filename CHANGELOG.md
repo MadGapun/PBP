@@ -44,6 +44,9 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 
 ### Kommt mit 1.9.0-beta.9
 
+#### Changed
+- **Die Quelle „Google Jobs (via JobSpy)“ ist entfernt** (#1486). Sie lieferte seit Oktober nichts mehr, weil Google die Stellen erst im Browser nachlädt. Google Jobs findest du weiter über die Quelle „Google Jobs (im Browser)“ mit Claude. Hattest du die alte Quelle noch ausgewählt, sagt dir PBP einmal, warum sie fehlt und was stattdessen taugt; Stellen, die du früher darüber gefunden hast, bleiben mit ihrem Namen erhalten.
+
 #### Fixed
 - **Termine aus Mails werden in üblichen Schreibweisen erkannt (#1494).** Eine Einladung mit „Donnerstag, 17.12.2026, um 14:00 Uhr“ landete nicht im Kalender: Komma, „um“, „von“, „den“ oder „dem“ zwischen Datum und Uhrzeit, „14 Uhr“ ohne Minuten, ein zweistelliges Jahr oder die Form „Datum: …“ / „Uhrzeit: …“ in zwei Zeilen fielen durch (12 von 16 üblichen Schreibweisen). Jetzt werden alle 16 erkannt. Ein genanntes Ende („bis 15:30 Uhr“) wird übernommen, statt immer eine Stunde anzusetzen.
 - **Eine Terminzeile, die mit „Am … um …“ beginnt, gilt nicht mehr als Zitat (#1494).** Sie wurde samt allem darunter abgeschnitten, es entstand kein Termin. Als Zitatkopf zählt die Zeile nur noch, wenn darin oder in der nächsten Zeile „schrieb“ steht; der Schutz vor Phantom-Terminen aus zitierten Mails (#922) bleibt.

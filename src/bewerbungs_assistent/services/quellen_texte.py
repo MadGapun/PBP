@@ -42,7 +42,6 @@ KURZ: dict[str, str] = {
     "berufsstart": "Einstiegsstellen für Studierende und Absolventen: Trainee, Praktikum, Direkteinstieg.",
     "workday_dax": "Karriereseiten großer Konzerne in Deutschland, die Workday nutzen.",
     "greenhouse": "Karriereseiten einzelner Firmen, die Greenhouse nutzen.",
-    "jobspy_google": "Stellen aus der Google-Jobsuche, die viele Börsen auf einmal zeigt.",
     "stepstone": "Eine große deutsche Jobbörse; läuft nur über den Browser mit Claude.",
     "freelancermap": "Projekte für Freiberufler und Selbstständige.",
     "indeed": "Die Indeed-Suche im Browser mit Claude.",

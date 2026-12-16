@@ -88,7 +88,9 @@ def normalisieren(wert) -> tuple[str, str | None]:
         "gespeichert. Gültig sind: remote, hybrid, vor_ort, unbekannt (auch true/false).")
 
 
-#: Quellen, deren `remote_level` aus `is_remote` stammen konnte.
+#: Quellen, deren `remote_level` aus `is_remote` stammen konnte. `jobspy_google`
+#: ist seit #1486 entfernt, bleibt hier aber: der Nachzug laeuft ueber den
+#: gespeicherten Bestand, und dort koennen alte Stellen dieser Quelle stehen.
 QUELLEN = ("jobspy_indeed", "jobspy_linkedin", "jobspy_google",
            "jobspy_glassdoor", "jobspy_zip_recruiter")
 

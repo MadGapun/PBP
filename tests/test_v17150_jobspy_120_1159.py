@@ -85,7 +85,7 @@ def test_1159_scrape_jobs_nimmt_alle_argumente_die_pbp_uebergibt(jobspy, monkeyp
         return pd.DataFrame()
     monkeypatch.setattr(js, "_ensure_jobspy", lambda: merken)
     js._search_site("indeed", ["Beispielbegriff"], "Hamburg", max_results=3)
-    js._search_site("google", ["Beispielbegriff"], "Hamburg", max_results=3)
+    js._search_site("glassdoor", ["Beispielbegriff"], "Hamburg", max_results=3)
     assert len(aufrufe) == 2
     signatur = inspect.signature(jobspy.scrape_jobs)
     for kwargs in aufrufe:
