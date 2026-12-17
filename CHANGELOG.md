@@ -42,12 +42,26 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
-### Kommt mit 1.9.0-beta.9
+## [1.9.0-beta.9] - 2026-12-17 — Vorabversion: Termine aus Mails, keine Aussortierung wegen eines Allerweltsworts
 
-#### Changed
+> **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
+
+<!-- anwender -->
+Termine aus Mails werden in den üblichen Schreibweisen erkannt („Donnerstag, 17.12.2026, um 14 Uhr“), und ein Datum ohne erkennbare Uhrzeit wird gemeldet.
+Ein allgemeines Wort wie „data“, „IT“ oder „(gn)“ reicht nicht mehr, um eine Stelle als Wiedergänger auszusortieren.
+Die Quelle „Google Jobs (via JobSpy)“ ist entfernt; Google Jobs läuft über den Browser.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts, wenn du bei der stabilen Version bleibst. Zum Ausprobieren die Vorabversion drüberinstallieren (Anleitung unten); deine Daten bleiben erhalten.
+
+### Changed
 - **Die Quelle „Google Jobs (via JobSpy)“ ist entfernt** (#1486). Sie lieferte seit Oktober nichts mehr, weil Google die Stellen erst im Browser nachlädt. Google Jobs findest du weiter über die Quelle „Google Jobs (im Browser)“ mit Claude. Hattest du die alte Quelle noch ausgewählt, sagt dir PBP einmal, warum sie fehlt und was stattdessen taugt; Stellen, die du früher darüber gefunden hast, bleiben mit ihrem Namen erhalten.
 
-#### Fixed
+### Fixed
 - **Termine aus Mails werden in üblichen Schreibweisen erkannt (#1494).** Eine Einladung mit „Donnerstag, 17.12.2026, um 14:00 Uhr“ landete nicht im Kalender: Komma, „um“, „von“, „den“ oder „dem“ zwischen Datum und Uhrzeit, „14 Uhr“ ohne Minuten, ein zweistelliges Jahr oder die Form „Datum: …“ / „Uhrzeit: …“ in zwei Zeilen fielen durch (12 von 16 üblichen Schreibweisen). Jetzt werden alle 16 erkannt. Ein genanntes Ende („bis 15:30 Uhr“) wird übernommen, statt immer eine Stunde anzusetzen.
 - **Eine Terminzeile, die mit „Am … um …“ beginnt, gilt nicht mehr als Zitat (#1494).** Sie wurde samt allem darunter abgeschnitten, es entstand kein Termin. Als Zitatkopf zählt die Zeile nur noch, wenn darin oder in der nächsten Zeile „schrieb“ steht; der Schutz vor Phantom-Terminen aus zitierten Mails (#922) bleibt.
 - **Datum ohne erkennbare Uhrzeit wird gemeldet (#1494).** Statt still nichts anzulegen, sagt der Mail-Import: „Datum gefunden (…), Uhrzeit nicht erkannt. Bitte den Termin von Hand anlegen.“ Auch ein Betreff wie „Einladung zum Gespräch“ zählt jetzt als Hinweis auf einen Termin.
@@ -61,6 +75,132 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
   („Lagerlogistik Disposition“, „Data Governance“, „CRM“), greift die Erkennung
   wie bisher. Gemessen auf einer Kopie des Bestands hätte die neue Regel 269 von
   854 früheren Aussortierungen verhindert, die an einem einzigen Wort hingen.
+
+*Schema v52 (unverändert), 285 MCP-Werkzeuge, 12198 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.9.0-beta.9.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.9.0-beta.9.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.9.0-beta.9 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.9.0-beta.9` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
+
+## [1.8.17] - 2026-12-17 — Termine aus Mails: übliche Schreibweisen werden erkannt
+
+<!-- anwender -->
+Eine Einladung mit „Donnerstag, 17.12.2026, um 14:00 Uhr“ landet jetzt im Kalender; bisher fielen 12 von 16 üblichen Schreibweisen durch.
+Eine Terminzeile, die mit „Am … um …“ beginnt, wird nicht mehr als Zitat abgeschnitten, und ein genanntes Ende („bis 15:30 Uhr“) wird übernommen.
+Findet PBP ein Datum, aber keine Uhrzeit, sagt der Import das, statt still nichts anzulegen.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts. Das Update (Auto-Update oder Drüberinstallieren) bringt alles mit; deine Daten bleiben erhalten.
+- Schon importierte Mails werden nicht neu gelesen. Fehlt ein Termin aus einer älteren Einladung, leg ihn von Hand an.
+
+### Fixed
+
+- **Termine aus Mails in üblichen Schreibweisen (#1494):** Komma, „um“, „von“, „den“ oder „dem“ zwischen Datum und Uhrzeit, „14 Uhr“ ohne Minuten, ein zweistelliges Jahr, abgekürzter Wochentag („Do.“) und die zweizeilige Form „Datum: …“ / „Uhrzeit: …“ werden erkannt. Ein Ende („bis 15:30 Uhr“) wird übernommen statt immer eine Stunde.
+- **„Am … um …“ ist kein Zitat (#1494):** Als Zitatkopf zählt die Zeile nur noch mit „schrieb“ in derselben oder der nächsten Zeile; der Schutz vor Phantom-Terminen aus zitierten Mails (#922) bleibt.
+- **Datum ohne Uhrzeit wird gemeldet (#1494):** „Datum gefunden (…), Uhrzeit nicht erkannt. Bitte den Termin von Hand anlegen.“ Ein Betreff wie „Einladung zum Gespräch“ zählt als Hinweis auf einen Termin.
+
+### Technik
+
+- Rückführung aus 1.9.0 (Commit 0f651dd2): `email_service.termin_funde`, `TERMIN_DATUM`/`TERMIN_ZEIT`, `termin_hinweis`; Antwortfeld `termin_hinweis` in `/api/emails/upload` und im Dokument-Upload.
+- Tests: `tests/test_v190_termine_aus_mails_1494.py` (alle 16 Schreibweisen, Gegenprobe mit sechs Eingriffen).
+
+*Schema v52 (unverändert), 284 MCP-Werkzeuge, 10840 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.8.17.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.8.17.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.8.17 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.8.17` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
 
 ## [1.9.0-beta.8] - 2026-12-16 — Vorabversion: kein „Widerspruch“ mehr nach deiner Entscheidung an einer harten Grenze
 
