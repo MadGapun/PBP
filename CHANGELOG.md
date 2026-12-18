@@ -42,6 +42,168 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## [1.9.0-beta.10] - 2026-12-18 — Vorabversion: Urlaub und private Termine im Kalender
+
+> **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
+
+<!-- anwender -->
+Urlaub, Arzttermin oder eine Abwesenheit über mehrere Wochen lassen sich jetzt ohne Bewerbung eintragen, im Kalender wie über Claude („Trag meinen Urlaub vom 22.12. bis 6.1. ein“).
+Ein Zeitraum steht im Kalender als durchgehender Balken; private Termine zählen nie in Statistik, Aufwand oder Bericht.
+Legst du ein Gespräch in deinen Urlaub, sagt PBP dir das. Beim Kalender-Export bleiben private Termine draußen, außer du willst sie mitnehmen.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts, wenn du bei der stabilen Version bleibst. Zum Ausprobieren die Vorabversion drüberinstallieren (Anleitung unten); deine Daten bleiben erhalten.
+- Bisher als „Geblockt“ angezeigte private Termine zeigen im Dashboard jetzt ihren Titel mit Schloss und dem Zeichen „Privat“.
+
+### Added
+
+- **Privattermine und Abwesenheiten (#1496):** neues Werkzeug `privattermin_hinzufuegen(titel, datum_von, datum_bis, ganztaegig, ort, notizen, status, wenn_dublette)` — ohne Bewerbung, immer privat, ganztägig oder mit Uhrzeit, auch über Wochen. Gleicher Titel in überlappendem Zeitraum: Rückfrage statt Doppel (`wenn_dublette='trotzdem_neu'` legt trotzdem an).
+- **Kalender (#1496):** Schalter „Ganztägig“ und Feld „Bis“; ein mehrtägiger Termin steht an jedem Tag als durchgehender Balken (Titel am ersten Tag und montags). Hinweise (Doppelung, Überschneidung) erscheinen beim Speichern.
+
+### Changed
+
+- **`meeting_bearbeiten`** kennt `ende` (z. B. Urlaub verlängern) und `privat` ('ja'/'nein'); ein Termin ohne Bewerbung bleibt privat, auch im Dashboard.
+- **`meetings_anzeigen`** markiert private Termine (`privat`, `davon_privat`), blendet sie mit `privat_ausblenden=True` aus und zeigt eine laufende Abwesenheit, bis sie vorbei ist.
+- **`meeting_hinzufuegen`** und der Kalender warnen, wenn ein Bewerbungstermin in einen privaten Zeitraum fällt; angelegt wird er trotzdem.
+- **ICS-Export:** private Termine nur auf Wunsch (`privat_einschliessen`, `?privat=1`), dann neutral als „Privat“ (`privat_neutral`, `&neutral=0` für den Originaltitel). Ein ganztägiger Zeitraum endet in der Datei am richtigen Tag.
+
+### Fixed
+
+- **Aufwand und Bericht** zählen private Termine nicht mehr mit (Dauer, Anzahl, Datenbestand).
+
+### Technik
+
+- Neues Modul `services/privattermine.py` (Zeitraum, Überschneidung, Dublette, Warnung; Abgrenzung zu `termin_dubletten` im Modulkopf). `frontend/src/lib/terminSpanne.js` mit Node-Tests.
+- Tests: `tests/test_v190_privattermine_1496.py` (28), Gegenprobe mit 13 Eingriffen, alle rot.
+
+*Schema v52 (unverändert), 286 MCP-Werkzeuge, 12226 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.9.0-beta.10.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.9.0-beta.10.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.9.0-beta.10 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.9.0-beta.10` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
+
+## [1.8.18] - 2026-12-18 — Private Termine bleiben beim Kalender-Export privat
+
+<!-- anwender -->
+Wer seine Termine als Kalenderdatei (.ics) exportiert, bekam bisher auch private Termine mit ihrem vollen Titel, Ort und Notizen mitgeliefert.
+Jetzt bleiben private Termine draußen. Wer sie trotzdem im anderen Kalender sehen will, kann sie einschließen; dann heißen sie nur „Privat“.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts. Das Update (Auto-Update oder Drüberinstallieren) bringt alles mit; deine Daten bleiben erhalten.
+- Hast du früher schon eine Kalenderdatei weitergegeben, stehen dort die privaten Termine noch drin. Ein neuer Export ersetzt sie nicht automatisch im anderen Kalender.
+
+### Fixed
+
+- **Private Termine im Kalender-Export (#1496):** Der Download im Kalender und der Export über Claude lassen private Termine standardmäßig weg. Auf Wunsch (Claude: „mit privaten Terminen“) kommen sie mit, dann neutral als „Privat“ ohne Ort und Notizen; nur ausdrücklich mit Originaltitel.
+
+### Technik
+
+- `ics_service.build_meetings_ics(db, privat_einschliessen=False, privat_neutral=True)`; `termine_ics_exportieren` mit denselben Schaltern; `/api/meetings/export.ics?privat=1&neutral=0`.
+- Tests: `tests/test_v1818_ics_privat_1496.py` (Gegenprobe: ohne Filter rot).
+- Die vollständigen Privattermine (Abwesenheiten über mehrere Tage, eigenes Werkzeug, Kalender-Block) kommen mit 1.9.0.
+
+*Schema v52 (unverändert), 284 MCP-Werkzeuge, 10844 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.8.18.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.8.18.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.8.18 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.8.18` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
+
 ## [1.9.0-beta.9] - 2026-12-17 — Vorabversion: Termine aus Mails, keine Aussortierung wegen eines Allerweltsworts
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
