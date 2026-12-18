@@ -185,7 +185,8 @@ def test_ki_abfrage_steht_nur_an_einer_stelle():
             funde.append(p.name)
     # #1396: das Nachlernen fragt die KI ebenfalls, ueber DENSELBEN Prompt und dieselben
     # Hilfsfunktionen (`profil_kontext`, `anti_muster_top`); es sortiert nie aus.
-    assert funde == ["auto_aussortierung.py", "ki_nachlernen.py"], funde
+    # rglob liefert je Dateisystem eine andere Reihenfolge (Linux-Runner 18.12.2026)
+    assert sorted(funde) == ["auto_aussortierung.py", "ki_nachlernen.py"], funde
 
 
 def test_kein_fester_score_mehr():

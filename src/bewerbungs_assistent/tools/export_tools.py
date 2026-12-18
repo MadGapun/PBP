@@ -96,9 +96,8 @@ def register(mcp, db, logger):
         Download-Button im Kalender-Tab (`/api/meetings/export.ics`).
 
         Args:
-            privat_einschliessen: Private Termine mit exportieren (Vorgabe: nein).
-            privat_neutral: Mit exportierte private Termine heißen nur „Privat“,
-                ohne Ort und Notizen (Vorgabe: ja). False = Originaltitel.
+            privat_einschliessen: private Termine mitnehmen (Vorgabe nein)
+            privat_neutral: dann nur „Privat“ ohne Ort/Notizen (Vorgabe ja)
         """
         from ..services.ics_service import build_meetings_ics
         ics_content, anzahl = build_meetings_ics(
