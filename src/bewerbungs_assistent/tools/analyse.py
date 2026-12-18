@@ -2849,6 +2849,7 @@ def register(mcp, db, logger):
                 "use_case": "Termine, Meetings, ICS-Export.",
                 "hauptwerkzeuge": [
                     "meeting_hinzufuegen / _bearbeiten / _loeschen / meetings_anzeigen",
+                    "privattermin_hinzufuegen — Urlaub, Arzttermin, Abwesenheit ohne Bewerbung",
                     "kosten_erfassen / kosten_anzeigen — Reisekosten und Vorbereitungszeit je Termin",
                 ],
             },

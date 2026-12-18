@@ -1,6 +1,7 @@
 import { sichereAdresse } from "@/lib/webAdresse";
 import { bestaetigen } from "@/lib/bestaetigung";
-import { lokaleDatumZeit, terminEnde } from "@/lib/lokaleZeit";
+import { lokaleDatumZeit, lokalesDatum, terminEnde } from "@/lib/lokaleZeit";
+import { istGanztaegig, istMehrtaegig, letzterTag, liegtImBereich, spannenPosition, termineNachTag, terminZeitText } from "@/lib/terminSpanne";
 import { Briefcase, Calendar, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, Clock, Download, Edit3, ExternalLink, FileText, Filter, List, Lock, MapPin, Palette, Plus, Send, Settings, Trash2, Video, X, XCircle } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 
@@ -16,6 +17,7 @@ import {
   Button,
   Card,
   CheckboxInput,
+  DatumFeld,
   EmptyState,
   Field,
   LinkButton,
@@ -48,6 +50,13 @@ function isPast(dateStr) {
   const now = new Date();
   if (d.toDateString() === now.toDateString()) return false;
   return d < now;
+}
+
+// #1496: vorbei ist ein Termin erst nach seinem letzten Tag (heute zaehlt nie als vorbei)
+function terminVorbei(m) {
+  const letzter = letzterTag(m);
+  if (!letzter) return isPast(m.meeting_date);
+  return letzter < lokalesDatum();
 }
 
 function isToday(dateStr) {
@@ -150,10 +159,81 @@ function isInRange(dateStr, range) {
 function emptyMeeting(dateStr) {
   const date = dateStr || lokaleDatumZeit();
   return {
-    title: "", meeting_date: date,
+    title: "", meeting_date: date, meeting_end: "",
     meeting_type: "sonstiges", location: "", notes: "",
     application_id: "", duration_minutes: 60, is_private: false, category_id: "",
   };
+}
+
+// #1496: ein gespeicherter Termin im Formular. Beginn und Ende in der Form der
+// Eingabefelder („YYYY-MM-DD“ ganztaegig, sonst „YYYY-MM-DDTHH:MM“). Das Feld
+// „Bis“ ist nur vorbelegt, wenn es etwas sagt, was die Dauer nicht sagt:
+// ganztaegig oder ueber mehrere Tage. Ein Ende am selben Tag kommt aus der Dauer.
+function meetingFuerFormular(m) {
+  const beginn = String(m.meeting_date || "").replace(" ", "T");
+  const ganztaegig = istGanztaegig({ meeting_date: beginn });
+  const meeting_date = ganztaegig ? beginn.slice(0, 10) : beginn.slice(0, 16);
+  const endeRoh = String(m.meeting_end || "").replace(" ", "T");
+  let meeting_end = "";
+  if (endeRoh && (ganztaegig || istMehrtaegig({ meeting_date, meeting_end: endeRoh }))) {
+    meeting_end = ganztaegig ? endeRoh.slice(0, 10) : endeRoh.slice(0, 16);
+  }
+  return { ...m, meeting_date, meeting_end, is_private: Boolean(m.is_private) };
+}
+
+// #1496: Farbe eines Termins im Raster. Privates ist immer grau.
+function terminFarbe(m) {
+  if (m.is_private) return "#6b7280";
+  return m.category_color || (m.is_follow_up ? "#f59e0b" : "#0ea5e9");
+}
+
+// #1496: ein Termin als Balken in einer Tageszelle. Ein mehrtaegiger Termin
+// steht an jedem Tag seines Zeitraums; die Balken reichen bis an den
+// Zellenrand und sind nur am ersten und letzten Tag abgerundet. Der Titel
+// steht am ersten Tag und am ersten Tag jeder Woche (Montag).
+// `rand` ist der Innenabstand der Zelle (p-1.5 = 0.375rem, p-2 = 0.5rem).
+function TerminBalken({ m, tagKey, wochenbeginn, rand, hasCollision, onClick }) {
+  const position = spannenPosition(m, tagKey) || "einzeln";
+  const farbe = terminFarbe(m);
+  const titel = m.title || "ohne Titel";
+  const zeigtTitel = position === "einzeln" || position === "anfang" || wochenbeginn;
+  const hinweis = `${m.is_private ? "Privat: " : ""}${titel} — ${terminZeitText(m) || formatDateTime(m.meeting_date)}`;
+  // Ueber den Zellenrand und die 1px-Fuge hinaus, damit der Balken durchgeht
+  const ueber = `calc(${rand} + 1px)`;
+  const stil = { backgroundColor: `${farbe}${m.is_private ? "2e" : "20"}`, color: farbe };
+  if (position === "anfang") Object.assign(stil, { width: `calc(100% + ${ueber})`, marginRight: `calc(-1 * ${ueber})` });
+  if (position === "mitte") Object.assign(stil, { width: `calc(100% + 2 * ${ueber})`, marginLeft: `calc(-1 * ${ueber})` });
+  if (position === "ende") Object.assign(stil, { width: `calc(100% + ${ueber})`, marginLeft: `calc(-1 * ${ueber})` });
+  // Kollision: bei einem Zeitraum nur Ober- und Unterkante, sonst zeichnet der Rahmen an jeder Zellgrenze eine Naht
+  if (hasCollision && position !== "einzeln") stil.boxShadow = "inset 0 1px 0 #f59e0b80, inset 0 -1px 0 #f59e0b80";
+  return (
+    <button
+      type="button"
+      data-termin-balken={position}
+      data-privat={m.is_private ? "1" : undefined}
+      className={cn(
+        "relative block truncate px-1 py-px text-left text-xs font-medium transition-colors hover:brightness-125",
+        position === "einzeln" && "w-full rounded",
+        position === "anfang" && "rounded-l rounded-r-none",
+        position === "mitte" && "rounded-none",
+        position === "ende" && "rounded-r rounded-l-none",
+        hasCollision && position === "einzeln" && "ring-1 ring-amber/50",
+      )}
+      style={stil}
+      onClick={(e) => { e.stopPropagation(); onClick(m); }}
+      title={hinweis}
+      aria-label={hinweis}
+    >
+      {zeigtTitel ? (
+        <span className="inline-flex max-w-full items-center gap-1 truncate">
+          {m.is_private ? <Lock size={10} className="shrink-0" aria-hidden="true" /> : null}
+          <span className="truncate">{titel}</span>
+        </span>
+      ) : (
+        <span aria-hidden="true">&nbsp;</span>
+      )}
+    </button>
+  );
 }
 
 // Generate calendar grid days for a single month
@@ -229,25 +309,17 @@ function MonthGrid({ year, month, meetingsByDate, onDayClick, onMeetingClick, co
               </span>
               {!compact && meetings.length > 0 && (
                 <div className="mt-0.5 space-y-0.5">
-                  {meetings.slice(0, 3).map((m) => {
-                    const hasCollision = collisionIds.has(m.id);
-                    const catColor = m.category_color || (m.is_private ? "#6b7280" : m.is_follow_up ? "#f59e0b" : "#0ea5e9");
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        className={cn(
-                          "block w-full truncate rounded px-1 py-px text-left text-xs font-medium transition-colors hover:brightness-125",
-                          hasCollision && "ring-1 ring-amber/50"
-                        )}
-                        style={{ backgroundColor: `${catColor}20`, color: catColor }}
-                        onClick={(e) => { e.stopPropagation(); onMeetingClick(m); }}
-                        title={`${m.is_private ? "Geblockt" : m.title} — ${formatDateTime(m.meeting_date)}`}
-                      >
-                        {m.is_private ? "Geblockt" : m.title}
-                      </button>
-                    );
-                  })}
+                  {meetings.slice(0, 3).map((m) => (
+                    <TerminBalken
+                      key={m.id}
+                      m={m}
+                      tagKey={key}
+                      wochenbeginn={idx % 7 === 0}
+                      rand="0.375rem"
+                      hasCollision={collisionIds.has(m.id)}
+                      onClick={onMeetingClick}
+                    />
+                  ))}
                   {meetings.length > 3 && (
                     <span className="block text-xs text-muted px-1">+{meetings.length - 3}</span>
                   )}
@@ -256,7 +328,7 @@ function MonthGrid({ year, month, meetingsByDate, onDayClick, onMeetingClick, co
               {compact && meetings.length > 0 && (
                 <div className="absolute bottom-0.5 left-1/2 flex -translate-x-1/2 gap-0.5">
                   {meetings.slice(0, 3).map((m) => (
-                    <span key={m.id} className="inline-block h-1 w-1 rounded-full" style={{ backgroundColor: m.category_color || (m.is_private ? "#6b7280" : "#0ea5e9") }} />
+                    <span key={m.id} className="inline-block h-1 w-1 rounded-full" style={{ backgroundColor: terminFarbe(m) }} />
                   ))}
                 </div>
               )}
@@ -315,7 +387,7 @@ export default function CalendarPage() {
         const tag = new Date(termin.meeting_date);
         if (!Number.isNaN(tag.getTime())) setViewRef(tag);
         setTerminVon({ id: termin.id, von });
-        setEditMeeting({ ...termin, _isNew: false });
+        setEditMeeting({ ...meetingFuerFormular(termin), _isNew: false });
       })
       .catch((fehler) => (fehler?.status === 404
         ? pushToast("Diesen Termin gibt es nicht mehr.", "amber")
@@ -422,6 +494,8 @@ export default function CalendarPage() {
   async function saveMeeting() {
     if (!editMeeting) return;
     const isNew = editMeeting._isNew;
+    const ganztaegig = istGanztaegig(editMeeting);
+    const bis = String(editMeeting.meeting_end || "").trim();
     const payload = {
       title: editMeeting.title,
       meeting_date: editMeeting.meeting_date,
@@ -430,21 +504,30 @@ export default function CalendarPage() {
       notes: editMeeting.notes || "",
       application_id: editMeeting.application_id || null,
       is_private: editMeeting.is_private || false,
-      duration_minutes: editMeeting.duration_minutes ? Number(editMeeting.duration_minutes) : null,
+      duration_minutes: !ganztaegig && !bis && editMeeting.duration_minutes ? Number(editMeeting.duration_minutes) : null,
       category_id: editMeeting.category_id || null,
+      // #1496: ohne Bis kein Ende (null leert ein frueheres Ende beim Bearbeiten)
+      meeting_end: bis || null,
     };
-    if (payload.duration_minutes && payload.meeting_date) {
+    // #1496: ein gesetztes Bis zaehlt (ganztaegig, mehrtaegig oder von Hand); die Dauer-Rechnung nur ohne Bis.
+    // Beim Bearbeiten ist Bis nur bei ganztaegig/mehrtaegig vorbelegt (meetingFuerFormular), sonst gilt die Dauer.
+    if (!bis && payload.duration_minutes && payload.meeting_date) {
       // v1.7.146 (#1140): Ortszeit statt UTC - sonst lag das Ende vor dem Beginn.
       const ende = terminEnde(payload.meeting_date, payload.duration_minutes);
       if (ende) payload.meeting_end = ende;
     }
     try {
+      let antwort;
       if (isNew) {
-        await postJson("/api/meetings", payload);
+        antwort = await postJson("/api/meetings", payload);
         pushToast("Termin angelegt", "success");
       } else {
-        await putJson(`/api/meetings/${editMeeting.id}`, payload);
+        antwort = await putJson(`/api/meetings/${editMeeting.id}`, payload);
         pushToast("Termin aktualisiert", "success");
+      }
+      // #1496: Hinweise des Servers (Dublette, Überschneidung mit einem privaten Zeitraum) - nie still
+      for (const hinweis of Array.isArray(antwort?.hinweise) ? antwort.hinweise : []) {
+        if (hinweis) pushToast(String(hinweis), "amber");
       }
       setEditMeeting(null);
       loadData();
@@ -495,25 +578,26 @@ export default function CalendarPage() {
     if (m.is_follow_up && !logCategories.followups) return false;
     if (!m.is_follow_up && !logCategories.termine) return false;
     if (m.category_id && categoryFilter[m.category_id] === false) return false;
-    // Apply time filter
-    if (filter === "upcoming" && isPast(m.meeting_date)) return false;
-    if (filter === "past" && !isPast(m.meeting_date)) return false;
+    // Apply time filter — #1496: ein Zeitraum ist erst vorbei, wenn sein letzter Tag vorbei ist
+    if (filter === "upcoming" && terminVorbei(m)) return false;
+    if (filter === "past" && !terminVorbei(m)) return false;
     return true;
   });
 
-  // Group meetings by date for calendar grid
-  const meetingsByDate = {};
-  for (const m of filtered) {
-    const key = (m.meeting_date || "").slice(0, 10);
-    if (!meetingsByDate[key]) meetingsByDate[key] = [];
-    meetingsByDate[key].push(m);
-  }
+  // Group meetings by date for calendar grid — #1496: ein mehrtaegiger Termin an jedem seiner Tage
+  const meetingsByDate = termineNachTag(filtered);
 
-  // Filtered meetings that are in the current view range (for the list below the grid)
-  const rangeFiltered = filtered.filter((m) => isInRange(m.meeting_date, viewRange));
+  // Filtered meetings that are in the current view range (for the list below the grid).
+  // #1496: auch eine Abwesenheit, die vor dem Zeitraum begann und hineinreicht; sie steht am ersten Tag des Zeitraums.
+  const rangeStartKey = dateKey(viewRange.start);
+  const rangeEndKey = dateKey(viewRange.end);
+  const rangeFiltered = filtered.filter((m) => (
+    istMehrtaegig(m) ? liegtImBereich(m, rangeStartKey, rangeEndKey) : isInRange(m.meeting_date, viewRange)
+  ));
   const grouped = {};
   for (const m of rangeFiltered) {
-    const date = (m.meeting_date || "").slice(0, 10);
+    let date = (m.meeting_date || "").slice(0, 10);
+    if (date < rangeStartKey) date = rangeStartKey;
     if (!grouped[date]) grouped[date] = [];
     grouped[date].push(m);
   }
@@ -528,7 +612,7 @@ export default function CalendarPage() {
     if (meeting.application_id) {
       navigateTo("bewerbungen", { applicationId: meeting.application_id, focus: "timeline" });
     } else {
-      setEditMeeting({ ...meeting, _isNew: false });
+      setEditMeeting({ ...meetingFuerFormular(meeting), _isNew: false });
     }
   }
 
@@ -665,14 +749,60 @@ export default function CalendarPage() {
             <Field label="Titel *">
               <TextInput value={editMeeting.title} onChange={(e) => setEditMeeting((p) => ({ ...p, title: e.target.value }))} placeholder="z.B. Interview bei Firma XY" />
             </Field>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label="Datum & Uhrzeit *">
-                <TextInput type="datetime-local" value={editMeeting.meeting_date} onChange={(e) => setEditMeeting((p) => ({ ...p, meeting_date: e.target.value }))} />
-              </Field>
-              <Field label="Dauer (Minuten)">
-                <TextInput type="number" min="5" step="5" value={editMeeting.duration_minutes || ""} onChange={(e) => setEditMeeting((p) => ({ ...p, duration_minutes: e.target.value }))} placeholder="60" />
-              </Field>
-            </div>
+            {(() => {
+              // #1496: ganztägig (nur Datum) oder mit Uhrzeit; „Bis“ für mehrtägige Zeiträume wie Urlaub
+              const ganztaegig = istGanztaegig(editMeeting);
+              const bis = editMeeting.meeting_end || "";
+              const bisVorBeginn = Boolean(bis && editMeeting.meeting_date && bis < editMeeting.meeting_date);
+              const mehrtaegig = Boolean(bis && istMehrtaegig({ meeting_date: editMeeting.meeting_date, meeting_end: bis }));
+              function ganztaegigSetzen(an) {
+                setEditMeeting((p) => {
+                  const tag = String(p.meeting_date || lokaleDatumZeit()).slice(0, 10);
+                  const bisTag = String(p.meeting_end || "").slice(0, 10);
+                  return an
+                    ? { ...p, meeting_date: tag, meeting_end: bisTag }
+                    : { ...p, meeting_date: `${tag}T09:00`, meeting_end: bisTag ? `${bisTag}T17:00` : "" };
+                });
+              }
+              return (
+                <>
+                  <label className="flex items-center gap-2 text-sm text-muted cursor-pointer" data-ganztaegig>
+                    <CheckboxInput checked={ganztaegig} onChange={(e) => ganztaegigSetzen(e.target.checked)} />
+                    Ganztägig (nur Datum, ohne Uhrzeit)
+                  </label>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Field label={ganztaegig ? "Von (Datum) *" : "Datum & Uhrzeit *"}>
+                      {ganztaegig ? (
+                        <DatumFeld value={editMeeting.meeting_date} onChange={(iso) => setEditMeeting((p) => ({ ...p, meeting_date: iso }))} />
+                      ) : (
+                        <TextInput type="datetime-local" value={editMeeting.meeting_date} onChange={(e) => setEditMeeting((p) => ({ ...p, meeting_date: e.target.value }))} />
+                      )}
+                    </Field>
+                    <Field label="Bis (optional)">
+                      {ganztaegig ? (
+                        <DatumFeld value={bis} onChange={(iso) => setEditMeeting((p) => ({ ...p, meeting_end: iso }))} data-termin-bis />
+                      ) : (
+                        <TextInput type="datetime-local" value={bis} onChange={(e) => setEditMeeting((p) => ({ ...p, meeting_end: e.target.value }))} data-termin-bis />
+                      )}
+                    </Field>
+                  </div>
+                  {bisVorBeginn ? (
+                    <p className="-mt-2 text-xs text-coral">Das Ende liegt vor dem Beginn. Bitte „Bis“ korrigieren oder leeren.</p>
+                  ) : (
+                    <p className="-mt-2 text-xs text-muted">
+                      {mehrtaegig
+                        ? "Der Termin steht an jedem Tag des Zeitraums im Kalender."
+                        : "Für Urlaub oder eine längere Abwesenheit „Bis“ setzen — der Zeitraum erscheint als durchgehender Block."}
+                    </p>
+                  )}
+                  {!ganztaegig && !bis && (
+                    <Field label="Dauer (Minuten)">
+                      <TextInput type="number" min="5" step="5" value={editMeeting.duration_minutes || ""} onChange={(e) => setEditMeeting((p) => ({ ...p, duration_minutes: e.target.value }))} placeholder="60" />
+                    </Field>
+                  )}
+                </>
+              );
+            })()}
             <div className="grid grid-cols-2 gap-4">
               <Field label="Typ">
                 <SelectInput value={editMeeting.meeting_type} onChange={(e) => setEditMeeting((p) => ({ ...p, meeting_type: e.target.value }))}>
@@ -712,12 +842,15 @@ export default function CalendarPage() {
                   checked={editMeeting.is_private || false}
                   onChange={(e) => setEditMeeting((p) => ({ ...p, is_private: e.target.checked }))}
                 />
-                Privater Termin (wird als &ldquo;Geblockt&rdquo; angezeigt, nicht in Statistik)
+                Privater Termin oder Abwesenheit (z. B. Urlaub) — erscheint nicht in Statistik und Bericht
               </label>
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setEditMeeting(null)}>Abbrechen</Button>
-              <Button disabled={!editMeeting.title || !editMeeting.meeting_date} onClick={saveMeeting}>
+              <Button
+                disabled={!editMeeting.title || !editMeeting.meeting_date || Boolean(editMeeting.meeting_end && editMeeting.meeting_end < editMeeting.meeting_date)}
+                onClick={saveMeeting}
+              >
                 {editMeeting._isNew ? "Anlegen" : "Speichern"}
               </Button>
             </div>
@@ -875,21 +1008,17 @@ export default function CalendarPage() {
                       </span>
                       <p className="text-xs text-muted mt-0.5">{day.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}</p>
                       <div className="mt-1 space-y-0.5">
-                        {dayMeetings.map((m) => {
-                          const catColor = m.category_color || (m.is_private ? "#6b7280" : m.is_follow_up ? "#f59e0b" : "#0ea5e9");
-                          return (
-                            <button
-                              key={m.id}
-                              type="button"
-                              className="block w-full truncate rounded px-1 py-px text-left text-xs font-medium transition-colors hover:brightness-125"
-                              style={{ backgroundColor: `${catColor}20`, color: catColor }}
-                              onClick={(e) => { e.stopPropagation(); handleMeetingClick(m); }}
-                              title={`${m.is_private ? "Geblockt" : m.title} — ${formatDateTime(m.meeting_date)}`}
-                            >
-                              {m.is_private ? "Geblockt" : m.title}
-                            </button>
-                          );
-                        })}
+                        {dayMeetings.map((m) => (
+                          <TerminBalken
+                            key={m.id}
+                            m={m}
+                            tagKey={key}
+                            wochenbeginn={day.getDay() === 1}
+                            rand="0.5rem"
+                            hasCollision={collisionIds.has(m.id)}
+                            onClick={handleMeetingClick}
+                          />
+                        ))}
                       </div>
                     </div>
                   );
@@ -932,7 +1061,7 @@ export default function CalendarPage() {
                   </h3>
                   <div className="grid gap-1.5">
                     {grouped[date].map((meeting) => {
-                      const past = isPast(meeting.meeting_date);
+                      const past = terminVorbei(meeting);
                       const hasCollision = collisionIds.has(meeting.id);
                       const isFollowUp = meeting.is_follow_up;
                       const isPrivate = meeting.is_private;
@@ -951,11 +1080,14 @@ export default function CalendarPage() {
                           <div className="flex items-center gap-3">
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
+                                {/* #1496: private Termine zeigen im eigenen Dashboard ihren Titel, grau und als „Privat“ markiert */}
                                 <h4 className={cn("text-sm font-medium truncate", isPrivate ? "text-muted" : "text-ink")}>
-                                  {isPrivate ? "Geblockt" : meeting.title}
+                                  {meeting.title || "ohne Titel"}
                                 </h4>
                                 <Badge tone={past ? "neutral" : isPrivate ? "neutral" : isFollowUp ? "amber" : "sky"}>
-                                  {isPrivate ? "Privat" : meetingTypeLabel(meeting.meeting_type)}
+                                  {isPrivate ? (
+                                    <span className="inline-flex items-center gap-1"><Lock size={10} aria-hidden="true" />Privat</span>
+                                  ) : meetingTypeLabel(meeting.meeting_type)}
                                 </Badge>
                                 {meeting.category_name && !isPrivate && (
                                   <span className="rounded-lg px-2 py-0.5 text-xs font-medium" style={{ backgroundColor: `${catColor || '#3b82f6'}20`, color: catColor || '#3b82f6' }}>
@@ -974,9 +1106,9 @@ export default function CalendarPage() {
                                   <Clock size={11} />
                                   {/* #702: Follow-ups sind Tages-Aufgaben ohne Uhrzeit — das
                                       datum-only scheduled_date rendert sonst als "02:00" */}
-                                  {isFollowUp ? formatDate(meeting.meeting_date) : formatDateTime(meeting.meeting_date)}
-                                  {!isFollowUp && meeting.meeting_end && ` – ${formatDateTime(meeting.meeting_end).split(", ").pop()}`}
-                                  {!isFollowUp && !meeting.meeting_end && meeting.duration_minutes && ` (${meeting.duration_minutes} Min.)`}
+                                  {/* #1496: ganztägig und mehrtägig aus den Datumsteilen (terminZeitText), ohne Zeitzonen-Verschiebung */}
+                                  {isFollowUp ? formatDate(meeting.meeting_date) : (terminZeitText(meeting) || formatDateTime(meeting.meeting_date))}
+                                  {!isFollowUp && !meeting.meeting_end && meeting.duration_minutes && !istGanztaegig(meeting) && ` (${meeting.duration_minutes} Min.)`}
                                 </span>
                                 {!isPrivate && meeting.location && (
                                   <span className="flex items-center gap-1"><MapPin size={11} />{meeting.location}</span>
@@ -1061,7 +1193,7 @@ export default function CalendarPage() {
                                       <CheckCircle2 size={14} />
                                     </button>
                                   )}
-                                  <button type="button" onClick={() => setEditMeeting({ ...meeting, _isNew: false })} className="rounded-lg p-1.5 text-muted hover:text-sky transition-colors" title="Termin bearbeiten">
+                                  <button type="button" onClick={() => setEditMeeting({ ...meetingFuerFormular(meeting), _isNew: false })} className="rounded-lg p-1.5 text-muted hover:text-sky transition-colors" title="Termin bearbeiten">
                                     <Edit3 size={14} />
                                   </button>
                                   <a href={apiUrl(`/api/meetings/${meeting.id}/ics`)} className="rounded-lg p-1.5 text-muted hover:text-teal transition-colors" title="ICS herunterladen">
