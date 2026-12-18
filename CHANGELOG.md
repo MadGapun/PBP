@@ -42,6 +42,80 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
+## [1.8.18] - 2026-12-18 — Private Termine bleiben beim Kalender-Export privat
+
+<!-- anwender -->
+Wer seine Termine als Kalenderdatei (.ics) exportiert, bekam bisher auch private Termine mit ihrem vollen Titel, Ort und Notizen mitgeliefert.
+Jetzt bleiben private Termine draußen. Wer sie trotzdem im anderen Kalender sehen will, kann sie einschließen; dann heißen sie nur „Privat“.
+<!-- /anwender -->
+
+### Das Wichtigste für dich
+
+**Was du tun musst**
+
+- Nichts. Das Update (Auto-Update oder Drüberinstallieren) bringt alles mit; deine Daten bleiben erhalten.
+- Hast du früher schon eine Kalenderdatei weitergegeben, stehen dort die privaten Termine noch drin. Ein neuer Export ersetzt sie nicht automatisch im anderen Kalender.
+
+### Fixed
+
+- **Private Termine im Kalender-Export (#1496):** Der Download im Kalender und der Export über Claude lassen private Termine standardmäßig weg. Auf Wunsch (Claude: „mit privaten Terminen“) kommen sie mit, dann neutral als „Privat“ ohne Ort und Notizen; nur ausdrücklich mit Originaltitel.
+
+### Technik
+
+- `ics_service.build_meetings_ics(db, privat_einschliessen=False, privat_neutral=True)`; `termine_ics_exportieren` mit denselben Schaltern; `/api/meetings/export.ics?privat=1&neutral=0`.
+- Tests: `tests/test_v1818_ics_privat_1496.py` (Gegenprobe: ohne Filter rot).
+- Die vollständigen Privattermine (Abwesenheiten über mehrere Tage, eigenes Werkzeug, Kalender-Block) kommen mit 1.9.0.
+
+*Schema v52 (unverändert), 284 MCP-Werkzeuge, 10844 Tests.*
+
+---
+
+## 📦 Wie installiere oder aktualisiere ich PBP?
+
+**Unter Windows** brauchst du kein Git, kein Python, kein Vorwissen — nur einen ZIP-Download und einen Doppelklick. **Unter macOS** muss vorher einmalig Python 3.11+ installiert sein (siehe unten), **unter Linux** Git und Python. Voraussetzung ueberall: [Claude Desktop](https://claude.ai/download) ist installiert (Linux: alternativ Claude Code CLI).
+
+### Windows (empfohlen, bequemster Weg)
+
+1. **ZIP herunterladen:** [PBP-1.8.18.zip](https://github.com/MadGapun/PBP/archive/refs/tags/v1.8.18.zip)
+2. **Entpacken:** Rechtsklick auf die ZIP → *„Alle extrahieren..."* → Zielordner waehlen (z.B. `C:\PBP`). Darin liegt ein Unterordner `PBP-...` — dort hinein wechseln.
+3. **Installieren:** Doppelklick auf **`INSTALLIEREN.bat`**
+4. Das Setup laedt Python, alle Pakete und Chromium herunter (~3–5 Minuten) und konfiguriert Claude Desktop.
+5. Auf dem Desktop liegt jetzt eine Verknuepfung **„PBP Bewerbungs-Portal"** — Doppelklick startet das Dashboard.
+6. **Claude Desktop oeffnen** (lief es schon: komplett beenden — Rechtsklick aufs Claude-Symbol unten rechts in der Taskleiste → *Beenden* — und neu starten) und tippen: **„Starte die Ersterfassung"**
+7. Taucht PBP nicht auf: Claude Desktop nochmal komplett beenden und neu starten — siehe [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ).
+
+### macOS
+
+1. **Einmalig vorab: Python 3.11+** — am einfachsten der [Installer von python.org](https://www.python.org/downloads/) (Doppelklick), alternativ `brew install python@3.12`
+2. **ZIP herunterladen** (siehe Windows-Link) und **entpacken** (Doppelklick; im ZIP liegt ein Unterordner `PBP-...`)
+3. **Doppelklick auf `INSTALLIEREN.command`**
+4. Falls macOS warnt („kann nicht geoeffnet werden"): Rechtsklick auf die Datei → *„Oeffnen"* → nochmal *„Oeffnen"*
+
+### Linux
+
+```bash
+git clone --branch v1.8.18 --depth 1 https://github.com/MadGapun/PBP.git
+cd PBP
+bash installer/install.sh
+```
+
+`v1.8.18` ist die Version DIESES Releases. Ohne `--branch` klont man `main` —
+den jeweils neusten Entwicklungsstand, nicht unbedingt die stabile Version (#1150).
+
+### Update von einer aelteren Version
+
+**Einfach drueberinstallieren** — deine Daten bleiben erhalten:
+- Windows: `%LOCALAPPDATA%\BewerbungsAssistent\data\pbp.db`
+- macOS/Linux: `~/.bewerbungs-assistent/pbp.db`
+
+Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erstellt (Ordner `data\backups\`).
+
+### Detaillierte Anleitung & Troubleshooting
+
+📖 [Wiki → Installation](https://github.com/MadGapun/PBP/wiki/Installation) · [FAQ](https://github.com/MadGapun/PBP/wiki/FAQ)
+
+---
+
 ## [1.8.17] - 2026-12-17 — Termine aus Mails: übliche Schreibweisen werden erkannt
 
 <!-- anwender -->

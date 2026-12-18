@@ -147,8 +147,14 @@ def build_meeting_ics(meeting: dict) -> str | None:
     return _kalender([e]) if e else None
 
 
-def build_meetings_ics(db) -> tuple[str, int]:
+def build_meetings_ics(db, privat_einschliessen: bool = False,
+                       privat_neutral: bool = True) -> tuple[str, int]:
     """Baut den VCALENDAR aller GEPLANTEN Termine des aktiven Profils.
+
+    v1.8.18 (#1496): private Termine nur auf Wunsch (`privat_einschliessen`),
+    dann mit dem neutralen Titel „Privat“ ohne Ort und Notizen
+    (`privat_neutral`, Vorgabe). Bis 1.8.17 standen sie immer drin, mit
+    Originaltitel — eine Kalenderdatei wird weitergegeben.
 
     Returns:
         (ics_content, anzahl_events)
@@ -167,5 +173,16 @@ def build_meetings_ics(db) -> tuple[str, int]:
 
     from datetime import timezone
     now_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    ereignisse = [e for e in (_vevent(dict(r), now_stamp) for r in rows) if e]
+    termine = []
+    for r in rows:
+        m = dict(r)
+        if m.get("is_private"):
+            if not privat_einschliessen:
+                continue
+            if privat_neutral:
+                m.update({"title": "Privat", "location": "", "notes": "",
+                          "meeting_url": "", "app_company": "", "app_title": "",
+                          "app_id": ""})
+        termine.append(m)
+    ereignisse = [e for e in (_vevent(m, now_stamp) for m in termine) if e]
     return _kalender(ereignisse, "PBP Bewerbungstermine"), len(ereignisse)

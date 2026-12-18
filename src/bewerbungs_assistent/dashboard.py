@@ -4715,7 +4715,7 @@ def api_upcoming_meetings(days: int = 30):
 
 
 @app.get("/api/meetings/export.ics")
-def api_meetings_export_ics():
+def api_meetings_export_ics(privat: str = "", neutral: str = "1"):
     """Export all planned meetings as a single .ics calendar file (#310).
 
     v1.8.0-beta.3 (J4.1/#481): Kern nach services/ics_service.py extrahiert
@@ -4724,7 +4724,10 @@ def api_meetings_export_ics():
     wie das MCP-Tool `termine_ics_exportieren`.
     """
     from .services.ics_service import build_meetings_ics
-    ics_content, _count = build_meetings_ics(_db)
+    # v1.8.18 (#1496): private Termine nur auf Wunsch, dann neutral betitelt.
+    ics_content, _count = build_meetings_ics(
+        _db, privat_einschliessen=privat in ("1", "true", "ja"),
+        privat_neutral=neutral not in ("0", "false", "nein"))
 
     from starlette.responses import Response
     return Response(
