@@ -151,13 +151,15 @@ EIGENE_WEGE = {
 
 
 def quelle_text(schluessel) -> str:
-    """Der Name einer Quelle aus der Registry, sonst der Schluessel."""
+    """Der Name einer Quelle aus der Registry, sonst der Schluessel.
+
+    Eine entfernte Quelle (#1066, #1486) behaelt ihren Namen: alte Stellen tragen den Schluessel weiter."""
     roh = str(schluessel or "").strip()
     if roh.lower() in EIGENE_WEGE:
         return EIGENE_WEGE[roh.lower()]
     try:
-        from ..job_scraper import SOURCE_REGISTRY
-        eintrag = SOURCE_REGISTRY.get(roh)
+        from ..job_scraper import ENTFERNTE_QUELLEN, SOURCE_REGISTRY
+        eintrag = SOURCE_REGISTRY.get(roh) or ENTFERNTE_QUELLEN.get(roh)
         if eintrag and eintrag.get("name"):
             return str(eintrag["name"])
     except Exception:

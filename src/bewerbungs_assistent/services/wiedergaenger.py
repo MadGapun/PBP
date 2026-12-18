@@ -109,7 +109,43 @@ _TITLE_STOPS = {
     # _GENERIC_ROLE_TOKENS, die Zusammensetzung nicht).
     "remote", "hybrid", "homeoffice", "onsite",
     "projektleiter", "projektleiterin", "projektmanager", "projektmanagerin",
+    # #1485: "(gn)" ist das Kuerzel fuer geschlechtsneutral und stand in
+    # drei Faellen als einziges "Fachgebiet" im Protokoll. "m", "w", "d",
+    # "x" und "divers" stehen oben schon; die Zusammenschreibungen der
+    # anderen Reihenfolgen fehlten.
+    "gn", "geschlechtsneutral", "mfd", "fmd", "dmw", "mwdx",
+    # #1485: Gegenstuecke vorhandener Rollenwoerter. "developer" und
+    # "entwickler" standen drin, "development" und "entwicklung" nicht;
+    # "lead" und "leiter" standen drin, die Zusammensetzung mit "team" nicht.
+    "development", "entwicklung",
+    "teamlead", "teamleader", "teamleiter", "teamleiterin", "teamleitung",
 }
+
+# #1485: Fachwoerter, die in fast jedem IT-Titel stehen. Sie sind keine
+# Fuellwoerter wie die Liste oben - neben einem zweiten Fachwort
+# ("Data Governance") tragen sie mit -, aber ALLEIN benennen sie kein
+# Fachgebiet: mit "data" als einzigem gemeinsamen Wort fiel eine
+# Data-Governance-Stelle neben 27 fremden Data-Stellen. Gemessen auf einer
+# Bestandskopie (16.12.2026) hingen 854 von 867 Aussortierungen "nach
+# Fachgebiet" an einem einzigen Wort, "data" (75) und "it" (39) vorne.
+# Verglichen wird in Umschrift; Einzahl, Mehrzahl und die deutsche
+# Schreibweise stehen einzeln da, weil eine Liste nur ihre Schreibweise
+# findet (#1028).
+_BREITE_FACHWOERTER = {
+    "data", "daten",
+    "application", "applications", "applikation", "applikationen",
+    "anwendung", "anwendungen",
+    "system", "systems", "systeme",
+    "it", "edv",
+    "software",
+    "digital", "digitale", "digitaler", "digitales", "digitalen",
+}
+
+# #1485: ein einzelnes gemeinsames Wort unter dieser Laenge traegt nicht.
+# Bewusst 3 und nicht 4: dreibuchstabige Abkuerzungen sind die staerksten
+# Fachsignale ("plm", "crm", "cad", "erp", "pdm") und tragen den
+# Gruendungsfall aus #941. Kuerzer sind Kuerzel wie "gn", "fp" oder "ai".
+MINDESTLAENGE_EINZELWORT = 3
 
 # #1028: Platzhalter, die Adapter bei fehlender Firmenangabe einsetzen.
 # Sie benennen KEINEN Arbeitgeber — als Firmenname galten alle Stellen
@@ -265,6 +301,26 @@ def _domain_tokens(title: Optional[str], orte=None) -> set:
         and not t.isdigit()
         and _umschrift(t) not in ort_woerter
     }
+
+
+def gemeinsam_traegt(gemeinsam) -> bool:
+    """Benennt die gemeinsame Wortmenge zweier Titel ein Fachgebiet? (#1485)
+
+    Nein, wenn nach Abzug der breiten Fachwoerter (`_BREITE_FACHWOERTER`)
+    und der Namen breiter Anbieter (`_BREITE_ANBIETER`, #1004) nichts
+    bleibt, oder wenn nur ein einziges Wort bleibt, das kuerzer ist als
+    `MINDESTLAENGE_EINZELWORT`. Zwei echte Fachwoerter ("lagerlogistik",
+    "disposition") tragen, ebenso ein breites neben einem echten
+    ("data", "governance").
+    """
+    fach = {t for t in (gemeinsam or ())
+            if _umschrift(t) not in _BREITE_FACHWOERTER
+            and _umschrift(t) not in _BREITE_ANBIETER}
+    if not fach:
+        return False
+    if len(fach) == 1 and len(next(iter(fach))) < MINDESTLAENGE_EINZELWORT:
+        return False
+    return True
 
 
 def _role_families(title: Optional[str]) -> set:

@@ -1,16 +1,15 @@
-"""#1159: Google Jobs über JobSpy liefert mit python-jobspy 1.2.0 nichts mehr — die Quelle sagt es und taugt nicht als Auswahl.
+"""#1159: Google Jobs über JobSpy liefert mit python-jobspy 1.2.0 nichts mehr.
 
-Gemessen am 02.10. und 12.10.2026: „Google returned no job data“, null Zeilen. Entschieden (Nutzerauftrag 12.10.2026: alles
-umsetzen): kennzeichnen statt herausnehmen. Die Quelle wird als defekt geführt; damit greift der Weg, den #1039 ohnehin für
-defekte Quellen gebaut hat (fällt aus der gespeicherten Auswahl, wird beim Speichern abgelehnt, in keinem Lauf eingeplant, die
-Karte nennt Grund und Ersatzweg). Neu hier: die Browser-Schwester behauptet nicht mehr, die automatische deckte Google ab, und die
-Browser-Liste nennt dieselbe Quelle nicht zweimal.
+Gemessen am 02.10. und 12.10.2026: „Google returned no job data“, null Zeilen. Zuerst als defekt gekennzeichnet; seit #1486
+(15.12.2026) über `ENTFERNTE_QUELLEN` ganz entfernt (eigene Tests in `tests/test_v190_jobspy_google_entfernt_1486.py`).
+Was hier aus #1159 bleibt: die Browser-Schwester behauptet nicht, die automatische Quelle deckte Google ab, und die Browser-Liste
+nennt die alte Quelle nicht noch einmal.
 """
 from __future__ import annotations
 
 import pytest
 
-from bewerbungs_assistent.job_scraper import SOURCE_REGISTRY
+from bewerbungs_assistent.job_scraper import ENTFERNTE_QUELLEN, SOURCE_REGISTRY
 
 
 @pytest.fixture
@@ -23,27 +22,16 @@ def tmp_db(tmp_path):
     db.close()
 
 
-def test_die_quelle_ist_als_defekt_gefuehrt_mit_grund_und_weg():
-    q = SOURCE_REGISTRY["jobspy_google"]
-    assert q["defekt"] is True
-    assert "1.2.0" in q["defekt_grund"] and "Google returned no job data" in q["defekt_grund"]
-    assert "„Google Jobs (im Browser)“" in q["defekt_grund"], "der Grund nennt den Weg, der funktioniert"
-    assert q["manueller_fallback"].startswith("https://www.google.com/search?"), \
-        "die Karte macht aus dem ersten Wort einen Link (SourceSelectionList)"
-    assert q["ersatz_quelle"] == "google_jobs" and q["ersatz_quelle"] in SOURCE_REGISTRY
-
-
-def test_die_alte_warnung_vor_nullen_steht_nicht_mehr_da():
-    """Sie war die Vorstufe: 'wenn 0 Treffer, im Browser suchen'. Jetzt steht der Befund selbst da."""
-    assert "warnung" not in SOURCE_REGISTRY["jobspy_google"] or \
-        "0 Treffer" not in SOURCE_REGISTRY["jobspy_google"]["warnung"]
+def test_die_quelle_ist_keine_waehlbare_quelle_mehr():
+    assert "jobspy_google" not in SOURCE_REGISTRY
+    assert ENTFERNTE_QUELLEN["jobspy_google"]["ersatz"] == "google_jobs"
 
 
 def test_die_browser_schwester_behauptet_keine_automatische_abdeckung():
     q = SOURCE_REGISTRY["google_jobs"]
     assert "doppelt_mit" not in q
     assert "automatisch ab" not in q.get("warnung", ""), q.get("warnung")
-    assert SOURCE_REGISTRY["jobspy_google"]["name"] not in q.get("warnung", "")
+    assert ENTFERNTE_QUELLEN["jobspy_google"]["name"] not in q.get("warnung", "")
 
 
 def test_eine_gespeicherte_auswahl_verliert_die_quelle():
@@ -71,7 +59,7 @@ def test_der_ersatzweg_ueber_den_browser_steht_in_der_liste_nicht_doppelt(tmp_db
     eintraege = browser_handoff.browser_quellen(tmp_db, auswahl=["google_jobs", "jobspy_google"])
     schluessel = [e["key"] for e in eintraege]
     assert "google_jobs" in schluessel, "die gewaehlte Browser-Quelle bleibt in der Liste"
-    assert "jobspy_google" not in schluessel, "die defekte Schwester wird nicht noch einmal genannt"
+    assert "jobspy_google" not in schluessel, "die entfernte Quelle wird nicht noch einmal genannt"
     text = browser_handoff.prompt(eintraege)
     assert "Google Jobs (im Browser)" in text and "Google Jobs (via JobSpy)" not in text
 

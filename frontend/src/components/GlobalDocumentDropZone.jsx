@@ -76,6 +76,8 @@ export default function GlobalDocumentDropZone({ hasActiveProfile, profileName, 
           ? ` | ${result.meetings.length} Termin(e)`
           : "";
         pushToast(`E-Mail importiert: ${result.parsed?.subject || file.name}${matchInfo}${meetingInfo}`, "success");
+        // #1494: Datum ohne erkennbare Uhrzeit — sagen statt still weglassen.
+        if (result.termin_hinweis) pushToast(result.termin_hinweis, "warning");
       } catch (err) {
         failed += 1;
         pushToast(`E-Mail-Import fehlgeschlagen (${file.name}): ${err.message}`, "danger");
