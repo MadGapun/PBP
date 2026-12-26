@@ -26,6 +26,8 @@ Es ist gemacht für den deutschsprachigen Raum. Wer gerade keine Bewerbung schre
 [![MCP](https://img.shields.io/badge/MCP-Claude_Desktop-orange.svg)](https://modelcontextprotocol.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Plattformen](https://img.shields.io/badge/Plattformen-Windows_%7C_macOS_%7C_Linux-blue.svg)](#schnellstart)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-madgapun-pbp-e042a37f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-madgapun-pbp-e042a37f)
+
 
 ---
 

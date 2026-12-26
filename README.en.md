@@ -1,6 +1,8 @@
 [Deutsch](README.md) | **English**
 
 # <img src="docs/pbp.png" alt="PBP logo" width="36" align="absmiddle" /> PBP — Persönliches Bewerbungs-Portal
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-madgapun-pbp-e042a37f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-madgapun-pbp-e042a37f)
+
 
 **PBP is a job application assistant for the German-speaking job market (DACH). Data is stored on your machine — free, open source, no cloud storage; what you work on with Claude is sent to Anthropic.**
 
