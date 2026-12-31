@@ -1472,7 +1472,9 @@ def generate_data_self_disclosure(db, profile: Optional[dict],
              "SELECT COUNT(*) FROM documents WHERE profile_id=? OR profile_id IS NULL"),
             # #1106-Klasse: auch Termine und Mails nur des aktiven Profils.
             ("Termine/Meetings",
-             "SELECT COUNT(*) FROM application_meetings WHERE profile_id=? OR profile_id IS NULL"),
+             # #1496: Privattermine gehoeren nicht in den Bewerbungsbericht.
+             "SELECT COUNT(*) FROM application_meetings WHERE (profile_id=? OR profile_id IS NULL) "
+             "AND COALESCE(is_private, 0) = 0"),
             ("E-Mails",
              "SELECT COUNT(*) FROM application_emails WHERE profile_id=? OR profile_id IS NULL"),
             ("Skills",

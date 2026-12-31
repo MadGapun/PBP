@@ -116,7 +116,7 @@ ZUORDNUNG: dict = {
         "bewerbung_details", "bewerbung_erstellen", "bewerbung_notiz", "bewerbung_status_aendern",
         "bewerbungen_anzeigen", "firma_kontext", "fit_analyse", "jobsuche_starten", "jobsuche_status",
         "meeting_hinzufuegen", "meetings_anzeigen", "nachfass_anzeigen", "pbp_capabilities", "pbp_grenze_melden",
-        "profil_status", "profil_zusammenfassung", "stelle_einordnen", "stelle_manuell_anlegen",
+        "privattermin_hinzufuegen", "profil_status", "profil_zusammenfassung", "stelle_einordnen", "stelle_manuell_anlegen",
         "stelle_urteil_speichern", "stellen_anzeigen", "todo_anlegen", "todos_anzeigen", "workflow_starten",
         "werkzeugpakete",
     }),

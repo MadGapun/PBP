@@ -30,7 +30,10 @@ from bewerbungs_assistent.services import werkzeug_katalog
 # `nach_suche_aufraeumen` an `automatik_setzen`; zusammen gemessen 220.600.
 # 1.9.0-beta.6 (#1483): +200 fuer `auf_ansage` an `stelle_einordnen` (Schema plus eine Zeile im Docstring) und den Satz dazu in der
 # Kurzbeschreibung, die als Kernweg mindestens 300 Zeichen braucht (G1087 H21); vorher rund 220.630, danach rund 220.870.
-BUDGET_ZEICHEN = 221_000
+# 1.9.0-beta.10 (#1496): +1.700 fuer das neue Werkzeug `privattermin_hinzufuegen` (1.140 Zeichen mit Schema, Docstring schon
+# gekuerzt) und die Schalter `ende`/`privat` an `meeting_bearbeiten`, `privat_ausblenden` an `meetings_anzeigen`,
+# `privat_einschliessen`/`privat_neutral` an `termine_ics_exportieren`; vorher rund 220.870, danach rund 222.560.
+BUDGET_ZEICHEN = 222_700
 #: ... und kein einzelnes Werkzeug traegt mehr als das (heute das groesste: ~3.800).
 BUDGET_JE_WERKZEUG = 4_500
 

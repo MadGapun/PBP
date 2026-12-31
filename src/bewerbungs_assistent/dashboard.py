@@ -4707,7 +4707,7 @@ def api_upcoming_meetings(days: int = 30):
 
 
 @app.get("/api/meetings/export.ics")
-def api_meetings_export_ics():
+def api_meetings_export_ics(privat: str = "", neutral: str = "1"):
     """Export all planned meetings as a single .ics calendar file (#310).
 
     v1.8.0-beta.3 (J4.1/#481): Kern nach services/ics_service.py extrahiert
@@ -4716,7 +4716,10 @@ def api_meetings_export_ics():
     wie das MCP-Tool `termine_ics_exportieren`.
     """
     from .services.ics_service import build_meetings_ics
-    ics_content, _count = build_meetings_ics(_db)
+    # #1496: Privattermine nur auf Wunsch, dann neutral betitelt.
+    ics_content, _count = build_meetings_ics(
+        _db, privat_einschliessen=privat in ("1", "true", "ja"),
+        privat_neutral=neutral not in ("0", "false", "nein"))
 
     from starlette.responses import Response
     return Response(
@@ -4732,6 +4735,9 @@ def api_meetings_export_ics():
 def api_meetings_calendar(days: int = 90):
     """Get all meetings + follow-ups for calendar view with collision detection (#267, #364)."""
     meetings = _db.get_upcoming_meetings(days=days)
+    # #1496: eine laufende Abwesenheit steht unter "kommend" UND (Beginn
+    # liegt zurueck) unter "vergangen" — nur einmal zeigen.
+    _kommend_ids = {m.get("id") for m in meetings}
     # Also include past meetings (last 30 days) for context
     conn = _db.connect()
     pid = _db.get_active_profile_id()
@@ -4749,7 +4755,7 @@ def api_meetings_calendar(days: int = 90):
            ORDER BY m.meeting_date ASC""",
         (past_cutoff, now, pid),
     ).fetchall()
-    all_meetings = [dict(r) for r in past_rows] + meetings
+    all_meetings = [dict(r) for r in past_rows if r["id"] not in _kommend_ids] + meetings
 
     # G64 (#1087 D1): der Kalender zeigt nur ECHTE Termine. Bis v1.7.133
     # standen Nachfassungen hier als Eintraege (#364) — dieselbe Nachfassung
@@ -5001,6 +5007,12 @@ async def api_update_meeting(meeting_id: str, request: Request):
     # #1123: Termin UND Folgen (Vorbereitung, Nachfassung) — dieselbe
     # Regel wie im MCP-Werkzeug meeting_bearbeiten.
     from .services import termin_folgen
+    # #1496: ohne Bewerbung bleibt ein Termin privat (wie beim Anlegen).
+    if "is_private" in data or "application_id" in data:
+        _alt = termin_folgen._termin(_db, meeting_id) or {}
+        _app = data["application_id"] if "application_id" in data else _alt.get("application_id")
+        if not _app:
+            data["is_private"] = True
     try:
         ergebnis = termin_folgen.aendern(_db, meeting_id, data,
                                          profile_id=profile_id)
@@ -5045,6 +5057,21 @@ async def api_create_meeting(request: Request):
             data["meeting_end"] = _termin_zeit.normalisieren(data["meeting_end"])
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
+    # #1496: ohne Bewerbung ist ein Termin privat (zaehlt nie in Statistik).
+    privat = bool(data.get("is_private")) or not app_id
+    hinweise = []
+    from .services import privattermine as _pt
+    if privat:
+        _dub = _pt.dublette(_db, data.get("title", "Termin"), meeting_date,
+                            data.get("meeting_end"))
+        if _dub:
+            hinweise.append(f"Es gibt schon einen privaten Termin „{_dub.get('title')}“ "
+                            "in diesem Zeitraum. Prüfe, ob er doppelt ist.")
+    else:
+        _w = _pt.warnung_bei_bewerbungstermin(
+            _db, meeting_date, data.get("meeting_end"), data.get("duration_minutes"))
+        if _w:
+            hinweise.append(_w)
     mid = _db.add_meeting({
         "application_id": app_id or None,
         "title": data.get("title", "Termin"),
@@ -5055,14 +5082,17 @@ async def api_create_meeting(request: Request):
         "meeting_type": data.get("meeting_type", "sonstiges"),
         "platform": data.get("platform"),
         "notes": data.get("notes"),
-        "is_private": data.get("is_private", False),
+        "is_private": privat,
         "duration_minutes": data.get("duration_minutes"),
         "category_id": data.get("category_id"),
     })
     # Add timeline event only if linked to an application
     if app_id:
         _db.add_application_event(app_id, "termin_erstellt", f"Termin: {data.get('title', 'Termin')} am {meeting_date}")
-    return {"status": "ok", "id": mid}
+    antwort = {"status": "ok", "id": mid}
+    if hinweise:
+        antwort["hinweise"] = hinweise
+    return antwort
 
 
 @app.get("/api/applications/{app_id}/meetings")

@@ -121,7 +121,8 @@ def register(mcp, db, logger):
     """Registriert Export-Tools."""
 
     @mcp.tool()
-    def termine_ics_exportieren() -> dict:
+    def termine_ics_exportieren(privat_einschliessen: bool = False,
+                                privat_neutral: bool = True) -> dict:
         """Exportiert alle geplanten Bewerbungstermine als .ics-Kalenderdatei
         (J4.1/#481, v1.8.0-beta.3).
 
@@ -132,9 +133,15 @@ def register(mcp, db, logger):
 
         RFC-5545-fest (Escaping + Line-Folding) — identischer Kern wie der
         Download-Button im Kalender-Tab (`/api/meetings/export.ics`).
+
+        Args:
+            privat_einschliessen: private Termine mitnehmen (Vorgabe nein)
+            privat_neutral: dann nur „Privat“ ohne Ort/Notizen (Vorgabe ja)
         """
         from ..services.ics_service import build_meetings_ics
-        ics_content, anzahl = build_meetings_ics(db)
+        ics_content, anzahl = build_meetings_ics(
+            db, privat_einschliessen=privat_einschliessen,
+            privat_neutral=privat_neutral)
         if anzahl == 0:
             return {
                 "status": "leer",

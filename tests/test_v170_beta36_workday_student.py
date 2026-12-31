@@ -32,7 +32,9 @@ def test_clusters_use_new_sources():
     ein Senior die Konzern-Quellen.
     """
     from bewerbungs_assistent.services import berufsfeld
-    for quelle in ("praktikum_de", "studentjob", "berufsstart"):
+    # #1499: berufsstart ist eingestellt (Liquidation seit 01.12.2026) und wird nicht mehr empfohlen.
+    assert "berufsstart" not in berufsfeld.FORM_QUELLEN["werkstudent"]
+    for quelle in ("praktikum_de", "studentjob"):
         assert quelle in berufsfeld.FORM_QUELLEN["werkstudent"]
         assert quelle in berufsfeld.FORM_QUELLEN["praktikum"]
     assert "workday_dax" in berufsfeld.NIVEAU_QUELLEN["spezialist"]

@@ -82,8 +82,20 @@ def _zeitzeilen(start, ende, dauer_min=None) -> list | None:
             tag = date.fromisoformat(text)
         except ValueError:
             return None
+        # #1496: ein ganztaegiger Zeitraum endet am LETZTEN Tag (inklusive);
+        # DTEND ist in ICS exklusiv, also der Tag danach.
+        letzter = tag
+        try:
+            e = date.fromisoformat(str(ende or "").strip()[:10]) if ende else tag
+            if e > tag:
+                letzter = e
+        except ValueError:
+            pass
         return [f"DTSTART;VALUE=DATE:{tag.strftime('%Y%m%d')}",
-                f"DTEND;VALUE=DATE:{(tag + timedelta(days=1)).strftime('%Y%m%d')}"]
+                f"DTEND;VALUE=DATE:{(letzter + timedelta(days=1)).strftime('%Y%m%d')}"]
+    if ende and len(str(ende).strip()) == 10:
+        # Beginn mit Uhrzeit, Ende als Tag: Ende = Ende dieses Tags.
+        ende = str(ende).strip() + 'T23:59'
     dt_start = _fmt_dt(start)
     if not dt_start:
         return None
@@ -151,8 +163,14 @@ def build_meeting_ics(meeting: dict) -> str | None:
     return _kalender([e]) if e else None
 
 
-def build_meetings_ics(db) -> tuple[str, int]:
+def build_meetings_ics(db, privat_einschliessen: bool = False,
+                       privat_neutral: bool = True) -> tuple[str, int]:
     """Baut den VCALENDAR aller GEPLANTEN Termine des aktiven Profils.
+
+    #1496: Privattermine nur auf Wunsch (`privat_einschliessen`), dann mit
+    dem neutralen Titel „Privat“ ohne Ort und Notizen (`privat_neutral`,
+    Vorgabe) — eine Kalenderdatei wird weitergegeben. Bis 1.9.0-beta.9
+    standen sie immer drin, mit Originaltitel.
 
     Returns:
         (ics_content, anzahl_events)
@@ -171,5 +189,16 @@ def build_meetings_ics(db) -> tuple[str, int]:
 
     from datetime import timezone
     now_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    ereignisse = [e for e in (_vevent(dict(r), now_stamp) for r in rows) if e]
+    termine = []
+    for r in rows:
+        m = dict(r)
+        if m.get("is_private"):
+            if not privat_einschliessen:
+                continue
+            if privat_neutral:
+                m.update({"title": "Privat", "location": "", "notes": "",
+                          "meeting_url": "", "app_company": "", "app_title": "",
+                          "app_id": ""})
+        termine.append(m)
+    ereignisse = [e for e in (_vevent(m, now_stamp) for m in termine) if e]
     return _kalender(ereignisse, "PBP Bewerbungstermine"), len(ereignisse)

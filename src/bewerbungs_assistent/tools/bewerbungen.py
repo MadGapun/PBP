@@ -2071,7 +2071,99 @@ def register(mcp, db, logger):
                 "hinweis": "Ein Termin im selben Zeitfenster existierte "
                            "bereits — auf Wunsch trotzdem angelegt.",
             }
+        # #1496: ein Gespräch im Urlaub kann gewollt sein — warnen, nie blockieren.
+        from ..services.privattermine import warnung_bei_bewerbungstermin
+        warnung = warnung_bei_bewerbungstermin(db, datum, None, dauer_minuten)
+        if warnung:
+            result["warnung_privater_zeitraum"] = warnung
         return result
+
+    @mcp.tool()
+    def privattermin_hinzufuegen(
+        titel: str,
+        datum_von: str,
+        datum_bis: str = "",
+        ganztaegig: bool = False,
+        ort: str = "",
+        notizen: str = "",
+        status: str = "geplant",
+        wenn_dublette: str = "melden",
+    ) -> dict:
+        """Privater Termin oder Abwesenheit OHNE Bewerbung: Urlaub, Arzt, Umzug, auch über Wochen.
+
+        Zählt nie in Statistik/Bericht. Ändern: `meeting_bearbeiten`.
+
+        Args:
+            titel: z. B. 'Urlaub'
+            datum_von: '2026-12-20' (ganztägig) oder '2026-12-20T09:00'
+            datum_bis: Ende; ganztägig der LETZTE Tag (inklusive). Leer = ein Tag/eine Stunde
+            ganztaegig: True verwirft Uhrzeiten
+            status: geplant, bestaetigt, abgesagt, verschoben
+            wenn_dublette: 'melden' (Vorgabe) oder 'trotzdem_neu'
+        """
+        from ..services import privattermine as _pt
+        from ..services import termin_zeit as _termin_zeit
+        if not (titel or "").strip():
+            return {"fehler": "Ein Titel ist Pflicht, z. B. 'Urlaub'."}
+        if wenn_dublette not in ("melden", "trotzdem_neu"):
+            return {"fehler": "wenn_dublette muss 'melden' oder 'trotzdem_neu' sein."}
+        if status not in _MEETING_STATUS:
+            return {"fehler": f"Ungültiger Status '{status}'.",
+                    "erlaubte_status": sorted(_MEETING_STATUS)}
+        try:
+            von = _termin_zeit.normalisieren(datum_von)
+            bis = _termin_zeit.normalisieren(datum_bis) if datum_bis else None
+        except ValueError as exc:
+            return {"fehler": str(exc)}
+        if ganztaegig:
+            von = von[:10]
+            bis = bis[:10] if bis else None
+        try:
+            v, b = _pt.zeitraum(von, bis)
+        except ValueError as exc:
+            return {"fehler": str(exc)}
+        if bis and (bis[:10] < von[:10] or (len(bis) > 10 and len(von) > 10 and bis <= von)):
+            return {"fehler": f"Das Ende ({bis}) liegt vor dem Beginn ({von})."}
+        bestehend = _pt.dublette(db, titel, von, bis)
+        if bestehend and wenn_dublette == "melden":
+            return {
+                "status": "dublette_moeglich",
+                "nicht_angelegt": True,
+                "bestehender_termin": _pt.kurz(bestehend),
+                "nachricht": (f"Es gibt schon einen privaten Termin „{bestehend.get('title')}“ "
+                              "in diesem Zeitraum. Es wurde NICHTS angelegt."),
+                "optionen": {
+                    "aendern": "meeting_bearbeiten(meeting_id=..., ende=...) verlängert oder verschiebt ihn.",
+                    "trotzdem_neu": "wenn_dublette='trotzdem_neu' legt einen zweiten an.",
+                },
+            }
+        meeting_id = db.add_meeting({
+            "application_id": None,
+            "title": titel.strip(),
+            "meeting_date": von,
+            "meeting_end": bis,
+            "meeting_type": "sonstiges",
+            "location": ort or "",
+            "notes": notizen or None,
+            "status": status,
+            "is_private": True,
+        })
+        tage = (b - v).days if _termin_zeit.ist_ganztaegig(von) else None
+        ergebnis = {
+            "status": "angelegt",
+            "meeting_id": meeting_id,
+            "privat": True,
+            "von": von,
+            "bis": bis or von,
+            "nachricht": (f"Privater Termin „{titel.strip()}“ eingetragen: "
+                          f"{_termin_zeit.lesbar(von)}"
+                          + (f" bis {_termin_zeit.lesbar(bis)}" if bis else "")
+                          + (f" ({tage} Tage)" if tage and tage > 1 else "") + "."),
+            "hinweis": "Zählt nicht in Statistik, Aufwand und Bericht.",
+        }
+        if bestehend:
+            ergebnis["dublette_uebersteuert"] = _pt.kurz(bestehend)
+        return ergebnis
 
     @mcp.tool()
     def phantom_termine_bereinigen(
@@ -2238,8 +2330,10 @@ def register(mcp, db, logger):
         notizen: str = "",
         status: str = "",
         dauer_minuten: int = 0,
+        ende: str = "",
+        privat: str = "",
     ) -> dict:
-        """Aktualisiert einen bestehenden Termin (#444).
+        """Aktualisiert einen bestehenden Termin (#444), auch einen Privattermin (#1496).
 
         Nur die angegebenen Felder werden geaendert. Leere Strings bleiben unverändert.
         Nutze dies z.B. um einen Termin zu bestaetigen, zu verschieben oder Notizen zu ergänzen.
@@ -2253,8 +2347,26 @@ def register(mcp, db, logger):
             notizen: Neue Notizen (überschreibt bisherige)
             status: Neuer Status (geplant, bestaetigt, abgeschlossen, abgesagt, verschoben)
             dauer_minuten: Neue Dauer (0 = nicht aendern)
+            ende: Neues Ende, z. B. Urlaub verlängern ('2027-01-10' = inklusive)
+            privat: 'ja'/'nein' ('' = nicht ändern); ohne Bewerbung immer privat
         """
         updates: dict = {}
+        if ende:
+            from ..services import termin_zeit as _termin_zeit
+            try:
+                updates["meeting_end"] = _termin_zeit.normalisieren(ende)
+            except ValueError as exc:
+                return {"fehler": str(exc)}
+        if privat:
+            if privat not in ("ja", "nein"):
+                return {"fehler": "privat muss 'ja' oder 'nein' sein."}
+            if privat == "nein":
+                from ..services import termin_folgen as _tf0
+                alt = _tf0._termin(db, meeting_id)
+                if alt and not alt.get("application_id"):
+                    return {"fehler": "Ein Termin ohne Bewerbung bleibt privat. "
+                                      "Verknüpfe ihn zuerst mit einer Bewerbung."}
+            updates["is_private"] = 1 if privat == "ja" else 0
         if titel:
             updates["title"] = titel
         if datum:
@@ -2349,12 +2461,14 @@ def register(mcp, db, logger):
         return {"status": "geloescht", "meeting_id": meeting_id, **ergebnis}
 
     @mcp.tool()
-    def meetings_anzeigen(bewerbung_id: str = "", tage: int = 30) -> dict:
+    def meetings_anzeigen(bewerbung_id: str = "", tage: int = 30,
+                          privat_ausblenden: bool = False) -> dict:
         """Zeigt Termine — entweder für eine bestimmte Bewerbung oder kommende im Zeitraum (#444).
 
         Args:
             bewerbung_id: Optional — wenn gesetzt, nur Termine zu dieser Bewerbung
             tage: Wenn keine Bewerbung angegeben: Anzahl Tage in die Zukunft (Default: 30)
+            privat_ausblenden: True = private Termine weglassen
         """
         profile_id = db.get_active_profile_id()
         if bewerbung_id:
@@ -2369,6 +2483,10 @@ def register(mcp, db, logger):
                 "meetings": meetings,
             }
         meetings = db.get_upcoming_meetings(days=tage)
+        for m in meetings:
+            m["privat"] = bool(m.get("is_private"))
+        if privat_ausblenden:
+            meetings = [m for m in meetings if not m["privat"]]
         if not meetings:
             # v1.7.21 (#927): leere Liste ohne Angebot ist eine Sackgasse.
             return leer(
@@ -2384,6 +2502,7 @@ def register(mcp, db, logger):
             "status": "ok",
             "zeitraum_tage": tage,
             "anzahl": len(meetings),
+            "davon_privat": sum(1 for m in meetings if m["privat"]),
             "meetings": meetings,
         }
 

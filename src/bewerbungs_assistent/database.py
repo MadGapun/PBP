@@ -4428,6 +4428,8 @@ class Database:
         # #1104: nur Termine des aktiven Profils — ohne Bewerbungsfilter
         # summierten sich Reisekosten und Vorbereitung ueber alle Profile.
         meet_q += " WHERE (profile_id=? OR profile_id IS NULL)"
+        # #1496: Privattermine und Abwesenheiten sind kein Bewerbungsaufwand.
+        meet_q += " AND COALESCE(is_private, 0) = 0"
         meet_params: list = [pid]
         if application_id:
             meet_q += " AND application_id=?"
@@ -13186,11 +13188,16 @@ class Database:
                LEFT JOIN applications a ON m.application_id = a.id
                WHERE m.status != 'abgesagt'
                  AND (m.meeting_date >= ?
-                      OR (LENGTH(m.meeting_date) = 10 AND m.meeting_date >= ?))
+                      OR (LENGTH(m.meeting_date) = 10 AND m.meeting_date >= ?)
+                      -- #1496: ein Zeitraum, der schon begonnen hat und noch
+                      -- laeuft (Urlaub seit gestern), ist noch kommend.
+                      OR (m.meeting_end IS NOT NULL AND m.meeting_end != ''
+                          AND (m.meeting_end >= ?
+                               OR (LENGTH(m.meeting_end) = 10 AND m.meeting_end >= ?))))
                  AND m.meeting_date <= ?
                  AND (m.profile_id=? OR m.profile_id IS NULL)
                ORDER BY m.meeting_date ASC""",
-            (now, heute, cutoff, pid),
+            (now, heute, now, heute, cutoff, pid),
         ).fetchall()
         return [dict(r) for r in rows]
 

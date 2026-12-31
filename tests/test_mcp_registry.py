@@ -322,6 +322,7 @@ EXPECTED_TOOL_NAMES = {
     "stellen_bulk_bewerten",
     "pbp_capabilities",
     "pbp_grenze_melden",
+    "privattermin_hinzufuegen",
     # v1.7.0-beta.56 (#425): Granulare KI-Steuerung
     "ki_features_lesen",
     "ki_features_setzen",
@@ -447,7 +448,7 @@ def test_mcp_registry_counts(tmp_path):
     mcp, db = _build_test_server(tmp_path)
     try:
         tools, prompts, resources = _collect_names(mcp)
-        assert len(tools) == 285  # #1455: +werkzeugpakete; #1396: +ki_lernstand; #1323: +ablehnungsgruende_wiederherstellen; #1307: +stellen_filter_verwalten; #1187: +browser_treffer_uebernehmen; #1184 d: +stellen_hinweise_verwalten; #1148 Punkt 13: -stelle_bewerten, -stelle_analyse_speichern, -jobtitel_vorschlagen; #1162: +dokument_typ_setzen; #1080: +firmen_stamm_anzeigen, +firmen_vorschlaege_anzeigen, +firmen_stamm_bearbeiten; #947: +mail_quelle_anzeigen, +mail_quelle_einstellen; #1131: +speicher_anzeigen, +speicher_bereinigen; #1093: +update_status, +update_einstellungen_setzen, +update_jetzt_installieren, +update_zurueckschalten; #792: +lernprotokoll_anzeigen, +lerndaten_exportieren; #1087 H21: +expertenmodus_setzen; H29: +3 neue Namen, alte bleiben; #1099: +dokument_dateien_uebersicht; #1098: +sicherung_anlegen, +sicherungen_anzeigen
+        assert len(tools) == 286  # #1496: +privattermin_hinzufuegen; #1455: +werkzeugpakete; #1396: +ki_lernstand; #1323: +ablehnungsgruende_wiederherstellen; #1307: +stellen_filter_verwalten; #1187: +browser_treffer_uebernehmen; #1184 d: +stellen_hinweise_verwalten; #1148 Punkt 13: -stelle_bewerten, -stelle_analyse_speichern, -jobtitel_vorschlagen; #1162: +dokument_typ_setzen; #1080: +firmen_stamm_anzeigen, +firmen_vorschlaege_anzeigen, +firmen_stamm_bearbeiten; #947: +mail_quelle_anzeigen, +mail_quelle_einstellen; #1131: +speicher_anzeigen, +speicher_bereinigen; #1093: +update_status, +update_einstellungen_setzen, +update_jetzt_installieren, +update_zurueckschalten; #792: +lernprotokoll_anzeigen, +lerndaten_exportieren; #1087 H21: +expertenmodus_setzen; H29: +3 neue Namen, alte bleiben; #1099: +dokument_dateien_uebersicht; #1098: +sicherung_anlegen, +sicherungen_anzeigen
         assert len(prompts) == 26  # v1.7.4 (#746): + problem_melden; #1112: + stellen_abgleich
         assert len(resources) == 6
     finally:
