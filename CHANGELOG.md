@@ -42,7 +42,7 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
-## [1.8.18] - 2026-12-18 — Private Termine bleiben beim Kalender-Export privat
+## [1.8.18] - 2026-12-31 — Private Termine bleiben beim Kalender-Export privat
 
 <!-- anwender -->
 Wer seine Termine als Kalenderdatei (.ics) exportiert, bekam bisher auch private Termine mit ihrem vollen Titel, Ort und Notizen mitgeliefert.
