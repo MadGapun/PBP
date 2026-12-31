@@ -90,7 +90,19 @@ def langsamer_server(umgebung, monkeypatch):
     ende = time.monotonic() + 10
     while laufende_aufrufe("pbp_test_langsam") and time.monotonic() < ende:
         time.sleep(0.05)
+    schleife = _SCHLEIFE.pop("loop", None)
+    if schleife is not None and not schleife.is_closed():
+        offen = [a for a in asyncio.all_tasks(schleife) if not a.done()]
+        if offen:
+            schleife.run_until_complete(asyncio.wait(offen, timeout=10))
+        schleife.close()
     srv.HeartbeatMiddleware._abgelaufen.clear()
+
+
+#: Eine Ereignisschleife fuer alle Aufrufe eines Tests: `asyncio.run` wartet beim Beenden auf jede noch offene
+#: Aufgabe - also auf die Rechnung, die nach der Frist weiterlaeuft (#1148, seit fastmcp 3.4.18 sichtbar). Der
+#: echte Server beendet seine Schleife nach einer Zeitueberschreitung auch nicht.
+_SCHLEIFE: dict = {}
 
 
 def _client_aufruf(mcp, name, args):
@@ -99,7 +111,11 @@ def _client_aufruf(mcp, name, args):
     async def _run():
         async with Client(mcp) as c:
             return await c.call_tool(name, args, raise_on_error=False)
-    return asyncio.run(_run())
+
+    schleife = _SCHLEIFE.get("loop")
+    if schleife is None or schleife.is_closed():
+        schleife = _SCHLEIFE["loop"] = asyncio.new_event_loop()
+    return schleife.run_until_complete(_run())
 
 
 def _text(res) -> str:
