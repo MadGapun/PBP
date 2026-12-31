@@ -50,7 +50,7 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 Urlaub, Arzttermin oder eine Abwesenheit über mehrere Wochen lassen sich jetzt ohne Bewerbung eintragen, im Kalender wie über Claude („Trag meinen Urlaub vom 22.12. bis 6.1. ein“).
 Ein Zeitraum steht im Kalender als durchgehender Balken; private Termine zählen nie in Statistik, Aufwand oder Bericht.
 Legst du ein Gespräch in deinen Urlaub, sagt PBP dir das. Beim Kalender-Export bleiben private Termine draußen, außer du willst sie mitnehmen.
-Stepstone-Treffer tragen wieder einen lesbaren Titel. Vier Jobportale sperren den automatischen Abruf oder gibt es nicht mehr; PBP sagt das jetzt und nennt den Weg über den Browser.
+Stepstone-Treffer tragen wieder einen lesbaren Titel. Vier Jobportale sperren den automatischen Abruf oder sind eingestellt; PBP sagt das jetzt und nennt den Weg über den Browser.
 <!-- /anwender -->
 
 ### Das Wichtigste für dich
@@ -139,7 +139,7 @@ Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erst
 <!-- anwender -->
 Wer seine Termine als Kalenderdatei (.ics) exportiert, bekam bisher auch private Termine mit ihrem vollen Titel, Ort und Notizen mitgeliefert.
 Jetzt bleiben private Termine draußen. Wer sie trotzdem im anderen Kalender sehen will, kann sie einschließen; dann heißen sie nur „Privat“.
-Stepstone-Treffer tragen wieder einen lesbaren Titel. Drei Jobportale sperren den automatischen Abruf oder gibt es nicht mehr; PBP sagt das jetzt und nennt den Weg über den Browser.
+Stepstone-Treffer tragen wieder einen lesbaren Titel. Drei Jobportale sperren den automatischen Abruf oder sind eingestellt; PBP sagt das jetzt und nennt den Weg über den Browser.
 <!-- /anwender -->
 
 ### Das Wichtigste für dich
