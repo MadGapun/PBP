@@ -75,6 +75,7 @@ Stepstone-Treffer tragen wieder einen lesbaren Titel. Vier Jobportale sperren de
 ### Fixed
 
 - **Stepstone-Titel mit Seitencode (#1499):** Stepstone legt Stilangaben in seine Trefferkarten; der Titel einer Stelle begann so mit Zeichensalat (`.res-…{box-sizing:…}`). Titel, Firma und Ort werden jetzt ohne diese Angaben gelesen, ein zweites Netz schneidet Reste ab. Gemessen: 142 Treffer, keiner mehr mit Stilcode.
+- **Zeitgrenze der Werkzeuge wirkte nicht mehr (#1148, fastmcp 3.4.18):** Seit fastmcp 3.4.18 wartete PBP nach der Zeitgrenze (60 s, Jobsuche 5 Min.) still, bis ein hängendes Werkzeug fertig war, statt sofort zu antworten. Gemessen: 5,02 s statt 1 s Grenze im Test. Die Antwort kommt jetzt wieder an der Grenze, die Rechnung läuft im Hintergrund zu Ende; eine Wiederholung startet sie nicht ein zweites Mal.
 - **Gesperrte und eingestellte Quellen (#1499, Durchsicht 31.12.2026):** berufsstart.de ist eingestellt (Betreiber in Liquidation); Jobware, SOLCOM und Indeed (direkt) weisen automatische Abrufe ab. Die vier stehen jetzt als „defekt“ mit Grund und Ausweichweg da, statt still nichts zu liefern; Indeed-Stellen kommen weiter über „Indeed (via JobSpy)“.
 - **Aufwand und Bericht** zählen private Termine nicht mehr mit (Dauer, Anzahl, Datenbestand).
 
@@ -153,6 +154,7 @@ Stepstone-Treffer tragen wieder einen lesbaren Titel. Drei Jobportale sperren de
 
 - **Private Termine im Kalender-Export (#1496):** Der Download im Kalender und der Export über Claude lassen private Termine standardmäßig weg. Auf Wunsch (Claude: „mit privaten Terminen“) kommen sie mit, dann neutral als „Privat“ ohne Ort und Notizen; nur ausdrücklich mit Originaltitel.
 - **Stepstone-Titel mit Seitencode (#1499):** Stepstone legt Stilangaben in seine Trefferkarten; der Titel einer Stelle begann so mit Zeichensalat (`.res-…{box-sizing:…}`). Titel, Firma und Ort werden jetzt ohne diese Angaben gelesen, ein zweites Netz schneidet Reste ab. Gemessen: 142 Treffer, keiner mehr mit Stilcode.
+- **Zeitgrenze der Werkzeuge wirkte nicht mehr (#1148, fastmcp 3.4.18):** Seit fastmcp 3.4.18 wartete PBP nach der Zeitgrenze (60 s, Jobsuche 5 Min.) still, bis ein hängendes Werkzeug fertig war, statt sofort zu antworten. Gemessen: 5,02 s statt 1 s Grenze im Test. Die Antwort kommt jetzt wieder an der Grenze, die Rechnung läuft im Hintergrund zu Ende; eine Wiederholung startet sie nicht ein zweites Mal.
 - **Gesperrte und eingestellte Quellen (#1499, Durchsicht 31.12.2026):** berufsstart.de ist eingestellt (Betreiber in Liquidation); Jobware und Indeed (direkt) weisen automatische Abrufe ab. Die drei stehen jetzt als „defekt“ mit Grund und Ausweichweg da, statt still nichts zu liefern; Indeed-Stellen kommen weiter über „Indeed (via JobSpy)“.
 
 ### Technik

@@ -175,6 +175,37 @@ class HeartbeatMiddleware(Middleware):
     #: denselben Argumenten startete dieselbe Rechnung ein zweites Mal.
     _abgelaufen: dict = {}
 
+    #: Aufrufe, die nach der Frist weiterlaufen. Die Referenz haelt die Aufgabe am Leben, bis sie fertig ist.
+    _nachlaeufer: set = set()
+
+    @classmethod
+    def _nachlauf_ende(cls, aufgabe) -> None:
+        cls._nachlaeufer.discard(aufgabe)
+        if not aufgabe.cancelled():
+            aufgabe.exception()  # abholen, sonst meldet asyncio "Task exception was never retrieved"
+
+    @classmethod
+    async def _mit_frist(cls, coro, frist):
+        """Wartet hoechstens `frist` Sekunden auf den Aufruf und laesst ihn danach weiterlaufen (#1148).
+
+        `asyncio.wait_for` bricht nach der Frist ab und wartet dann auf das Ende des Abbruchs. Seit fastmcp 3.4.18
+        (gemessen 31.12.2026) wartet der Abbruch eines synchronen Werkzeugs auf dessen Arbeits-Thread - die Antwort
+        kam erst, wenn das Werkzeug fertig war, die Frist wirkte nicht mehr. Hier wird nach der Frist nicht
+        abgebrochen: die Aufgabe rechnet zu Ende (wie der Thread ohnehin), die Antwort geht sofort.
+        """
+        import asyncio
+        aufgabe = asyncio.ensure_future(coro)
+        try:
+            fertig, _ = await asyncio.wait({aufgabe}, timeout=frist)
+        except asyncio.CancelledError:
+            aufgabe.cancel()  # der Aufrufer selbst wurde abgebrochen (Verbindung weg)
+            raise
+        if aufgabe in fertig:
+            return aufgabe.result()
+        cls._nachlaeufer.add(aufgabe)
+        aufgabe.add_done_callback(cls._nachlauf_ende)
+        raise asyncio.TimeoutError
+
     @staticmethod
     def _schluessel(context, tool_name):
         try:
@@ -250,7 +281,7 @@ class HeartbeatMiddleware(Middleware):
             self._abgelaufen.pop(schluessel, None)
 
         try:
-            result = await asyncio.wait_for(call_next(context), timeout=timeout)
+            result = await self._mit_frist(call_next(context), timeout)
             return result
         except asyncio.TimeoutError:
             logger.error("Tool %s Timeout nach %ds", tool_name, timeout)
