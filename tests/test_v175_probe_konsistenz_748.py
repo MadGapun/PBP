@@ -62,13 +62,14 @@ class TestAdapterKonsistenz:
             paare.append(("praktikum_de", p))
         except ImportError:  # pragma: no cover
             pass
-        geprueft = 0
+        # #1499: seit berufsstart eingestellt ist, kann jede RSS-Quelle defekt sein. Der Vertrag bleibt:
+        # eine Probe zeigt auf die Adapter-Adresse, und eine fehlende Probe gehoert zu einer defekten Quelle.
+        from bewerbungs_assistent.job_scraper import SOURCE_REGISTRY
         for key, basis in paare:
             if key not in _PROBES:
-                continue  # als defekt markiert, Probe bewusst entfernt
+                assert SOURCE_REGISTRY[key].get("defekt"), f"{key}: Probe fehlt, Quelle ist aber nicht defekt"
+                continue
             assert _PROBES[key][1].startswith(basis), key
-            geprueft += 1
-        assert geprueft, "mindestens eine RSS-Probe sollte bestehen bleiben"
 
     def test_extra_headers_nur_fuer_bekannte_quellen(self):
         unbekannt = [k for k in _PROBE_EXTRA_HEADERS if k not in _PROBES]

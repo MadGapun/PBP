@@ -217,7 +217,9 @@ def test_freelancer_bekommen_die_zwei_defekten_nicht_mehr_angeboten():
                        "start_date": "2018-01-01"}],
         "skills": [], "education": [],
     })
-    for quelle in ("freelance_de", "freelancermap", "gulp", "solcom",
+    # #1499: SOLCOM ist seit 31.12.2026 wieder gesperrt (HTTP 403) und wird nicht angeboten.
+    assert "solcom" not in erg["recommended"]
+    for quelle in ("freelance_de", "freelancermap", "gulp",
                    "hays"):
         assert quelle in erg["recommended"], quelle
     assert erg["quellen_herkunft"]["form"], "Die Form bringt die Boersen"
@@ -226,7 +228,9 @@ def test_freelancer_bekommen_die_zwei_defekten_nicht_mehr_angeboten():
     # ohne erkennbares Fachfeld kommt der breite Grundstock dazu, und
     # der enthaelt eine defekte Quelle, die BENANNT wird (#1039).
     assert not set(erg["ausgelassen_defekt"]) & {
-        "freelance_de", "freelancermap", "gulp", "solcom", "hays"}
+        "freelance_de", "freelancermap", "gulp", "hays"}
+    # #1499: die gesperrte SOLCOM-Liste wird benannt statt verschwiegen.
+    assert "solcom" in erg["ausgelassen_defekt"]
 
 
 # ====================================================== Frontend-Guards

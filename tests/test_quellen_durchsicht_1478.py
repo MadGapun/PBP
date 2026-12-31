@@ -125,7 +125,9 @@ def test_adzuna_unterscheidet_zugang_fehlt_von_defekt(u):
 def test_quellen_ohne_lauf_sind_benannt(u):
     u.db.update_scraper_health("bundesagentur", "ok", count=3)
     ohne = {e["name"]: e["lage"] for e in u.werkzeug("scraper_diagnose")["ohne_lauf"]}
-    assert ohne["berufsstart"] == "nicht_gewaehlt" and ohne["studentjob"] == "defekt", ohne
+    # #1499: berufsstart ist seit 31.12.2026 eingestellt und deshalb "defekt" wie studentjob.
+    assert ohne["arbeitnow"] == "nicht_gewaehlt" and ohne["studentjob"] == "defekt", ohne
+    assert ohne["berufsstart"] == "defekt", ohne
     assert "bundesagentur" not in ohne
 
 
@@ -199,9 +201,10 @@ def test_solcom_ein_abruf_dann_lokaler_abgleich(monkeypatch):
 
 def test_solcom_probe_zaehlt_mit_dem_leser_des_scrapers():
     from bewerbungs_assistent.job_scraper import health
-    assert "solcom" in health.get_probable_sources()
-    assert health._INHALT_JE_QUELLE["solcom"](_Antwort(200, SOLCOM_SEITE)) == ("ok", 2, "")
-    assert health._INHALT_JE_QUELLE["solcom"](_Antwort(200, "<html></html>"))[0] == "verdaechtig"
+    # #1499: seit 31.12.2026 wieder gesperrt - keine Probe (#927); der Leser bleibt fuer die Rueckkehr pruefbar.
+    assert "solcom" not in health.get_probable_sources()
+    assert health._inhalt_solcom(_Antwort(200, SOLCOM_SEITE)) == ("ok", 2, "")
+    assert health._inhalt_solcom(_Antwort(200, "<html></html>"))[0] == "verdaechtig"
 
 
 @pytest.mark.parametrize("zeile, erwartet", [

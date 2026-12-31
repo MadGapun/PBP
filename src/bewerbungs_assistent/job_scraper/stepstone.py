@@ -10,6 +10,27 @@ import time
 
 from . import stelle_hash, detect_remote_level, is_search_result_url
 
+_CSS_REGEL = __import__("re").compile(r"^\s*(?:@media[^{}]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}|[.#]?[\w-]+(?:[\w\s.#:>,()\[\]=\"'-]*)\{[^{}]*\})")
+
+
+def ohne_stilcode(text: str) -> str:
+    """Schneidet vorangestellte CSS-Regeln ab (#1499): ".res-x{a:b}@media(...){.res-x{c:d}}Titel" -> "Titel".
+
+    Nur am ANFANG und nur, was wie eine Regel aussieht (Selektor, geschweifte Klammern mit
+    Eigenschaft:Wert) - ein Titel mit einer Klammer im Text bleibt, wie er ist.
+    """
+    rest = text or ""
+    for _ in range(50):
+        m = _CSS_REGEL.match(rest)
+        if not m or ":" not in m.group(0):
+            break
+        rest = rest[m.end():]
+    return rest.strip() if rest is not text else text
+
+
+def _ohne_stil_felder(raw: dict) -> dict:
+    return {k: ohne_stilcode(raw.get(k) or "") for k in ("title", "company", "location")}
+
 logger = logging.getLogger("bewerbungs_assistent.scraper.stepstone")
 
 SEARCH_URLS = [
@@ -77,6 +98,14 @@ def search_stepstone(params: dict) -> list:
                 raw_jobs = page.evaluate("""() => {
                     const results = [];
                     const seen = new Set();
+                    // #1499: Stepstone legt <style>-Elemente in die Links; textContent liest sie mit
+                    // (".res-xrpel9{box-sizing:...}Titel"). Text ohne style/script/noscript lesen.
+                    const sauber = (el) => {
+                        if (!el) return '';
+                        const kopie = el.cloneNode(true);
+                        kopie.querySelectorAll('style, script, noscript').forEach((n) => n.remove());
+                        return (kopie.textContent || '').replace(/\\s+/g, ' ').trim();
+                    };
                     const UI_NOISE = /^(neuer als|teilweise|nur |auf unternehmenswebsite|filter|sortieren|merken|ergebnisse|ansicht|jetzt suchen|vor \\d|gestern|heute|abos)/i;
 
                     // Strategy 1: JSON-LD JobPosting (zuverlässig)
@@ -115,7 +144,7 @@ def search_stepstone(params: dict) -> list:
                             if (!titleEl) continue;
                             const link = titleEl.getAttribute('href') || '';
                             if (!link || !/\\/stellenangebot/.test(link)) continue;
-                            const title = (titleEl.textContent || '').trim();
+                            const title = sauber(titleEl);
                             if (!title || title.length < 8 || seen.has(title)) continue;
                             if (UI_NOISE.test(title)) continue;
                             seen.add(title);
@@ -134,8 +163,8 @@ def search_stepstone(params: dict) -> list:
                             results.push({
                                 title,
                                 link: fullLink,
-                                company: companyEl?.textContent?.trim() || 'Unbekannt',
-                                location: locationEl?.textContent?.trim() || '',
+                                company: sauber(companyEl) || 'Unbekannt',
+                                location: sauber(locationEl),
                             });
                         }
                     }
@@ -143,7 +172,7 @@ def search_stepstone(params: dict) -> list:
                     // Strategy 3: Pure anchor-Fallback (selten nötig)
                     if (results.length === 0) {
                         for (const a of document.querySelectorAll('a[href*="/stellenangebot"]')) {
-                            const title = (a.textContent || '').trim();
+                            const title = sauber(a);
                             if (!title || title.length < 8 || seen.has(title)) continue;
                             if (UI_NOISE.test(title)) continue;
                             seen.add(title);
@@ -159,8 +188,8 @@ def search_stepstone(params: dict) -> list:
                             results.push({
                                 title,
                                 link,
-                                company: companyEl?.textContent?.trim() || 'Unbekannt',
-                                location: locationEl?.textContent?.trim() || '',
+                                company: sauber(companyEl) || 'Unbekannt',
+                                location: sauber(locationEl),
                             });
                         }
                     }
@@ -169,6 +198,10 @@ def search_stepstone(params: dict) -> list:
                 }""")
 
                 for raw in raw_jobs:
+                    # #1499: zweites Netz, falls Stilcode auf anderem Weg in den Text kommt.
+                    raw = {**raw, **_ohne_stil_felder(raw)}
+                    if not raw["title"]:
+                        continue
                     # #645: URL-Fallback-Kaskade.
                     # 1) Detail-Link aus der Extraktion (JSON-LD oder Card)
                     # 2) Relative Links absolutieren (JSON-LD liefert manche

@@ -50,6 +50,7 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 Urlaub, Arzttermin oder eine Abwesenheit über mehrere Wochen lassen sich jetzt ohne Bewerbung eintragen, im Kalender wie über Claude („Trag meinen Urlaub vom 22.12. bis 6.1. ein“).
 Ein Zeitraum steht im Kalender als durchgehender Balken; private Termine zählen nie in Statistik, Aufwand oder Bericht.
 Legst du ein Gespräch in deinen Urlaub, sagt PBP dir das. Beim Kalender-Export bleiben private Termine draußen, außer du willst sie mitnehmen.
+Stepstone-Treffer tragen wieder einen lesbaren Titel. Vier Jobportale sperren den automatischen Abruf oder gibt es nicht mehr; PBP sagt das jetzt und nennt den Weg über den Browser.
 <!-- /anwender -->
 
 ### Das Wichtigste für dich
@@ -73,14 +74,17 @@ Legst du ein Gespräch in deinen Urlaub, sagt PBP dir das. Beim Kalender-Export 
 
 ### Fixed
 
+- **Stepstone-Titel mit Seitencode (#1499):** Stepstone legt Stilangaben in seine Trefferkarten; der Titel einer Stelle begann so mit Zeichensalat (`.res-…{box-sizing:…}`). Titel, Firma und Ort werden jetzt ohne diese Angaben gelesen, ein zweites Netz schneidet Reste ab. Gemessen: 142 Treffer, keiner mehr mit Stilcode.
+- **Gesperrte und eingestellte Quellen (#1499, Durchsicht 31.12.2026):** berufsstart.de ist eingestellt (Betreiber in Liquidation); Jobware, SOLCOM und Indeed (direkt) weisen automatische Abrufe ab. Die vier stehen jetzt als „defekt“ mit Grund und Ausweichweg da, statt still nichts zu liefern; Indeed-Stellen kommen weiter über „Indeed (via JobSpy)“.
 - **Aufwand und Bericht** zählen private Termine nicht mehr mit (Dauer, Anzahl, Datenbestand).
 
 ### Technik
 
 - Neues Modul `services/privattermine.py` (Zeitraum, Überschneidung, Dublette, Warnung; Abgrenzung zu `termin_dubletten` im Modulkopf). `frontend/src/lib/terminSpanne.js` mit Node-Tests.
 - Tests: `tests/test_v190_privattermine_1496.py` (28), Gegenprobe mit 13 Eingriffen, alle rot.
+- #1499: `stepstone.ohne_stilcode`, Extraktion ohne `<style>`/`<script>`; Registry `defekt` fuer berufsstart, jobware, indeed, solcom; Proben und Feld-Empfehlungen ohne die gesperrten Quellen. Tests: `tests/test_1499_quellen_durchsicht.py` (Browser-Test mit nachgebauter Karte).
 
-*Schema v52 (unverändert), 286 MCP-Werkzeuge, 12226 Tests.*
+*Schema v52 (unverändert), 286 MCP-Werkzeuge, 12241 Tests.*
 
 ---
 
@@ -135,6 +139,7 @@ Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erst
 <!-- anwender -->
 Wer seine Termine als Kalenderdatei (.ics) exportiert, bekam bisher auch private Termine mit ihrem vollen Titel, Ort und Notizen mitgeliefert.
 Jetzt bleiben private Termine draußen. Wer sie trotzdem im anderen Kalender sehen will, kann sie einschließen; dann heißen sie nur „Privat“.
+Stepstone-Treffer tragen wieder einen lesbaren Titel. Drei Jobportale sperren den automatischen Abruf oder gibt es nicht mehr; PBP sagt das jetzt und nennt den Weg über den Browser.
 <!-- /anwender -->
 
 ### Das Wichtigste für dich
@@ -147,14 +152,17 @@ Jetzt bleiben private Termine draußen. Wer sie trotzdem im anderen Kalender seh
 ### Fixed
 
 - **Private Termine im Kalender-Export (#1496):** Der Download im Kalender und der Export über Claude lassen private Termine standardmäßig weg. Auf Wunsch (Claude: „mit privaten Terminen“) kommen sie mit, dann neutral als „Privat“ ohne Ort und Notizen; nur ausdrücklich mit Originaltitel.
+- **Stepstone-Titel mit Seitencode (#1499):** Stepstone legt Stilangaben in seine Trefferkarten; der Titel einer Stelle begann so mit Zeichensalat (`.res-…{box-sizing:…}`). Titel, Firma und Ort werden jetzt ohne diese Angaben gelesen, ein zweites Netz schneidet Reste ab. Gemessen: 142 Treffer, keiner mehr mit Stilcode.
+- **Gesperrte und eingestellte Quellen (#1499, Durchsicht 31.12.2026):** berufsstart.de ist eingestellt (Betreiber in Liquidation); Jobware und Indeed (direkt) weisen automatische Abrufe ab. Die drei stehen jetzt als „defekt“ mit Grund und Ausweichweg da, statt still nichts zu liefern; Indeed-Stellen kommen weiter über „Indeed (via JobSpy)“.
 
 ### Technik
 
 - `ics_service.build_meetings_ics(db, privat_einschliessen=False, privat_neutral=True)`; `termine_ics_exportieren` mit denselben Schaltern; `/api/meetings/export.ics?privat=1&neutral=0`.
 - Tests: `tests/test_v1818_ics_privat_1496.py` (Gegenprobe: ohne Filter rot).
 - Die vollständigen Privattermine (Abwesenheiten über mehrere Tage, eigenes Werkzeug, Kalender-Block) kommen mit 1.9.0.
+- #1499: `stepstone.ohne_stilcode`, Extraktion ohne `<style>`/`<script>`; Registry `defekt` fuer berufsstart, jobware, indeed; Proben und Feld-Empfehlungen ohne die gesperrten Quellen. Tests: `tests/test_1499_quellen_durchsicht.py` (Browser-Test mit nachgebauter Karte).
 
-*Schema v52 (unverändert), 284 MCP-Werkzeuge, 10844 Tests.*
+*Schema v52 (unverändert), 284 MCP-Werkzeuge, 10858 Tests.*
 
 ---
 

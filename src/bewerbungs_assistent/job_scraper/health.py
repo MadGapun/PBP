@@ -111,12 +111,7 @@ _PROBES: dict[str, tuple[str, str, str, Optional[dict]]] = {
         None,
     ),
     # === RSS / XML ===
-    "berufsstart": (
-        "GET",
-        "https://www.berufsstart.de/jobs/rss",
-        "rss",
-        None,
-    ),
+    # #1499: berufsstart ist eingestellt (Liquidation seit 01.12.2026) - defekte Quellen haben keine Probe (#927).
     # #1435: studentjob ist defekt (RSS 404) - eine defekte Quelle hat keine Probe (#927).
     "personio": (
         "GET",
@@ -152,14 +147,8 @@ _PROBES: dict[str, tuple[str, str, str, Optional[dict]]] = {
         "html",
         None,
     ),
-    # #1478: SOLCOM laeuft wieder automatisch - Probe == die Projektliste, die der Scraper liest (#748), gezaehlt mit
-    # dessen Leser. Eine Sperrseite des Bot-Schutzes (HTTP 200 ohne Karten) zeigt sich so als "verdaechtig".
-    "solcom": (
-        "GET",
-        "https://www.solcom.de/fuer-freelancer/projektliste",
-        "html",
-        None,
-    ),
+    # #1499: SOLCOM ist seit 31.12.2026 wieder gesperrt (HTTP 403) - defekte Quellen haben keine Probe (#927).
+    # Wird sie wieder frei, kommt die Probe von #1478 zurueck: die Projektliste, gezaehlt mit `_inhalt_solcom`.
 }
 
 
@@ -193,7 +182,7 @@ def _inhalt_solcom(resp) -> tuple[str, Optional[int], str]:
 #: #1302: Quellen, deren Antwort ein eigener Leser bewertet (HTML mit eingebetteter Liste) - derselbe wie im Scraper.
 _INHALT_JE_QUELLE = {
     "freelancermap": _inhalt_freelancermap,
-    "solcom": _inhalt_solcom,
+    # #1499: "solcom": _inhalt_solcom - ruht, solange die Quelle gesperrt ist.
 }
 
 # B13.4 (#748): Quellen, deren Production-Adapter besondere Header senden,
