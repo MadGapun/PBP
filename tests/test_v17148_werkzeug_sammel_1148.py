@@ -72,18 +72,21 @@ def langsamer_server(umgebung, monkeypatch):
     srv.HeartbeatMiddleware._abgelaufen.clear()
     mcp = FastMCP("zeit")
     mcp.add_middleware(srv.HeartbeatMiddleware())
-    zustand = {"fertig": threading.Event(), "aufrufe": 0}
+    # Die lange Rechnung wartet auf eine Freigabe statt auf eine feste Zeit: auf einem langsamen Runner war
+    # sie nach 2,5 s schon fertig, bevor der Test nachsah (CI 31.12.2026, "die erste Rechnung laeuft noch").
+    zustand = {"fertig": threading.Event(), "frei": threading.Event(), "aufrufe": 0}
 
     @mit_katalog(mcp, db).tool()
     def pbp_test_langsam(wer: str = "a") -> dict:
         """Rechnet lange, wenn man es ihm sagt."""
         zustand["aufrufe"] += 1
         if wer == "lange":
-            time.sleep(2.5)
+            zustand["frei"].wait(timeout=8)
         return {"ok": True, "wer": wer}
 
     yield mcp, zustand, laufende_aufrufe
     # Der Arbeits-Thread muss fertig sein, bevor die Datenbank schliesst.
+    zustand["frei"].set()
     ende = time.monotonic() + 10
     while laufende_aufrufe("pbp_test_langsam") and time.monotonic() < ende:
         time.sleep(0.05)
@@ -144,12 +147,14 @@ def test_1148_ein_anderer_aufruf_wird_nicht_blockiert(langsamer_server):
 def test_1148_nach_dem_ende_der_rechnung_laeuft_dieselbe_anfrage_wieder(langsamer_server):
     mcp, zustand, laufende = langsamer_server
     _client_aufruf(mcp, "pbp_test_langsam", {"wer": "lange"})
+    zustand["frei"].set()
     ende = time.monotonic() + 10
     while laufende("pbp_test_langsam") and time.monotonic() < ende:
         time.sleep(0.05)
     assert laufende("pbp_test_langsam") == 0
+    zustand["frei"].clear()
     # Dieselbe Anfrage, jetzt ohne laufende Rechnung: kein "laeuft noch" mehr
-    # (sie braucht wieder 2,5 s und laeuft deshalb erneut in die Zeit).
+    # (sie wartet wieder auf die Freigabe und laeuft deshalb erneut in die Zeit).
     wieder = _client_aufruf(mcp, "pbp_test_langsam", {"wer": "lange"})
     assert "laeuft_noch" not in _text(wieder)
     assert "hat nach 1 Sekunden nicht geantwortet" in _text(wieder)
