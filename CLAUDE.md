@@ -10,7 +10,7 @@ Melde-Kultur gehoert zur DNA.
 
 Nur dieser Abschnitt wird bei einem Release aktualisiert.
 
-- **Stable:** v1.8.18 (`--latest`, 2026-12-18), Linie 1.8; Hotfix-Branches
+- **Stable:** v1.8.18 (`--latest`, 2026-12-31), Linie 1.8; Hotfix-Branches
   `hotfix/v1.8.N` vom letzten 1.8-Tag. Die Linie 1.7 endet mit v1.7.159.
 - **Beta:** 1.9.0-beta.10 (Epic #1463; #1496), GitHub-Prereleases. Plugins
   sind externe Prozesse gegen die versionierte Ingest-API, Komponenten sind

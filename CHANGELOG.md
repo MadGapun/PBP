@@ -42,7 +42,7 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 > und in den Eintraegen selbst dokumentiert. Seitdem gilt DoD-Punkt 9:
 > Scrub-Pflicht vor JEDEM GitHub-Text, Loeschen statt Editieren.
 
-## [1.9.0-beta.10] - 2026-12-18 — Vorabversion: Urlaub und private Termine im Kalender
+## [1.9.0-beta.10] - 2026-12-31 — Vorabversion: Urlaub und private Termine im Kalender
 
 > **Vorabversion zum Ausprobieren.** Das Auto-Update installiert sie nicht; wer bei 1.8 bleiben will, muss nichts tun.
 
@@ -130,7 +130,7 @@ Schema-Upgrade laeuft automatisch beim ersten Start, ein Backup wird vorher erst
 
 ---
 
-## [1.8.18] - 2026-12-18 — Private Termine bleiben beim Kalender-Export privat
+## [1.8.18] - 2026-12-31 — Private Termine bleiben beim Kalender-Export privat
 
 <!-- anwender -->
 Wer seine Termine als Kalenderdatei (.ics) exportiert, bekam bisher auch private Termine mit ihrem vollen Titel, Ort und Notizen mitgeliefert.
