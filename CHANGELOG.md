@@ -47,7 +47,7 @@ Sektionen: **Added** (neue Features), **Changed** (bestehendes geändert),
 <!-- anwender -->
 Wer seine Termine als Kalenderdatei (.ics) exportiert, bekam bisher auch private Termine mit ihrem vollen Titel, Ort und Notizen mitgeliefert.
 Jetzt bleiben private Termine draußen. Wer sie trotzdem im anderen Kalender sehen will, kann sie einschließen; dann heißen sie nur „Privat“.
-Stepstone-Treffer tragen wieder einen lesbaren Titel. Drei Jobportale sperren den automatischen Abruf oder gibt es nicht mehr; PBP sagt das jetzt und nennt den Weg über den Browser.
+Stepstone-Treffer tragen wieder einen lesbaren Titel. Drei Jobportale sperren den automatischen Abruf oder sind eingestellt; PBP sagt das jetzt und nennt den Weg über den Browser.
 <!-- /anwender -->
 
 ### Das Wichtigste für dich
