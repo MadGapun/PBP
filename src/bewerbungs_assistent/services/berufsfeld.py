@@ -796,8 +796,9 @@ FELD_QUELLEN: dict[str, list[str]] = {
 FORM_QUELLEN: dict[str, list[str]] = {
     "freiberuflich": ["freelance_de", "freelancermap", "gulp", "solcom",
                       "hays"],
-    "werkstudent": ["praktikum_de", "studentjob", "berufsstart"],
-    "praktikum": ["praktikum_de", "studentjob", "berufsstart"],
+    # #1499: berufsstart ist eingestellt (Liquidation seit 01.12.2026).
+    "werkstudent": ["praktikum_de", "studentjob"],
+    "praktikum": ["praktikum_de", "studentjob"],
     "festanstellung": [],
     "unbekannt": [],
 }

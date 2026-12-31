@@ -137,7 +137,10 @@ def test_1074_ohne_quereinstieg_bleibt_die_stufe():
 def test_1074_die_empfehlung_folgt_dem_ziel():
     out = pc.recommend_sources(_quereinsteiger(), ZIEL)
     q = set(out["recommended"])
-    assert "jobware" in q, "Die Quelle des Ziel-Felds fehlt"
+    # #1499: jobware ist seit 31.12.2026 gesperrt (HTTP 403) und wird nicht mehr empfohlen;
+    # die zweite Quelle des Ziel-Felds traegt den Beleg.
+    assert "personio" in q, "Die Quelle des Ziel-Felds fehlt"
+    assert "jobware" not in q, "Eine gesperrte Quelle darf nicht empfohlen werden"
     assert not q & {"freelance_de", "freelancermap", "gulp"}
     assert not q & {"workday_dax", "greenhouse"}
     assert out["type"] != "freelance"

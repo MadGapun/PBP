@@ -111,12 +111,7 @@ _PROBES: dict[str, tuple[str, str, str, Optional[dict]]] = {
         None,
     ),
     # === RSS / XML ===
-    "berufsstart": (
-        "GET",
-        "https://www.berufsstart.de/jobs/rss",
-        "rss",
-        None,
-    ),
+    # #1499: berufsstart ist eingestellt (Liquidation seit 01.12.2026) - defekte Quellen haben keine Probe (#927).
     # #1435: studentjob ist defekt (RSS 404) - eine defekte Quelle hat keine Probe (#927).
     "personio": (
         "GET",

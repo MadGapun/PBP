@@ -298,6 +298,12 @@ SOURCE_REGISTRY = {
         "registrierungs_url": "https://developer.adzuna.com/",
     },
     "jobware": {
+        # #1499 (31.12.2026): jede Suchanfrage bekommt HTTP 403 vom Server; letzte Stelle im Bestand vom 09.12.2026.
+        # robots.txt sperrt KI-Crawler ausdruecklich. Eine andere Kennung kaeme durch - das waere ein Umgehen
+        # der Sperre, deshalb bewusst nicht.
+        "defekt": True,
+        "defekt_grund": "Der Server weist automatische Suchanfragen ab (HTTP 403, gemessen 31.12.2026). Im echten Browser lädt die Suche normal — der Weg über die Claude-Erweiterung funktioniert.",
+        "manueller_fallback": "Im Browser oder über die Claude-Erweiterung suchen und Treffer mit stelle_manuell_anlegen übernehmen",
         "name": "Jobware",
         "beschreibung": "Premium-Jobportal für Spezialisten und Führungskräfte.",
         "methode": "HTML Scraping + JSON-LD",
@@ -487,6 +493,11 @@ SOURCE_REGISTRY = {
         "manueller_fallback": "https://www.studentjob.de/ (im Browser oder über die Claude-Erweiterung)",
     },
     "berufsstart": {
+        # #1499 (31.12.2026): die Seite leitet auf eine Liquidationsseite um, der Betreiber ist seit 01.12.2026
+        # in Liquidation, der Geschaeftsbetrieb eingestellt. Der Feed liefert HTML statt RSS.
+        "defekt": True,
+        "defekt_grund": "Das Portal ist eingestellt: der Betreiber ist seit 01.12.2026 in Liquidation, die Suche zeigt keine Stellen mehr (gemessen 31.12.2026).",
+        "manueller_fallback": "Für Einstiegsstellen und Praktika: praktikum_de oder die Bundesagentur (Filter Praktikum/Trainee)",
         "name": "Berufsstart.de",
         "beschreibung": "Karriere-Einstieg für Studenten und Absolventen "
                          "(Trainee, Junior, Praktika, Direkteinstieg).",
@@ -560,6 +571,11 @@ SOURCE_REGISTRY = {
         "beta": True,
     },
     "indeed": {
+        # #1499 (31.12.2026): Indeed zeigt auch dem unsichtbaren Browser „Anfrage blockiert“ (HTTP 403).
+        # Ueber JobSpy liefert Indeed weiter.
+        "defekt": True,
+        "defekt_grund": "Indeed sperrt den automatischen Browser („Anfrage blockiert“, HTTP 403, gemessen 31.12.2026). Indeed-Stellen kommen weiter über die Quelle „Indeed (via JobSpy)“.",
+        "manueller_fallback": "Quelle „Indeed (via JobSpy)“ (jobspy_indeed) aktivieren oder im Browser über die Claude-Erweiterung suchen",
         "name": "Indeed",
         "beschreibung": "Grösste Jobsuchmaschine weltweit. Aggregiert Stellen aus vielen Quellen.",
         "login_erforderlich": False,
